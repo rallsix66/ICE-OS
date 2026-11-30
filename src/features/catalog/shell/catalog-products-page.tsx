@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Loader2, Package, RefreshCw } from 'lucide-react';
 import {
@@ -13,20 +14,17 @@ import { CatalogPendingEntry } from './catalog-pending-entry';
 import {
   ColumnsMenu,
   SortableTh,
-  sortRows,
   useTableControls,
 } from '@/ui/ice-v4/table-tools';
 import type { TableColumn } from '@/ui/ice-v4/table-tools';
 import sharedStyles from '@/ui/ice-v4/data-surface.module.css';
 import type { CatalogListClientPayload, CatalogListClientRow } from '../local-display/list-client-types';
-import { clientRowAsDisplayRow } from '../local-display/list-client-types';
-import { applyWarehouseScopeToDisplayRow } from '../local-display/client-scope';
 import { formatAdoptedUnitCostCell, pageEntries } from '../local-display/list-row-display';
 import type { CatalogPendingPreview } from '../issues/service';
 import type { useCatalogUrlState } from './use-catalog-url-state';
 import styles from './catalog-list.module.css';
 
-const PAGE_SIZE = 20;
+const SEARCH_DELAY_MS = 250;
 const TABLE_STORAGE_KEY = 'catalog.products.table.v2';
 
 /** 列定义：商品 / 规格 / 采用进货价 / 库存 / 资料状态 / 操作（操作固定宽、不可隐藏）。
@@ -43,25 +41,30 @@ const COLUMNS: TableColumn[] = [
 
 const columnOf = (key: string): TableColumn => COLUMNS.find((column) => column.key === key) ?? COLUMNS[0];
 
-/** 排序列取值：空值排后；进价取数值；库存按覆盖仓数/占比。 */
-const SORT_ACCESSORS: Record<string, (row: CatalogListClientRow) => string | number | null> = {
-  identity: (row) => row.nameCn,
-  spec: (row) => row.specificationText,
-  status: (row) => row.materialStatus,
-  price: (row) => {
-    if (row.adoptedUnitCost?.state !== 'priced') return null;
-    const amount = Number(row.adoptedUnitCost.amountCny);
-    return Number.isFinite(amount) ? amount : null;
-  },
-  stock: (row) => {
-    const scope = row.inventory.scopeWarehouseCount;
-    if (!scope) return null;
-    return row.inventory.coveredWarehouseCount / scope;
-  },
-};
-
 type UrlApi = ReturnType<typeof useCatalogUrlState>;
 type DisplayStatus = 'loaded' | 'not_imported' | 'read_failed' | 'forbidden';
+
+function CatalogThumbnail({ itemId, name, version }: { itemId: string; name: string; version?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!version || failed) {
+    return <span className={styles.art} title="暂无图片"><Package size={18} strokeWidth={1.4} aria-hidden /></span>;
+  }
+  return (
+    <span className={styles.art}>
+      <Image
+        className={styles.thumbnail}
+        src={`/dashboard/catalog/${itemId}/image?variant=thumbnail&v=${encodeURIComponent(version)}`}
+        alt={`${name} 商品图片`}
+        width={52}
+        height={52}
+        loading="lazy"
+        fetchPriority="low"
+        unoptimized
+        onError={() => setFailed(true)}
+      />
+    </span>
+  );
+}
 
 function fieldOrPending(value: string | null | undefined, pendingLabel = '待补') {
   const trimmed = value?.trim();
@@ -110,31 +113,13 @@ function inventoryHint(row: CatalogListClientRow, warehouse: string, displayStat
   return `${inventory.coveredWarehouseCount} / ${inventory.scopeWarehouseCount} 仓有当前库存`;
 }
 
-/**
- * 待处理入口：与其余四个主页面共用同一按钮（`PendingEntry`），整块可点。
- * 点击打开整页居中弹窗，直接列出商品、需要核对的原因与操作；
- * 数量与待处理索引一致；读取失败显示「读取失败」，可重试。
- */
-function IssueToolbarEntry({
-  preview,
-  retrying,
-  onRetry,
-  autoOpen,
-}: {
-  preview: CatalogPendingPreview | null;
-  retrying: boolean;
-  onRetry: () => void;
-  /** /dashboard/catalog?pending=open：自动打开一次待处理弹窗。 */
-  autoOpen?: boolean;
-}) {
-  return <CatalogPendingEntry preview={preview} retrying={retrying} onRetry={onRetry} autoOpen={autoOpen} />;
-}
-
 export function CatalogProductsPage({
   payload,
   displayStatus,
   displayError,
   itemCount,
+  filteredCount,
+  pageCount,
   auxiliaryErrors = [],
   issuesPreview,
   autoOpenPending = false,
@@ -144,20 +129,27 @@ export function CatalogProductsPage({
   displayStatus: DisplayStatus;
   displayError: string | null;
   itemCount: number;
+  filteredCount: number;
+  pageCount: number;
   auxiliaryErrors?: string[];
   issuesPreview?: CatalogPendingPreview | null;
   /** /dashboard/catalog?pending=open：首屏自动打开待处理弹窗一次。 */
   autoOpenPending?: boolean;
   url: UrlApi;
 }) {
-  const { q: query, warehouse, page, setQuery, setWarehouse, setPage, normalizePage, resetFilters, openDetail } = url;
+  const { q: query, warehouse, page: currentPage, sort, setQuery, setWarehouse, setPage, setSort, listPending, resetFilters, openDetail } = url;
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
   const paginationRef = useRef<HTMLElement | null>(null);
-  const pendingPageAnchor = useRef<{ top: number | null } | null>(null);
-  /** 每次需要恢复分页位置时递增；与 currentPage 解耦，使“搜索收敛但页码不变”也能触发一次恢复。 */
-  const [anchorToken, setAnchorToken] = useState(0);
+  const pendingPageAnchor = useRef<number | null>(null);
   const [jumpValue, setJumpValue] = useState('');
+  const [searchDraft, setSearchDraft] = useState({ applied: query, text: query });
+  if (searchDraft.applied !== query) {
+    setSearchDraft({
+      applied: query,
+      text: searchDraft.text === searchDraft.applied ? query : searchDraft.text,
+    });
+  }
   const table = useTableControls({ storageKey: TABLE_STORAGE_KEY, columns: COLUMNS });
 
   const retry = useCallback(() => {
@@ -165,34 +157,8 @@ export function CatalogProductsPage({
     startRetry(() => router.refresh());
   }, [retrying, startRetry, router]);
 
-  const viewRows = useMemo(() => {
-    const rows = payload?.rows ?? [];
-    if (warehouse === 'all') return rows;
-    return rows.map((row) => {
-      const scoped = applyWarehouseScopeToDisplayRow(clientRowAsDisplayRow(row), warehouse);
-      const clientInventory: Record<string, unknown> = { ...scoped.inventory };
-      delete clientInventory.lines;
-      return { ...row, inventory: clientInventory as typeof row.inventory };
-    });
-  }, [payload, warehouse]);
-
-  const filtered = useMemo(() => viewRows.filter((row) => {
-    const tokens = row.sourceSearchTokens?.join(' ') ?? '';
-    const hay = `${row.nameCn} ${row.iceCode ?? ''} ${row.specificationText} ${row.englishName ?? ''} ${row.barcodeText ?? ''} ${tokens}`.toLowerCase();
-    return hay.includes(query.toLowerCase());
-  }), [viewRows, query]);
-
-  /** 先排序再分页；默认不排序时保持服务端顺序。 */
-  const sorted = useMemo(() => sortRows(filtered, table.sort, SORT_ACCESSORS), [filtered, table.sort]);
-
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const currentPage = Math.min(Math.max(1, Math.floor(page)), pageCount);
-  const pageRows = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageRows = payload?.rows ?? [];
   const pageButtons = pageEntries(currentPage, pageCount);
-
-  useEffect(() => {
-    if (page !== currentPage) normalizePage(pageCount);
-  }, [page, currentPage, pageCount, normalizePage]);
 
   /**
    * 保持底部分页控件在视口中的位置。
@@ -204,27 +170,24 @@ export function CatalogProductsPage({
     if (!nav) return;
     const rect = nav.getBoundingClientRect();
     if (mode === 'if-visible' && (rect.top < 0 || rect.top > window.innerHeight)) return;
-    pendingPageAnchor.current = { top: rect.top };
-    setAnchorToken((token) => token + 1);
+    pendingPageAnchor.current = rect.top;
   }, []);
 
   useEffect(() => {
-    const pending = pendingPageAnchor.current;
-    if (!pending) return;
+    if (listPending) return;
+    const previousTop = pendingPageAnchor.current;
+    if (previousTop === null) return;
     pendingPageAnchor.current = null;
     let secondFrame = 0;
     const firstFrame = window.requestAnimationFrame(() => {
       secondFrame = window.requestAnimationFrame(() => {
         const nav = paginationRef.current;
         if (!nav) return;
-        if (pending.top !== null) {
-          const currentTop = nav.getBoundingClientRect().top;
-          const delta = currentTop - pending.top;
-          if (Math.abs(delta) >= 0.5) {
-            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            const nextScroll = Math.min(Math.max(0, window.scrollY + delta), maxScroll);
-            window.scrollTo({ top: nextScroll, left: 0 });
-          }
+        const delta = nav.getBoundingClientRect().top - previousTop;
+        if (Math.abs(delta) >= 0.5) {
+          const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+          const nextScroll = Math.min(Math.max(0, window.scrollY + delta), maxScroll);
+          window.scrollTo({ top: nextScroll, left: 0 });
         }
         const rect = nav.getBoundingClientRect();
         if (rect.top < 0) {
@@ -238,7 +201,7 @@ export function CatalogProductsPage({
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
     };
-  }, [anchorToken]);
+  }, [listPending, payload]);
 
   const goToPage = useCallback((next: number) => {
     const target = Math.min(Math.max(1, Math.floor(next)), pageCount);
@@ -247,10 +210,15 @@ export function CatalogProductsPage({
     setPage(target);
   }, [currentPage, pageCount, capturePaginationAnchor, setPage]);
 
-  const handleQueryChange = useCallback((nextQuery: string) => {
-    capturePaginationAnchor('if-visible');
-    setQuery(nextQuery);
-  }, [capturePaginationAnchor, setQuery]);
+  useEffect(() => {
+    const nextQuery = searchDraft.text.trim();
+    if (nextQuery === query) return;
+    const timer = window.setTimeout(() => {
+      capturePaginationAnchor('if-visible');
+      setQuery(nextQuery);
+    }, SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchDraft.text, query, capturePaginationAnchor, setQuery]);
 
   const handleWarehouseChange = useCallback((nextWarehouse: string) => {
     capturePaginationAnchor('if-visible');
@@ -259,8 +227,16 @@ export function CatalogProductsPage({
 
   const handleReset = useCallback(() => {
     capturePaginationAnchor('if-visible');
+    setSearchDraft({ applied: query, text: query });
     resetFilters();
-  }, [capturePaginationAnchor, resetFilters]);
+  }, [capturePaginationAnchor, query, resetFilters]);
+
+  function handleSort(key: string) {
+    const firstDir = columnOf(key).numeric ? 'desc' : 'asc';
+    if (sort?.key !== key) setSort({ key, dir: firstDir });
+    else if (sort.dir === firstDir) setSort({ key, dir: firstDir === 'asc' ? 'desc' : 'asc' });
+    else setSort(null);
+  }
 
   const goToJump = useCallback(() => {
     const next = Number.parseInt(jumpValue, 10);
@@ -272,7 +248,7 @@ export function CatalogProductsPage({
   const dataTime = displayStatus === 'loaded' ? formatDataTime(payload?.observationAt ?? null) : null;
   const isFiltering = query.trim().length > 0;
   /** 与库存页同一规则：没有任何筛选时「清空」置灰，不隐藏。 */
-  const hasFilters = isFiltering || warehouse !== 'all';
+  const hasFilters = isFiltering || warehouse !== 'all' || searchDraft.text !== query;
   const warehouseOptions = [
     { value: 'all', label: '全部仓库' },
     ...(payload?.warehouseOptions.map((wh) => ({ value: wh, label: wh })) ?? []),
@@ -284,10 +260,11 @@ export function CatalogProductsPage({
 
       <div className={sharedStyles.toolbar}>
         <SearchField
-          value={query}
-          onChange={handleQueryChange}
+          value={searchDraft.text}
+          onChange={(text) => setSearchDraft({ applied: query, text })}
           placeholder="货号 / 名称 / 69编码 / 来源SKU"
           ariaLabel="搜索货号、中英文名、69编码或已确认来源SKU"
+          pending={listPending && searchDraft.text.trim() !== query}
         />
         {payload && (
           <SelectMenu
@@ -310,7 +287,13 @@ export function CatalogProductsPage({
             ? <Loader2 className={styles.spin} size={16} strokeWidth={2} aria-hidden />
             : <RefreshCw size={16} strokeWidth={1.8} aria-hidden />}
         </button>
-        <ColumnsMenu columns={COLUMNS} controls={table} testId="catalog-columns-menu" />
+        <ColumnsMenu columns={COLUMNS} controls={{
+          ...table,
+          resetLayout: () => {
+            table.resetLayout();
+            if (sort) setSort(null);
+          },
+        }} testId="catalog-columns-menu" />
         <button
           type="button"
           className={`${sharedStyles.button} ${styles.toolbarButton}`}
@@ -320,14 +303,16 @@ export function CatalogProductsPage({
         >
           清空
         </button>
-        <IssueToolbarEntry
+        <CatalogPendingEntry
           preview={issuesPreview ?? null}
           retrying={retrying}
           onRetry={retry}
           autoOpen={autoOpenPending}
+          detailOpen={Boolean(url.detail)}
+          onOpenDetail={openDetail}
         />
         <span className={sharedStyles.count} data-testid="catalog-counts">
-          {filtered.length === itemCount ? `共 ${filtered.length} 款` : `共 ${filtered.length} / ${itemCount} 款`}
+          {filteredCount === itemCount ? `共 ${filteredCount} 款` : `共 ${filteredCount} / ${itemCount} 款`}
         </span>
         {dataTime ? <span className={styles.dataTime} data-testid="catalog-sample-date">数据时间 {dataTime}</span> : null}
       </div>
@@ -361,9 +346,9 @@ export function CatalogProductsPage({
         </div>
       )}
 
-      <section className={styles.panel} aria-label="商品库列表" data-list-scroll-anchor="catalog-list">
+      <section className={styles.panel} aria-label="商品库列表" aria-busy={listPending} data-list-scroll-anchor="catalog-list">
         <div className={styles.panelBody}>
-          {filtered.length === 0 ? (
+          {pageRows.length === 0 ? (
             isFiltering ? (
               <EmptyState
                 title="没有符合条件的商品"
@@ -379,19 +364,19 @@ export function CatalogProductsPage({
                   <thead>
                     <tr>
                       {table.isVisible('identity') && (
-                        <SortableTh column={columnOf('identity')} controls={table} className={styles.colIdentity} sticky />
+                        <SortableTh column={columnOf('identity')} controls={table} sort={sort} onSort={handleSort} className={styles.colIdentity} sticky />
                       )}
                       {table.isVisible('spec') && (
-                        <SortableTh column={columnOf('spec')} controls={table} className={styles.colSpec} sticky />
+                        <SortableTh column={columnOf('spec')} controls={table} sort={sort} onSort={handleSort} className={styles.colSpec} sticky />
                       )}
                       {table.isVisible('price') && (
-                        <SortableTh column={columnOf('price')} controls={table} className={styles.numericHead} sticky />
+                        <SortableTh column={columnOf('price')} controls={table} sort={sort} onSort={handleSort} className={styles.numericHead} sticky />
                       )}
                       {table.isVisible('stock') && (
-                        <SortableTh column={columnOf('stock')} controls={table} className={`${styles.colStock} ${styles.numericHead}`} sticky />
+                        <SortableTh column={columnOf('stock')} controls={table} sort={sort} onSort={handleSort} className={`${styles.colStock} ${styles.numericHead}`} sticky />
                       )}
                       {table.isVisible('status') && (
-                        <SortableTh column={columnOf('status')} controls={table} className={styles.colStatus} sticky />
+                        <SortableTh column={columnOf('status')} controls={table} sort={sort} onSort={handleSort} className={styles.colStatus} sticky />
                       )}
                       {table.isVisible('actions') && (
                         <SortableTh column={columnOf('actions')} controls={table} className={`${styles.colActions} ${styles.numericHead}`} sticky />
@@ -401,6 +386,7 @@ export function CatalogProductsPage({
                   <tbody>
                     {pageRows.map((row) => {
                       const unitCostLabel = formatAdoptedUnitCostCell(row.adoptedUnitCost);
+                      const imageVersion = payload?.imageVersions?.[row.itemId];
                       return (
                         <tr
                           key={row.itemId}
@@ -410,9 +396,7 @@ export function CatalogProductsPage({
                           {table.isVisible('identity') && (
                             <td className={`${styles.cell} ${styles.colIdentity}`} data-label="商品">
                               <div className={styles.identity}>
-                                <span className={styles.art} aria-hidden>
-                                  <Package size={18} strokeWidth={1.4} />
-                                </span>
+                                <CatalogThumbnail key={imageVersion} itemId={row.itemId} name={row.nameCn} version={imageVersion} />
                                 <div className={styles.identityText}>
                                   <button type="button" className={styles.nameButton} onClick={() => openDetail(row.itemId)}>
                                     {row.nameCn}
@@ -536,7 +520,7 @@ export function CatalogProductsPage({
                       跳转
                     </button>
                     <span className={sharedStyles.srOnly} role="status" aria-live="polite">
-                      第 {currentPage} 页，共 {pageCount} 页，{filtered.length} 款
+                      第 {currentPage} 页，共 {pageCount} 页，{filteredCount} 款
                     </span>
                   </nav>
                 </div>

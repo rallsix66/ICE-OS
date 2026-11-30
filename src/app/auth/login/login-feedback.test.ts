@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const LOGIN_PAGE_PATH = path.resolve(process.cwd(), 'src/app/auth/login/page.tsx');
+const LOGIN_PAGE_PATH = path.resolve(process.cwd(), 'src/app/auth/login/login-form.tsx');
 
 describe('LoginPage 登录反馈', () => {
   const src = fs.readFileSync(LOGIN_PAGE_PATH, 'utf-8');

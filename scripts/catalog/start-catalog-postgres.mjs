@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readPostmasterPid, startPostgresServer } from '../p0-02/postgres-process.mjs';
 import { openRun, readArgs } from './prepare.mjs';
 import { verifyCatalogPostgresOwnership } from './preview-process-ownership.mjs';
+import { pgTool } from '../runtime/platform.mjs';
 
 function portListening(host, port) {
   return new Promise((resolve) => {
@@ -37,7 +38,7 @@ export async function startCatalogPostgres(argv = process.argv.slice(2)) {
     port: instance.port,
     host: instance.host,
     logFile,
-    postgresExe: path.join(instance.pgBinDir, 'postgres.exe'),
+    postgresExe: pgTool('postgres', { instance }),
   });
   for (let i = 0; i < 60; i++) {
     if (await portListening(instance.host, instance.port)) {

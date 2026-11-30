@@ -67,6 +67,10 @@
   background: rgba(20, 28, 42, 0.42);
 }
 
+.backdrop[hidden] {
+  display: none;
+}
+
 .dialog {
   display: flex;
   max-height: 88dvh;
@@ -147,16 +151,6 @@
   color: #8d98a8;
   font-size: 13px;
   text-align: center;
-}
-
-.retry {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #6b7ba4;
-  font-size: 13px;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .group {

@@ -168,11 +168,12 @@ async function associationOutcome(
     const detail = await getShipmentDetail(shipmentId);
     const item = detail?.items.find((row) => row.itemId === itemId) ?? null;
     if (!item) return null;
+    if (item.manualConflict) return { state: 'quantity_pending', label: '数量待复核' };
     if (item.remainingState !== 'known' || typeof item.remainingQuantity !== 'number') {
       return { state: 'quantity_pending', label: '数量待核' };
     }
-    if (!item.product || item.product.unitCost.state !== 'priced') {
-      return { state: 'price_missing', label: '仍缺进货价' };
+    if (item.pricing?.state !== 'priced') {
+      return { state: 'price_missing', label: '发货单价待核' };
     }
     return { state: 'counted', label: '已计入货值' };
   } catch {

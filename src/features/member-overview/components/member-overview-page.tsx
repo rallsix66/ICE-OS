@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { ArrowRight, Boxes, Clock3, Ship, Warehouse, ShieldAlert } from 'lucide-react';
+import { ActionLink } from '@/ui/ice-v4/action-link';
+import { ArrowRight, Boxes, Ship, Warehouse, ShieldAlert } from 'lucide-react';
 import { EmptyState, PageHeading } from '@/ui/ice-v4/data-surface';
 import { formatHomeQuantity } from '@/features/overview/model';
 import { formatTimestamp } from '@/features/inventory/model';
@@ -18,14 +19,6 @@ function quantity(value: number | null): string {
 
 function time(value: string | null): string {
   return formatTimestamp(value) || '尚无成功数据';
-}
-
-function pendingNote(summary: MemberInventorySummaryDto): string {
-  if (summary.pendingProductCount === 0) return '';
-  const multiUnit = summary.pendingUnitConflictProductCount > 0
-    ? `（其中 ${summary.pendingUnitConflictProductCount} 款多单位不合计）`
-    : '';
-  return ` · 已排除 ${summary.pendingProductCount} 款待核${multiUnit}`;
 }
 
 function PendingUnitBreakdown({
@@ -73,10 +66,7 @@ function InventorySection({
     <section className={styles.section} data-testid="member-inventory-section" aria-label="我的海外库存">
       <header className={styles.sectionHead}>
         <span className={styles.sectionIcon}><Boxes size={17} aria-hidden /></span>
-        <div className={styles.sectionTitle}>
-          <h2>海外库存</h2>
-          <p>BigSeller · 仅汇总当前账号获授的仓库</p>
-        </div>
+        <h2 className={styles.sectionTitle}>海外库存</h2>
         <Link className={styles.sectionLink} href="/dashboard/inventory?source=overseas">
           查看商品库存 <ArrowRight size={14} aria-hidden />
         </Link>
@@ -90,27 +80,20 @@ function InventorySection({
             <div className={styles.metric}>
               <span>实物数量</span>
               <strong data-testid="member-inventory-onhand">{quantity(summary.onHand)}</strong>
-              <small>
-                {summary.contributingWarehouseCount} 个参与汇总的授权仓
-                {pendingNote(summary)}
-              </small>
             </div>
             <div className={styles.metric}>
               <span>可售数量</span>
               <strong data-testid="member-inventory-available">{quantity(summary.available)}</strong>
-              <small>
-                {summary.availableUnknownRows > 0
-                  ? `${summary.availableUnknownRows} 条可售缺失未计入`
-                  : '来源可售字段合计'}
-                {pendingNote(summary)}
-              </small>
+              {summary.availableUnknownRows > 0 ? (
+                <small>{summary.availableUnknownRows} 条可售缺失未计入</small>
+              ) : null}
             </div>
             <div className={styles.metric}>
               <span>数据时间</span>
               <strong className={styles.timeValue} data-testid="member-inventory-time">
                 {time(summary.dataTime)}
               </strong>
-              <small>实际参与汇总的 {summary.contributingWarehouseCount} 个授权仓</small>
+              <small>{summary.contributingWarehouseCount} 仓参与汇总</small>
             </div>
             {summary.canViewAmount ? (
               <div className={styles.metric}>
@@ -118,14 +101,11 @@ function InventorySection({
                 <strong data-testid="member-inventory-value">
                   {summary.amountError ? '读取失败' : (summary.estimatedValueCny ?? '—')}
                 </strong>
-                <small data-testid="member-inventory-missing-cost">
-                  {summary.amountError
-                    ? summary.amountError
-                    : summary.missingCostProducts > 0
-                      ? `${summary.missingCostProducts} 款缺价未计入`
-                      : '采用进货价 × 可明确计入数量'}
-                  {!summary.amountError ? pendingNote(summary) : ''}
-                </small>
+                {summary.amountError || summary.missingCostProducts > 0 ? (
+                  <small data-testid="member-inventory-missing-cost">
+                    {summary.amountError || `${summary.missingCostProducts} 款缺价未计入`}
+                  </small>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -150,12 +130,11 @@ function InventorySection({
                   {summary.warehouses.map((row) => (
                     <tr key={row.warehouseId} data-testid="member-inventory-row" data-warehouse-id={row.warehouseId}>
                       <td>
-                        <Link
-                          className={styles.rowLink}
+                        <ActionLink
                           href={`/dashboard/inventory?source=overseas&view=warehouse&warehouse=${encodeURIComponent(row.warehouseId)}`}
                         >
                           {row.name}
-                        </Link>
+                        </ActionLink>
                         {row.unmappedRows > 0 ? <small className={styles.cellSub}>{row.unmappedRows} 条未对应未计入</small> : null}
                       </td>
                       <td>{row.market ? marketLabel(row.market) : <span className={styles.muted}>市场待确认</span>}</td>
@@ -199,12 +178,11 @@ function InventorySection({
                         </td>
                       ) : null}
                       <td>
-                        <Link
-                          className={styles.rowAction}
+                        <ActionLink
                           href={`/dashboard/inventory?source=overseas&view=warehouse&warehouse=${encodeURIComponent(row.warehouseId)}`}
                         >
                           查看 <ArrowRight size={13} aria-hidden />
-                        </Link>
+                        </ActionLink>
                       </td>
                     </tr>
                   ))}
@@ -253,7 +231,7 @@ function InventorySection({
                         data-unit-conflict={product.unitConflict ? 'true' : 'false'}
                       >
                         <td>
-                          <span className={styles.rowLink}>{product.iceCode ?? '缺货号'}</span>
+                          <span className={styles.productCode}>{product.iceCode ?? '缺货号'}</span>
                           <small className={styles.cellSub}>{product.nameCn ?? '未命名商品'}</small>
                         </td>
                         <td>{product.warehouseNames.join('、')}</td>
@@ -291,17 +269,6 @@ function InventorySection({
               </div>
             </section>
           ) : null}
-
-          <p className={styles.footNote}>
-            仓库行只含本仓实际贡献给首页的已知小计，仓库行相加等于首页合计；
-            待核部分已从实物、可售和货值中排除，冲突商品的原数在待核区按仓库和单位列出。
-            同款商品在其他仓可明确计入的数量仍然保留。未对应 {summary.unmappedRows} 条不进入数量。
-            {summary.canViewAmount
-              ? summary.missingCostProducts > 0
-                ? ` 缺价 ${summary.missingCostProducts} 款只计数量、不计金额。`
-                : ''
-              : ' 当前账号没有库存金额权限，不显示估算货值。'}
-          </p>
         </>
       ) : null}
     </section>
@@ -320,10 +287,7 @@ function ShipmentSection({
     <section className={styles.section} data-testid="member-shipment-section" aria-label="我的物流在途">
       <header className={styles.sectionHead}>
         <span className={styles.sectionIcon}><Ship size={17} aria-hidden /></span>
-        <div className={styles.sectionTitle}>
-          <h2>物流在途</h2>
-          <p>飞书物流情况表 · 仅当前账号获授的物流市场</p>
-        </div>
+        <h2 className={styles.sectionTitle}>物流在途</h2>
         <Link className={styles.sectionLink} href="/dashboard/in-transit">
           查看物流在途 <ArrowRight size={14} aria-hidden />
         </Link>
@@ -337,26 +301,22 @@ function ShipmentSection({
             <div className={styles.metric}>
               <span>当前货票</span>
               <strong data-testid="member-shipment-tickets">{formatHomeQuantity(summary.ticketCount)}</strong>
-              <small>{summary.markets.length} 个授权物流市场</small>
             </div>
             <div className={styles.metric}>
               <span>已知剩余在途</span>
               <strong data-testid="member-shipment-remaining">
                 {summary.ticketCount === 0 ? 0 : (summary.knownRemaining === null ? '待核' : formatHomeQuantity(summary.knownRemaining))}
               </strong>
-              <small>只加数量明确的明细</small>
             </div>
             <div className={styles.metric}>
               <span>待核明细</span>
               <strong data-testid="member-shipment-pending">{formatHomeQuantity(summary.pendingItemCount)}</strong>
-              <small>数量未知或人工数量冲突</small>
             </div>
             <div className={styles.metric}>
               <span>最近成功读取</span>
               <strong className={styles.timeValue} data-testid="member-shipment-time">
                 {time(summary.latestReadAt)}
               </strong>
-              <small>飞书物流来源</small>
             </div>
           </div>
 
@@ -379,9 +339,9 @@ function ShipmentSection({
                   {summary.markets.map((row) => (
                     <tr key={row.market} data-testid="member-shipment-row" data-market={row.market}>
                       <td>
-                        <Link className={styles.rowLink} href={`/dashboard/in-transit?market=${encodeURIComponent(row.market)}`}>
+                        <ActionLink href={`/dashboard/in-transit?market=${encodeURIComponent(row.market)}`}>
                           {row.market}
-                        </Link>
+                        </ActionLink>
                         <small className={styles.cellSub}>{row.itemCount} 条明细</small>
                       </td>
                       <td className={styles.num} data-field="tickets">{formatHomeQuantity(row.ticketCount)}</td>
@@ -395,9 +355,9 @@ function ShipmentSection({
                       </td>
                       <td data-field="latestReadAt">{time(row.latestReadAt)}</td>
                       <td>
-                        <Link className={styles.rowAction} href={`/dashboard/in-transit?market=${encodeURIComponent(row.market)}`}>
+                        <ActionLink href={`/dashboard/in-transit?market=${encodeURIComponent(row.market)}`}>
                           查看货票 <ArrowRight size={13} aria-hidden />
-                        </Link>
+                        </ActionLink>
                       </td>
                     </tr>
                   ))}
@@ -405,10 +365,6 @@ function ShipmentSection({
               </table>
             </div>
           )}
-
-          <p className={styles.footNote}>
-            数量未知或人工数量冲突的明细归入待核，不计入已知剩余在途；成员只读，不显示货值。
-          </p>
         </>
       ) : null}
     </section>
@@ -431,10 +387,7 @@ export function MemberOverviewPage({
   const hasAny = canViewInventory || canViewShipment;
   return (
     <div className={styles.page} data-testid="member-overview-page">
-      <PageHeading
-        title="经营总览"
-        meta="只看当前账号获授的海外库存与物流在途；两边分别列数，不跨来源相加。"
-      />
+      <PageHeading title="经营总览" />
 
       {accessError ? (
         <section className={styles.error} role="status" data-testid="member-overview-access-error">
@@ -466,13 +419,6 @@ export function MemberOverviewPage({
           )}
         </>
       )}
-
-      {hasAny && !accessError ? (
-        <p className={styles.pageFoot}>
-          <Clock3 size={13} aria-hidden />
-          数据来自现有成员读取入口：库存按授权仓库、物流按授权市场分别收窄；板块之间不合计。
-        </p>
-      ) : null}
     </div>
   );
 }

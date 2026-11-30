@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { marketLabel } from '@/features/overview/markets';
@@ -26,6 +27,7 @@ import type {
   InventorySnapshotRowsDto,
   InventoryWarehouseDto,
 } from '../types';
+import { InventorySnapshotCompare } from './inventory-snapshot-compare';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -78,6 +80,7 @@ export function InventorySnapshotView({
   const [searchPending, startSearch] = useTransition();
   const [, startFilter] = useTransition();
   const [refreshPending, startRefresh] = useTransition();
+  const [compareMode, setCompareMode] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 受控输入需要跟随 URL 外部变化
@@ -184,52 +187,76 @@ export function InventorySnapshotView({
     <div className={styles.snapshotWrap} data-testid="inventory-snapshot-view">
       <section className={styles.toolbarWrap}>
         <div className={surface.toolbar} data-testid="inventory-snapshot-filters">
-          <SearchField
-            value={term}
-            onChange={onSearchChange}
-            placeholder="搜索来源 SKU"
-            ariaLabel="搜索来源 SKU"
-            testId="inventory-snapshot-search"
-            pending={searchPending}
-          />
-          <SelectMenu
-            value={warehouseId}
-            onChange={(next) => navigate({ snapWarehouse: next, snapBatch: '', snapPage: 1, snapBPage: 1 })}
-            options={warehouseOptions}
-            ariaLabel="选择海外仓"
-            testId="inventory-snapshot-warehouse"
-            disabled={warehouseOptions.length === 0}
-          />
           <button
             type="button"
-            className={`${surface.button} ${surface.buttonIcon}`}
-            aria-label="刷新历史快照"
-            title="刷新历史快照"
-            onClick={() => startRefresh(() => router.refresh())}
-            disabled={refreshPending}
-            data-testid="inventory-snapshot-refresh"
+            className={`${surface.button} ${!compareMode ? surface.buttonPrimary : ''}`}
+            aria-pressed={!compareMode}
+            onClick={() => setCompareMode(false)}
+            data-testid="inventory-snapshot-mode-detail"
           >
-            <RefreshCw className={refreshPending ? styles.refreshSpinning : undefined} size={16} strokeWidth={1.8} aria-hidden />
+            批次明细
           </button>
           <button
             type="button"
-            className={surface.button}
-            onClick={() => navigate({ snapQ: '', snapPage: 1 })}
-            disabled={!query.snapQ}
-            data-testid="inventory-snapshot-clear"
+            className={`${surface.button} ${compareMode ? surface.buttonPrimary : ''}`}
+            aria-pressed={compareMode}
+            onClick={() => setCompareMode(true)}
+            data-testid="inventory-snapshot-mode-compare"
           >
-            清空搜索
+            两次对比
           </button>
+          {!compareMode ? (
+            <>
+              <SearchField
+                value={term}
+                onChange={onSearchChange}
+                placeholder="搜索来源 SKU"
+                ariaLabel="搜索来源 SKU"
+                testId="inventory-snapshot-search"
+                pending={searchPending}
+              />
+              <SelectMenu
+                value={warehouseId}
+                onChange={(next) => navigate({ snapWarehouse: next, snapBatch: '', snapPage: 1, snapBPage: 1 })}
+                options={warehouseOptions}
+                ariaLabel="选择海外仓"
+                testId="inventory-snapshot-warehouse"
+                disabled={warehouseOptions.length === 0}
+              />
+              <button
+                type="button"
+                className={`${surface.button} ${surface.buttonIcon}`}
+                aria-label="刷新历史快照"
+                title="刷新历史快照"
+                onClick={() => startRefresh(() => router.refresh())}
+                disabled={refreshPending}
+                data-testid="inventory-snapshot-refresh"
+              >
+                <RefreshCw className={refreshPending ? styles.refreshSpinning : undefined} size={16} strokeWidth={1.8} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className={surface.button}
+                onClick={() => navigate({ snapQ: '', snapPage: 1 })}
+                disabled={!query.snapQ}
+                data-testid="inventory-snapshot-clear"
+              >
+                清空搜索
+              </button>
+              <span className={surface.count} data-testid="inventory-snapshot-counts">
+                {detail?.ok
+                  ? hasSearch
+                    ? `匹配 ${detail.matched} 行 · 本批共 ${detail.total} 行`
+                    : `本批共 ${detail.total} 行`
+                  : ''}
+              </span>
+            </>
+          ) : (
+            <span className={surface.count}>按 ICE 货号比较两次已发布批次，不写当前库存</span>
+          )}
           <Link className={surface.button} href={backHref} data-testid="inventory-snapshot-back">
             返回当前库存
           </Link>
-          <span className={surface.count} data-testid="inventory-snapshot-counts">
-            {detail?.ok
-              ? hasSearch
-                ? `匹配 ${detail.matched} 行 · 本批共 ${detail.total} 行`
-                : `本批共 ${detail.total} 行`
-              : ''}
-          </span>
         </div>
         <p className={styles.pageStatus} data-testid="inventory-snapshot-note">
           只读 · 已发布批次不可编辑；采集时间使用来源观测时间（observation_at）。
@@ -249,6 +276,14 @@ export function InventorySnapshotView({
         </p>
       ) : null}
 
+      {compareMode ? (
+        <InventorySnapshotCompare
+          query={query}
+          warehouses={warehouses}
+          initialWarehouseId={warehouseId}
+          onOpenBatch={() => setCompareMode(false)}
+        />
+      ) : (
       <div className={styles.snapshotLayout}>
         <section className={`${styles.panel} ${styles.snapshotBatchPanel}`} data-testid="inventory-snapshot-batch-panel">
           <div className={styles.panelBar}>
@@ -298,7 +333,7 @@ export function InventorySnapshotView({
           {offPage ? (
             <p className={styles.snapshotNote} data-testid="inventory-snapshot-batch-offpage">
               当前查看的批次在批次列表第 {selectedBatchPage} 页。
-              <Link href={batchPageHref(selectedBatchPage)}>跳到该页</Link>
+              <ActionLink href={batchPageHref(selectedBatchPage)}>跳到该页</ActionLink>
             </p>
           ) : null}
           {batchTotal > 0 ? (
@@ -531,6 +566,7 @@ export function InventorySnapshotView({
           )}
         </section>
       </div>
+      )}
     </div>
   );
 }

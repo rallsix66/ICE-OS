@@ -5,6 +5,8 @@
 > 认证为 Better Auth + 本地 PostgreSQL；新版正式部署尚未完成。退役与归档见
 > [platform-retirement-20261108.md](tasks/platform-retirement-20261108.md)，复审报告见
 > [independent-review.md](../.local/platform-retirement-independent-20261109/independent-review.md)。
+> 未来目标环境（Mac mini + Cloudflare + NAS）的准备、依赖与搬迁步骤见
+> [部署准备](deploy/mac-mini-cloudflare-nas-v1.md)；本文只作历史参考。
 
 > 文档导航：[文档树](README.md) · [当前状态](current-state.md) · [架构](architecture.md) · [数据库设计](database-design.md)
 

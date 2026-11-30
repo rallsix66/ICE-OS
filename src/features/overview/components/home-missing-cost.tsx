@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import type { HomeGapItem } from '../aggregate';
 import { formatHomeQuantity } from '../model';
@@ -45,12 +45,9 @@ export function HomeMissingCost({
                 <span className={styles.missingCostQty}>
                   已知数量 {formatHomeQuantity(item.quantity)} 件
                 </span>
-                <Link
-                  className={`${surface.buttonGhost} ${surface.buttonSmall}`}
-                  href={`/dashboard/inventory?view=product&item=${item.itemId}`}
-                >
+                <ActionLink href={`/dashboard/inventory?view=product&item=${item.itemId}`}>
                   查看
-                </Link>
+                </ActionLink>
               </li>
             ))}
           </ul>

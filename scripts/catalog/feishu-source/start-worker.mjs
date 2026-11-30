@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { FEISHU_PRODUCT_SOURCE } from '../../../src/features/catalog/product-source/feishu-source-location.ts';
 import {
   REPO_ROOT,
   detachedHiddenSpawnOptions,
@@ -90,7 +91,7 @@ const workerId = `product-source-reader-${run.instance.webPort ?? run.instance.p
 const config = {
   runId: args.runId,
   workerId,
-  sourceUrl: 'https://ygr1tb7cyf.feishu.cn/wiki/TC2AwLgRniqWKhkg9D2cEx79n0b',
+  sourceUrl: FEISHU_PRODUCT_SOURCE.url,
   snapshotDir,
   logPath,
   tsTempDir,

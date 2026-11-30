@@ -795,8 +795,8 @@ export function CatalogDetailDialog({
   const closeGuardRef = useRef<() => void>(() => closeDetail());
   /* 当前列表 URL（去掉 detail/revision/evidence/from）：作为处理入口与证据视图的列表级返回上下文。 */
   const listHref = useMemo(
-    () => buildCatalogListPath({ q: url.q, warehouse: url.warehouse, page: url.page }),
-    [url.q, url.warehouse, url.page],
+    () => buildCatalogListPath({ q: url.q, warehouse: url.warehouse, page: url.page, sort: url.sort }),
+    [url.q, url.warehouse, url.page, url.sort],
   );
 
   /* F09：弹窗内切仓只改 warehouse（不关弹窗、不重置 page/detail），由 list-ui 的 URL 状态提供。 */

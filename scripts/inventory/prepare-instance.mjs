@@ -165,6 +165,18 @@ async function ensureSchema(owner, evidence) {
   // 成员经营总览 v1（047，幂等；必须晚于 028/030/045/046）：物流市场汇总允许成员读取，
   // 非管理员只返回授权市场；管理员口径不变。
   const memberOverviewFile = 'db/catalog/047_member_overview.sql';
+  // 历史快照两次对比（048，幂等；晚于 041/043）：按 ICE 货号比较两个已发布批次。
+  const snapshotCompareFile = 'db/catalog/048_inventory_snapshot_compare.sql';
+  // 飞书成本价格 + 商品实图（049，幂等；晚于 016/026/043）：价格历史、发货时单价、图片引用。
+  const itemPricesImagesFile = 'db/catalog/049_item_prices_images.sql';
+  // 权限设置 v2（050，幂等；晚于 043/045/047）：两项角色权限、成员 SKU 建议、权限设置操作记录。
+  const permissionsV2File = 'db/catalog/050_permissions_v2.sql';
+  const accessRoleDeleteFile = 'db/catalog/051_access_role_delete.sql';
+  const catalogListImagesFile = 'db/catalog/052_catalog_list_images.sql';
+  const inventoryWebLoginStatusFile = 'db/catalog/053_inventory_web_login_status.sql';
+  const catalogImageThumbnailsFile = 'db/catalog/055_catalog_image_thumbnails.sql';
+  const accessPresetRoleDeleteFile = 'db/catalog/056_access_preset_role_delete.sql';
+  const feishuLoginAccountsFile = 'db/catalog/057_feishu_login_accounts.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -227,6 +239,15 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, memberLogisticsMarketsFile));
   applied.push(await applySql(owner, memberLogisticsFixesFile));
   applied.push(await applySql(owner, memberOverviewFile));
+  applied.push(await applySql(owner, snapshotCompareFile));
+  applied.push(await applySql(owner, itemPricesImagesFile));
+  applied.push(await applySql(owner, permissionsV2File));
+  applied.push(await applySql(owner, accessRoleDeleteFile));
+  applied.push(await applySql(owner, catalogListImagesFile));
+  applied.push(await applySql(owner, inventoryWebLoginStatusFile));
+  applied.push(await applySql(owner, catalogImageThumbnailsFile));
+  applied.push(await applySql(owner, accessPresetRoleDeleteFile));
+  applied.push(await applySql(owner, feishuLoginAccountsFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

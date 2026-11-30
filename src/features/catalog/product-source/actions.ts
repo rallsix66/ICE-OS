@@ -32,6 +32,7 @@ const KNOWN_ERRORS: Record<string, string> = {
   CATALOG_SOURCE_RETRY_NOT_FAILED: '补做请求包含原批次未失败的商品，已拒绝；成功商品不会重复修订。',
   CATALOG_SNAPSHOT_CONFLICT: '该来源快照与已保存内容冲突，未覆盖。',
   PRODUCT_SOURCE_SNAPSHOT_NOT_FOUND: '没有找到可读的来源快照文件，请先读取飞书来源。',
+  CATALOG_PRODUCT_SOURCE_CHANGED: '飞书商品库来源已更换。请先读取新表，再确认新批次。',
   CATALOG_SOURCE_ISSUE_NOT_OPEN: '该事项已被处理或已由新批次替代，请刷新。',
   CATALOG_SOURCE_ISSUE_NOT_ITEM: '该事项没有对应商品，不能按字段登记。',
   CATALOG_SOURCE_ISSUE_NOT_DUPLICATE: '该事项不是同号多行，不能做行选择。',

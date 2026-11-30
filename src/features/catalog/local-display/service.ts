@@ -15,7 +15,6 @@ import type {
   InventoryWarehouseState,
   WarehouseScopeView,
 } from './display-types';
-import type { CatalogListClientPayload } from './list-client-types';
 export type { CatalogDisplayOverview, CatalogDisplayRow, CatalogDisplayValuationState } from './display-types';
 import { buildInventoryCatalogSource, emptyInventoryView, type InventoryCatalogRaw, type InventoryCatalogSource } from './inventory-source';
 import { buildDetailInventoryProjectionTokenFromRows } from '../shell/catalog-detail-cache';
@@ -137,7 +136,6 @@ export async function loadInventoryCatalogSource(identity: DbIdentity): Promise<
 type DisplayPreload = {
   items?: Awaited<ReturnType<typeof catalogRepository.list>>;
   bsNotCreatedIds?: Set<string>;
-  sourceSearchTokens?: Map<string, string[]>;
 };
 
 export async function buildCatalogDisplayOverview(
@@ -196,71 +194,31 @@ export async function buildCatalogDisplayOverview(
   };
 }
 
-function observedText(field: CatalogItemDto['fields'][string] | undefined): string | null {
-  if (!field || field.state !== 'observed') return null;
-  if (field.meaning === 'explicit_empty') return '';
-  if (field.meaning === 'value') return field.raw;
-  return null;
-}
-
-export async function buildCatalogListFallbackFromItems(
+export async function buildCatalogDisplayFallbackFromItems(
   identity: DbIdentity,
   items: CatalogItemDto[],
   amountAllowed: boolean,
-  preload?: { bsNotCreatedIds?: Set<string>; sourceSearchTokens?: Map<string, string[]> },
-): Promise<CatalogListClientPayload> {
-  const [bsNotCreatedIds, sourceSearchTokens] = await Promise.all([
-    preload?.bsNotCreatedIds ?? catalogRepository.bsNotCreatedItemIds(identity),
-    preload?.sourceSearchTokens ?? catalogRepository.sourceSearchTokensByItem(identity),
-  ]);
-  const notCreated = (itemId: string) => bsNotCreatedIds.has(itemId);
-  const financialByItem = new Map<string, PreparedFinancial | null>();
+  bsNotCreatedIds: Set<string>,
+): Promise<CatalogDisplayOverview> {
+  let financialByItem = new Map<string, PreparedFinancial | null>();
   if (amountAllowed) {
     try {
-      const batch = await catalogRepository.baselineAmountsMap(identity);
-      for (const item of items) financialByItem.set(item.itemId, batch.get(item.itemId) ?? null);
+      financialByItem = await catalogRepository.baselineAmountsMap(identity);
     } catch {
       /* 缺价显示“成本待补充”，不影响主资料。 */
     }
   }
-  const emptyView = emptyInventoryView(null);
-  const displayRows: CatalogDisplayRow[] = items.map((item) => {
-    const financial = financialByItem.get(item.itemId) ?? null;
-    const adoptedUnitCost = amountAllowed ? adoptedUnitCostFromFinancial(financial) : null;
-    let materialStatus = '资料已承接';
-    if (item.newProductConfirmed && !item.iceCode) materialStatus = '新品，待补货号';
-    else if (notCreated(item.itemId)) materialStatus = 'BS尚未建档';
-    return {
-      item,
-      specificationText: specText(item),
-      adoptedUnitCost,
-      materialStatus,
-      inventory: emptyView,
-      bsSample: {
-        exportLabel: null,
-        lastObservedAt: null,
-        confirmedOnHandTotal: null,
-        confirmedLineCount: 0,
-        warehouseOnHand: {},
-        warehouseScopes: {},
-        inventoryProjectionByWarehouse: { all: 'all\0' },
-        estimatedValueCny: null,
-        valuationState: 'not_available',
-        valuationReason: '库存模块未接入；不显示为库存 0，也没有旧样表回退',
-        hasCurrentData: false,
-        hasPendingTotal: false,
-        knownSubtotalComplete: false,
-        pendingTotalWarehouses: [],
-        coveredWarehouseCount: 0,
-        scopeWarehouseCount: 0,
-      },
-    };
-  });
+  const displayRows = items.map((item) => buildRow(
+    item,
+    financialByItem.get(item.itemId) ?? null,
+    null,
+    amountAllowed,
+    bsNotCreatedIds.has(item.itemId),
+  ));
   const basisHash = await basisDocumentSha256().catch(() => '');
   return {
     basisDocumentSha256: basisHash,
     exportLabel: null,
-    observationAt: null,
     warehouseOptions: [],
     coverage: {
       pricedItemCount: displayRows.filter((row) => row.adoptedUnitCost?.state === 'priced').length,
@@ -274,24 +232,7 @@ export async function buildCatalogListFallbackFromItems(
       pendingSourceRowCount: 0,
     },
     warehouseCoverage: {},
-    rows: displayRows.map((row) => ({
-      itemId: row.item.itemId,
-      itemRevision: row.item.revision,
-      iceCode: row.item.iceCode,
-      nameCn: row.item.nameCn,
-      newProductConfirmed: row.item.newProductConfirmed,
-      humanChoices: row.item.humanChoices,
-      specificationText: row.specificationText,
-      englishName: observedText(row.item.fields.englishName),
-      barcodeText: observedText(row.item.fields.barcode) ?? observedText(row.item.barcodeRefs[0]),
-      unitText: observedText(row.item.fields.unit),
-      categoryText: observedText(row.item.fields.category),
-      sourceSearchTokens: sourceSearchTokens.get(row.item.itemId) ?? [],
-      adoptedUnitCost: row.adoptedUnitCost,
-      materialStatus: row.materialStatus,
-      inventory: row.inventory,
-      inventoryProjectionByWarehouse: row.bsSample.inventoryProjectionByWarehouse,
-    })),
+    rows: displayRows,
   };
 }
 

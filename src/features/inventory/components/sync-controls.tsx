@@ -7,6 +7,7 @@ import { Checkbox, SelectMenu } from '@/ui/ice-v4/data-surface';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import styles from './sync-view.module.css';
+import { BigSellerLogin } from './bigseller-login';
 import { StatusPill } from './display';
 import {
   buildManualSyncIntent,
@@ -64,6 +65,8 @@ export function SyncControls({
   domesticCard,
   shipmentCard,
   productLibraryCard,
+  priceCard,
+  loginEnabled = false,
 }: {
   overview: InventoryOverviewDto;
   selectedWarehouseIds: string[];
@@ -79,6 +82,9 @@ export function SyncControls({
   shipmentCard: ReactNode;
   /** 商品库更新卡（真实差异 + 待人工确认 + 采用记录收进弹窗）。 */
   productLibraryCard: ReactNode;
+  /** 飞书成本价格 + 产品图片读取卡。 */
+  priceCard: ReactNode;
+  loginEnabled?: boolean;
 }) {
   const router = useRouter();
   const saved = intervalDisplay(overview.settings.intervalMinutes);
@@ -162,7 +168,7 @@ export function SyncControls({
   } else if (overview.account.status === 'needs_login') {
     statusLabel = '需要重新登录';
     statusTone = 'amber';
-    healthNotes.push('登录已失效，自动同步暂停');
+    healthNotes.push(loginEnabled ? '请通过下方入口重新登录 BigSeller' : '请在运行同步程序的电脑上重新登录 BigSeller');
   } else if (overview.account.status === 'disabled') {
     statusLabel = '账号已停用';
     statusTone = 'neutral';
@@ -425,6 +431,12 @@ export function SyncControls({
             <dt>下次同步</dt>
             <dd>{nextRunText}</dd>
           </div>
+          {loginEnabled && overview.account.status === 'active' && overview.account.lastLoginOkAt ? (
+            <div data-testid="sync-bigseller-login-status">
+              <dt>BigSeller 登录</dt>
+              <dd>已验证 <small>{formatTimestamp(overview.account.lastLoginOkAt)}</small></dd>
+            </div>
+          ) : null}
         </dl>
 
         {healthNotes.length > 0 ? (
@@ -480,6 +492,7 @@ export function SyncControls({
               同步设置
             </button>
           </span>
+          {loginEnabled && overview.account.status !== 'disabled' ? <BigSellerLogin /> : null}
         </div>
       </section>
 
@@ -488,6 +501,7 @@ export function SyncControls({
       {shipmentCard}
 
       {productLibraryCard}
+      {priceCard}
       </div>
 
       {panel ? (

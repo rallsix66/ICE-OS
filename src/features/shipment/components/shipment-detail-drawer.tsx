@@ -60,6 +60,7 @@ export function ShipmentDetailDrawer({
   loading,
   focusItemId = '',
   readOnly = false,
+  showValue = !readOnly,
   onClose,
 }: {
   detail: ShipmentDetailDto | null;
@@ -68,8 +69,10 @@ export function ShipmentDetailDrawer({
   loading: boolean;
   /** 从汇总带过来的明细 id：高亮并滚动到该行。 */
   focusItemId?: string;
-  /** 成员只读（045）：无货值、无单位成本、无改票/绑定/修正入口，也不显示变更记录页签。 */
+  /** 成员只读（045）：无改票/绑定/修正入口，也不显示变更记录页签。 */
   readOnly?: boolean;
+  /** 是否显示货值与单位成本：管理员恒为真；成员仅在获授「查看在途货值」时为真。 */
+  showValue?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -131,7 +134,7 @@ export function ShipmentDetailDrawer({
   const effectiveClass = shipment ? shipment.effectiveStatusClass : null;
   const statusToShow = effectiveClass ?? shipment?.statusClass ?? null;
   // 本票在途货值（第十三轮）：逐条当前有效剩余 × 商品库采用进货价；一条都算不出写「暂无法计算」。
-  const ticketValue = readOnly ? null : detail?.ticketValue ?? null;
+  const ticketValue = showValue ? detail?.ticketValue ?? null : null;
   const ticketValueText = ticketValue === null
     ? ''
     : ticketValue.pricedItemCount === 0
@@ -312,8 +315,8 @@ export function ShipmentDetailDrawer({
                       <th scope="col">来源商品</th>
                       <th scope="col">来源 SKU</th>
                       <th scope="col">关联 ICE 商品</th>
-                      {readOnly ? null : <th scope="col">规格 / 单位</th>}
-                      {readOnly ? null : <th scope="col">单位成本</th>}
+                      {showValue ? <th scope="col">规格 / 单位</th> : null}
+                      {showValue ? <th scope="col">发货单价</th> : null}
                       <th scope="col">发货量</th>
                       <th scope="col">累计到货</th>
                       <th scope="col">剩余在途</th>
@@ -324,7 +327,7 @@ export function ShipmentDetailDrawer({
                   <tbody>
                     {items.length === 0 ? (
                       <tr>
-                        <td colSpan={readOnly ? 7 : 10} className={styles.itemProductSub}>本次来源没有当前明细</td>
+                        <td colSpan={showValue ? 10 : 7} className={styles.itemProductSub}>本次来源没有当前明细</td>
                       </tr>
                     ) : items.map((item) => {
                       const received = receivedDisplay(item);
@@ -355,7 +358,7 @@ export function ShipmentDetailDrawer({
                               <span className={styles.itemProductSub}>未关联</span>
                             )}
                           </td>
-                          {readOnly ? null : (
+                          {showValue ? (
                             <td data-testid="shipment-item-spec-unit">
                               {item.product ? (
                                 <>
@@ -370,10 +373,24 @@ export function ShipmentDetailDrawer({
                                 <span className={styles.itemProductSub}>—</span>
                               )}
                             </td>
-                          )}
-                          {readOnly ? null : (
+                          ) : null}
+                          {showValue ? (
                             <td data-testid="shipment-item-unit-cost">
-                              {item.product ? (
+                              {item.product && item.pricing ? (
+                                <>
+                                  <span
+                                    className={item.pricing.state === 'priced' ? styles.unitCostPriced : styles.unitCostMissing}
+                                    data-testid="shipment-item-dispatch-price"
+                                    title={item.pricing.reason ?? undefined}
+                                  >
+                                    {item.pricing.label}
+                                    {item.pricing.basis === 'legacy' ? '（旧票历史价）' : ''}
+                                  </span>
+                                  {item.pricing.state === 'pending' && item.pricing.reason ? (
+                                    <span className={styles.unitCostReason}>{item.pricing.reason}</span>
+                                  ) : null}
+                                </>
+                              ) : item.product ? (
                                 <>
                                   <span
                                     className={item.product.unitCost.state === 'priced' ? styles.unitCostPriced : styles.unitCostMissing}
@@ -389,7 +406,7 @@ export function ShipmentDetailDrawer({
                                 <span className={styles.itemProductSub}>—</span>
                               )}
                             </td>
-                          )}
+                          ) : null}
                           <td className={styles.numCell} data-testid="shipment-item-shipped">
                             {formatQuantityOr(item.shippedQuantity)}
                           </td>

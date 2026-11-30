@@ -1,6 +1,6 @@
 /** 「操作记录」只读 DTO（服务端 042 只读函数 → 页面）。 */
 
-export type OperationCategory = 'catalog' | 'inventory' | 'shipment';
+export type OperationCategory = 'catalog' | 'inventory' | 'shipment' | 'access';
 
 export type OperationCategoryFilter = OperationCategory | 'all';
 

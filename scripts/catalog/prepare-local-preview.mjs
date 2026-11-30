@@ -121,6 +121,66 @@ const DEPENDENT_SQL = [
       'catalog.read_shipment_market_summary(text)',
     ],
   },
+  {
+    // 历史快照两次对比（048）：只依赖库存批次表与权限读取守卫。
+    path: 'db/catalog/048_inventory_snapshot_compare.sql',
+    requires: ['catalog.inventory_batch', 'catalog.inventory_batch_row', 'catalog.access_role'],
+    requiresFunctions: ['catalog.require_inventory_read()'],
+  },
+  {
+    // 飞书成本价格 + 图片（049）：依赖商品主档、商品成本版本与物流货票表。
+    path: 'db/catalog/049_item_prices_images.sql',
+    requires: [
+      'catalog.catalog_item', 'catalog.item_current', 'catalog.shipment',
+      'catalog.shipment_item',
+    ],
+    requiresFunctions: ['catalog.require_shipment_read()'],
+  },
+  {
+    // 权限设置 v2（050）：依赖 043/045/047 的角色、账号、市场与物流汇总函数。
+    path: 'db/catalog/050_permissions_v2.sql',
+    requires: [
+      'catalog.access_role', 'catalog.account_access', 'catalog.account_access_market',
+      'catalog.account_access_warehouse', 'catalog.shipment', 'catalog.shipment_item',
+      'catalog.inventory_warehouse', 'catalog.inventory_batch',
+    ],
+    requiresFunctions: [
+      'catalog.require_shipment_read()',
+      'catalog.read_shipment_market_summary(text)',
+    ],
+  },
+  {
+    path: 'db/catalog/051_access_role_delete.sql',
+    requires: ['catalog.access_role', 'catalog.account_access', 'catalog.inventory_audit'],
+    requiresFunctions: ['catalog.read_access_operation_records(uuid,timestamptz,timestamptz,text,integer,integer)'],
+  },
+  {
+    path: 'db/catalog/052_catalog_list_images.sql',
+    requires: ['catalog.item_image_ref'],
+    requiresFunctions: ['catalog.require_admin()'],
+  },
+  {
+    path: 'db/catalog/053_inventory_web_login_status.sql',
+    requires: ['catalog.inventory_source_account', 'catalog.inventory_audit'],
+    requiresFunctions: [
+      'catalog.require_admin()', 'catalog.inventory_bound_account_id()',
+      'catalog.inventory_audit_write(uuid,text,text,jsonb)',
+    ],
+  },
+  {
+    path: 'db/catalog/055_catalog_image_thumbnails.sql',
+    requires: ['catalog.catalog_item', 'catalog.item_image_ref', 'catalog.item_image'],
+    requiresFunctions: ['catalog.require_admin()', 'catalog.save_item_image(uuid,text,text,bytea,text)'],
+  },
+  {
+    path: 'db/catalog/056_access_preset_role_delete.sql',
+    requires: ['catalog.access_role', 'catalog.account_access', 'catalog.inventory_audit'],
+    requiresFunctions: ['catalog.delete_access_role(uuid)'],
+  },
+  {
+    path: 'db/catalog/057_feishu_login_accounts.sql',
+    requires: ['p0_02_auth.account', 'p0_02_auth.user', 'p0_02_meta.ice_auth_user_map', 'catalog.account_access'],
+  },
 ];
 
 async function applyCatalogSql(run) {

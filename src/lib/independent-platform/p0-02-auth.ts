@@ -3,9 +3,11 @@ import 'server-only';
 import { betterAuth } from 'better-auth';
 import type { BetterAuthOptions } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
+import { genericOAuth } from 'better-auth/plugins/generic-oauth';
 import { Pool } from 'pg';
 
 import { requireP002Config } from './p0-02-config';
+import { feishuOAuth } from './p0-02-feishu-oauth';
 
 type P002Auth = ReturnType<typeof betterAuth<BetterAuthOptions>>;
 
@@ -35,6 +37,10 @@ export function getP002BetterAuth(): P002Auth {
       enabled: true,
       disableSignUp: true,
     },
+    account: {
+      accountLinking: { enabled: false },
+    },
+    onAPIError: { errorURL: new URL('/auth/login?feishu=failed', config.betterAuthUrl).toString() },
     session: {
       cookieCache: {
         enabled: false,
@@ -48,11 +54,12 @@ export function getP002BetterAuth(): P002Auth {
     trustedOrigins: [config.betterAuthUrl],
     advanced: {
       // loopback HTTP 验收（next start + Playwright）须可写入会话 Cookie；HTTPS 生产仍用 Secure。
-      useSecureCookies:
-        process.env.NODE_ENV === 'production' &&
-        !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(config.betterAuthUrl),
+      useSecureCookies: new URL(config.betterAuthUrl).protocol === 'https:',
     },
-    plugins: [nextCookies()],
+    plugins: [
+      ...(config.feishu ? [genericOAuth({ config: [feishuOAuth(config.feishu)] })] : []),
+      nextCookies(),
+    ],
   });
   authInstance = created as unknown as P002Auth;
 

@@ -105,6 +105,7 @@ export function createLocalSnapshotReader(options: LocalSnapshotReaderOptions = 
       const loaded = await loadAll();
       return loaded.map(({ fileName, snapshot }) => ({
         snapshotKey: snapshot.snapshotKey,
+        sourceUrl: snapshot.collection.url,
         capturedAt: snapshot.capturedAt,
         origin: snapshot.origin,
         complete: snapshot.collection.complete,

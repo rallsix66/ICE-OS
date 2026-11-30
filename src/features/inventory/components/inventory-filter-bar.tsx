@@ -29,6 +29,7 @@ export function InventoryFilterBar({
   controls,
   total,
   pendingEntry,
+  suggestEntry,
   allowDomestic = true,
 }: {
   query: InventoryQueryState;
@@ -42,6 +43,8 @@ export function InventoryFilterBar({
   total: number | null;
   /** 「待处理」入口（服务端 Suspense 流式计数 + 弹窗懒加载），保持在工具栏最后。 */
   pendingEntry: ReactNode;
+  /** 成员「提交 SKU 对应建议」入口；无权限时不传。 */
+  suggestEntry?: ReactNode;
 }) {
   const router = useRouter();
   const [term, setTerm] = useState(query.q);
@@ -225,6 +228,7 @@ export function InventoryFilterBar({
           清空
         </button>
         {pendingEntry}
+        {suggestEntry ?? null}
         <span className={surface.count} data-testid="inventory-counts">
           {total === null ? '' : `共 ${total} 条`}
         </span>

@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ActionLink } from './action-link';
 import styles from './ice-v4.module.css';
 
 export function SealedLegacyRoute({
@@ -23,9 +23,9 @@ export function SealedLegacyRoute({
         {children}
       </div>
       <p style={{ marginTop: '1.25rem' }}>
-        <Link href={primaryHref} className={styles.textLink}>
+        <ActionLink href={primaryHref}>
           {primaryLabel}
-        </Link>
+        </ActionLink>
       </p>
     </section>
   );

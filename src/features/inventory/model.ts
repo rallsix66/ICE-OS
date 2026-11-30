@@ -395,7 +395,7 @@ const LOGIN_STATES: Record<string, StateDisplay> = {
   needs_login: {
     label: '需要重新登录',
     tone: 'amber',
-    hint: '请在浏览器里亲自登录 BigSeller；本包没有“已重新登录”确认入口，后台会停止自动重试，需按运行说明由管理员复位账号状态后才能继续。不要索要或填写明文密码给系统。',
+    hint: '请在运行同步程序的电脑上重新登录 BigSeller。后台在线时会自动检查登录，确认后按原计划恢复。',
   },
   disabled: { label: '账号已停用', tone: 'neutral', hint: '账号已停用，自动同步不会执行；如需恢复请由管理员在后台确认。' },
 };
@@ -629,7 +629,7 @@ export function manualSyncBlockedReason(input: {
 }): string | null {
   if (input.scopeEmpty) return '参与仓库为空：已停止发布，无法同步；请先在数据同步页重新勾选参与仓库并保存。';
   const login = loginStateDisplay(input.accountStatus);
-  if (input.accountStatus === 'needs_login') return 'BigSeller 登录已失效：请先人工重新登录并由管理员复位账号状态后再同步。';
+  if (input.accountStatus === 'needs_login') return '请在运行同步程序的电脑上重新登录 BigSeller，待后台验证后再同步。';
   if (input.accountStatus === 'disabled') return 'BigSeller 账号已停用，无法同步。';
   if (input.accountStatus === 'unknown') return null;
   return login.label === '登录有效' ? null : null;

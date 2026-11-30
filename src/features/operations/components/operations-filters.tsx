@@ -10,7 +10,7 @@ import { SingleDayPicker } from './single-day-picker';
 import styles from './operations.module.css';
 
 export interface OperationFilterQuery {
-  category: 'all' | 'catalog' | 'inventory' | 'shipment';
+  category: 'all' | 'catalog' | 'inventory' | 'shipment' | 'access';
   actor: string;
   from: string;
   to: string;

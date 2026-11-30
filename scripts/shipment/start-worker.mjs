@@ -20,22 +20,9 @@ import {
   writeJson,
 } from '../catalog/prepare.mjs';
 import { pidAlive, readWorkerProcessCreatedAtIso, verifyWorkerOwnership } from './process-ownership.mjs';
+import { resolveLarkCliRunner } from '../runtime/platform.mjs';
 
 const WORKER_SCRIPT = path.join(REPO_ROOT, 'scripts/shipment/worker.mjs');
-
-function resolveLarkCliRunner() {
-  const override = process.env.SHIPMENT_LARK_CLI_RUNNER?.trim();
-  if (override) {
-    if (!fs.existsSync(override)) throw new Error(`SHIPMENT_LARK_CLI_RUNNER_NOT_FOUND:${override}`);
-    return override;
-  }
-  const appData = process.env.APPDATA;
-  if (appData) {
-    const fallback = path.join(appData, 'npm', 'node_modules', '@larksuite', 'cli', 'scripts', 'run.js');
-    if (fs.existsSync(fallback)) return fallback;
-  }
-  throw new Error('SHIPMENT_LARK_CLI_MISSING: set SHIPMENT_LARK_CLI_RUNNER to lark-cli run.js');
-}
 
 const args = readArgs(process.argv.slice(2));
 const run = openRun(args);
@@ -51,6 +38,9 @@ const ownerDbUrl = inventoryEnv.ownerDbUrl;
 if (!syncDbUrl) throw new Error('SHIPMENT_READER_SYNC_DB_URL_MISSING');
 
 const cliRunnerPath = resolveLarkCliRunner();
+if (!cliRunnerPath) {
+  throw new Error('SHIPMENT_LARK_CLI_MISSING: set SHIPMENT_LARK_CLI_RUNNER to lark-cli run.js');
+}
 const readerRoot = path.join(run.instanceRoot, 'shipment-auto-reader');
 const logPath = path.join(readerRoot, 'logs');
 const tsTempDir = path.join(readerRoot, 'tmp');

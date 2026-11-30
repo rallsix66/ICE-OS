@@ -53,9 +53,11 @@ export function SyncView({
   warehouseStates,
   warehouseStatesError,
   domesticSnapshot,
+  loginEnabled,
   viewer,
   shipmentCard,
   productLibraryCard,
+  priceCard,
 }: {
   overview: InventoryOverviewDto;
   query: SyncQueryState;
@@ -64,12 +66,15 @@ export function SyncView({
   warehouseStatesError: string | null;
   /** 国内聚水潭冻结表格快照（只读；null = 未读到，不显示 0/假成功）。 */
   domesticSnapshot: InventoryDomesticSnapshotDto | null;
+  loginEnabled?: boolean;
   /** 服务端会话身份（页面传入）：本地保留原请求的归属判断与本地记录绑定；客户端不自行生成。 */
   viewer: LocalViewerIdentity | null;
   /** 物流在途来源卡（读取状态统一在本页，与其它来源同网格）。 */
   shipmentCard?: ReactNode;
   /** 商品库更新卡（真实差异 + 待人工确认 + 采用记录收进弹窗）。 */
   productLibraryCard?: ReactNode;
+  /** 飞书成本价格 + 产品图片读取卡。 */
+  priceCard?: ReactNode;
 }) {
   const selectedIds = selectedScopeWarehouseIds(overview);
   const runs = overview.runs;
@@ -166,6 +171,7 @@ export function SyncView({
         <SyncControls
           key={`sync-controls-v${overview.scope.version}-c${overview.scope.warehouseCount}-e${overview.scope.empty ? 1 : 0}`}
           overview={overview}
+          loginEnabled={loginEnabled}
           selectedWarehouseIds={selectedIds}
           activeRun={activeRun}
           pendingLocked={pendingLocked}
@@ -175,6 +181,7 @@ export function SyncView({
           domesticCard={domesticCard}
           shipmentCard={shipmentCard ?? null}
           productLibraryCard={productLibraryCard ?? null}
+          priceCard={priceCard ?? null}
         />
       </section>
     </div>

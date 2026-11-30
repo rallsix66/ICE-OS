@@ -317,7 +317,8 @@ DECLARE d text; n integer;
   guard_new constant text:='PERFORM catalog.require_shipment_read();';
 BEGIN
   -- 5.1 列表
-  d:=pg_get_functiondef('catalog.read_shipment_list(text,text,text,uuid,boolean,integer,integer)'::regprocedure);
+  -- 函数体保留先前安装时的换行，统一后再匹配下方多行锚点。
+  d:=replace(pg_get_functiondef('catalog.read_shipment_list(text,text,text,uuid,boolean,integer,integer)'::regprocedure), E'\r\n', E'\n');
   IF position('v_markets' in d)=0 THEN
     n:=(length(d)-length(replace(d,guard,'')))/length(guard);
     IF n<>1 THEN RAISE EXCEPTION 'MEMBER_SHIPMENT_GUARD_COUNT:read_shipment_list:%',n; END IF;

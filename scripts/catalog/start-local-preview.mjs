@@ -121,7 +121,10 @@ if (readyValid.ok) {
 const { workspace, manifest } = workspaceResult;
 const envFile = path.join(run.instanceRoot, 'env.catalog.json');
 const envJson = JSON.parse(fs.readFileSync(envFile, 'utf8'));
-envJson.P0_02_BETTER_AUTH_URL = baseUrl;
+const feishuEnabled = ['P0_02_FEISHU_APP_ID', 'P0_02_FEISHU_APP_SECRET', 'P0_02_FEISHU_TENANT_KEY']
+  .every((key) => typeof envJson[key] === 'string' && envJson[key].trim());
+const authOrigin = feishuEnabled ? (envJson.P0_02_BETTER_AUTH_URL || baseUrl) : baseUrl;
+envJson.P0_02_BETTER_AUTH_URL = authOrigin;
 fs.writeFileSync(envFile, `${JSON.stringify(envJson, null, 2)}\n`);
 const basisPath = path.join(workspace, 'docs/catalog/local-sample-valuation-basis-20261021.json');
 if (!fs.existsSync(basisPath)) throw new Error(`CATALOG_WORKSPACE_BASIS_MISSING:${basisPath}`);
@@ -134,6 +137,7 @@ const env = safeEnv({
   NODE_ENV: previewMode === 'dev' ? 'development' : 'production',
   NODE_OPTIONS: mergePreviewNodeOptions(preload),
   P0_02_ALLOWED_PORTS: `${instance.port},${port}`,
+  P0_02_NETWORK_ALLOW_FEISHU: feishuEnabled ? 'true' : undefined,
   CATALOG_PREVIEW_RUN_ID: args.runId,
   CATALOG_HIDE_DEV_INDICATORS: previewMode === 'dev' ? 'true' : undefined,
   NEXT_PUBLIC_ICE_POST_LOGIN_PATH: '/dashboard/catalog',
@@ -200,7 +204,7 @@ writeJson(path.join(run.root, 'local-preview-manifest.json'), {
   port: instance.port,
   database: instance.dbName,
   previewUrl: serverMeta.url,
-  authOrigin: baseUrl,
+  authOrigin,
   workspaceSourceSnapshotHash: manifest.sourceSnapshotHash,
   login: { email: 'admin@catalog.test', note: '密码见 instance/login.local-preview.txt（不入库）' },
 });

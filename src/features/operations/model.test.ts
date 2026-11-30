@@ -128,6 +128,52 @@ const groupingRecord = record({
   },
 });
 
+describe('操作记录：账号设置审计', () => {
+  it('开户详情按新增显示角色、账号状态和初始授权仓库', () => {
+    const opening = record({
+      category: 'access',
+      action: 'access_account_created',
+      objectTitle: '越南成员',
+      detail: {
+        afterRoleName: '运营',
+        afterIsActive: true,
+        beforeWarehouses: [],
+        afterWarehouses: ['越南青林湾仓库'],
+        afterMarkets: ['越南'],
+      },
+    });
+
+    const view = operationDetailView(opening);
+    expect(view.resultText).toContain('角色「运营」；仓库 1 个，物流市场 越南');
+    expect(view.changes).toContainEqual({ field: '角色', before: '未分配', after: '运营', kind: 'added' });
+    expect(view.changes).toContainEqual({ field: '账号状态', before: '未建号', after: '启用', kind: 'added' });
+    expect(view.changes).toContainEqual({
+      field: '库存仓库范围', before: '未授权', after: '越南青林湾仓库', kind: 'added',
+    });
+  });
+
+  it('账号启停详情展示保存的状态前后值', () => {
+    const view = operationDetailView(record({
+      category: 'access',
+      action: 'access_account_enabled',
+      detail: { beforeIsActive: false, afterIsActive: true },
+    }));
+
+    expect(view.changes).toContainEqual({ field: '账号状态', before: '停用', after: '启用', kind: 'modified' });
+  });
+
+  it('账号更新区分原角色未分配和历史未记录', () => {
+    const update = record({
+      category: 'access',
+      action: 'access_account_updated',
+      detail: { before: { roleId: null }, afterRoleName: '运营' },
+    });
+    expect(operationResultText(update)).toContain('角色 未分配 → 运营');
+    expect(operationResultText({ ...update, detail: { afterRoleName: '运营' } }))
+      .toContain('保存后角色「运营」（历史未保存变更前角色）');
+  });
+});
+
 describe('操作记录：URL 解析与链接', () => {
   it('默认值：全部类别、全部账号、无日期、无搜索、第 1 页', () => {
     expect(parseOperationSearchParams(new URLSearchParams())).toEqual(DEFAULT_OPERATION_QUERY);
@@ -195,8 +241,9 @@ describe('操作记录：URL 解析与链接', () => {
 });
 
 describe('操作记录：计数语义', () => {
-  it('全部业务 = 三类之和；缺一类视为没读到', () => {
-    expect(operationCategoryTotal({ catalog: 152, inventory: 100, shipment: 113 })).toBe(365);
+  it('全部业务 = 四类之和；缺一类视为没读到', () => {
+    expect(operationCategoryTotal({ catalog: 152, inventory: 100, shipment: 113, access: 101 })).toBe(466);
+    expect(operationCategoryTotal({ catalog: 152, inventory: 100, shipment: 113 })).toBeNull();
     expect(operationCategoryTotal({ catalog: 152, inventory: 100 })).toBeNull();
     expect(operationCategoryTotal(null)).toBeNull();
   });

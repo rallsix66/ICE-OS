@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { getSourceIdentityWorkspace } from '@/features/catalog/source-identity/service';
 import { SourceIdentityWorkspace } from '@/features/catalog/components/source-identity-panel';
 import { ProductSourcePanel, ProductSourcePanelFallback } from '@/features/catalog/components/product-source-panel';
@@ -92,7 +92,7 @@ export default async function SourceIdentityPage({
     const scopeName = view.workspace?.scope.displayName ?? '未选择来源范围';
     return (
       <main className="p-6 space-y-5" data-testid="source-identity-page">
-        <Link className="underline text-sm" href={backHref}>{backLabel}</Link>
+        <ActionLink href={backHref}>{backLabel}</ActionLink>
         <h1 className="text-2xl font-semibold">来源身份与观测</h1>
         <p className="text-sm" data-testid="identity-context">
           当前范围：{scopeName}

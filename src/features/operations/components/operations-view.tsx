@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ChevronDown, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, PageHeading, StatusDot } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { Pill } from '@/ui/ice-v4/primitives';
@@ -63,7 +64,7 @@ export function OperationsView({
             <ChevronDown className={styles.guideChevron} size={13} strokeWidth={2} aria-hidden />
           </summary>
           <div className={styles.guideBody}>
-            <p>这里汇总商品资料、库存对应与物流中<strong>已经保存的人工处理</strong>，按处理时间倒序。后台自动同步不在这里：同步结果看「数据同步」，库存历史数量看「商品库存 → 历史快照」。</p>
+            <p>这里汇总商品资料、库存对应、物流与权限设置中<strong>已经保存的人工处理</strong>，按处理时间倒序。后台自动同步不在这里：同步结果看「数据同步」，库存历史数量看「商品库存 → 历史快照」。</p>
             <p><strong>记录账号</strong>是写入这条记录时使用的账号，不一定是实际点击的人。历史行没有保存的内容显示「历史未保存 / 未提供」，不用当前商品或货票数据反推。</p>
             <p>关键词匹配货号、商品名称、来源 SKU、货票号与批次号；日期按北京时间自然日，可只填开始或只填结束。</p>
           </div>
@@ -114,13 +115,13 @@ export function OperationsView({
         <div className={styles.filterError} role="alert" data-testid="operation-range-error">
           <strong>开始日期不能晚于结束日期。</strong>
           <span>调整日期后再查询；也可以直接清空日期范围。</span>
-          <Link href={buildOperationHref(query, { from: '', to: '', page: 1 })}>清空日期范围</Link>
+          <ActionLink href={buildOperationHref(query, { from: '', to: '', page: 1 })}>清空日期范围</ActionLink>
         </div>
       ) : readError ? (
         <div className={styles.failure} role="alert" data-testid="operation-read-failure">
           <strong>操作记录读取失败。</strong>
           <span>{readError}。请稍后重试；如果持续失败，请联系管理员检查读取权限或实例是否就绪。</span>
-          <Link href={retryHref}>重新读取</Link>
+          <ActionLink href={retryHref}>重新读取</ActionLink>
         </div>
       ) : page && page.rows.length === 0 ? (
         <section className={`${styles.panel} ${styles.emptyPanel}`} data-testid="operation-empty">

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   buildCatalogListPath,
   buildCatalogUrl,
@@ -15,26 +16,28 @@ import { safeCatalogReturnHref, sameCatalogHref } from './safe-return';
 export type { CatalogUrlState } from './catalog-url-params';
 export { normalizePageNumber, normalizeRevisionParam } from './catalog-url-params';
 
-function clampPage(raw: number, pageCount: number): number {
-  const safeCount = Number.isFinite(pageCount) && pageCount >= 1 ? Math.floor(pageCount) : 1;
-  return Math.min(normalizePageNumber(raw), safeCount);
-}
-
 function readFromLocation(): CatalogUrlState {
   if (typeof window === 'undefined') return DEFAULT_CATALOG_URL_STATE;
   return parseCatalogSearchParams(new URLSearchParams(window.location.search));
 }
 
-/** Client-side URL sync without Next.js navigation (avoids force-dynamic list refetch). */
+/** 列表条件变化由服务端重新查询，详情和历史版本仍在当前页面内切换。 */
 export function useCatalogUrlState(initial: CatalogUrlState) {
-  const [state, setState] = useState<CatalogUrlState>(() => ({
-    ...initial,
-    page: normalizePageNumber(initial.page),
-    revision: initial.detail ? normalizeRevisionParam(initial.revision) : 0,
-    revisionInvalid: Boolean(initial.detail) && Boolean(initial.revisionInvalid),
-  }));
+  const router = useRouter();
+  const [listPending, startListNavigation] = useTransition();
+  const [serverState, setServerState] = useState(initial);
+  const [state, setState] = useState(initial);
+  if (serverState !== initial) {
+    setServerState(initial);
+    setState(initial);
+  }
   const stateRef = useRef(state);
-  useEffect(() => { stateRef.current = state; }, [state]);
+  // 查询尚未返回时，下一次搜索、切仓或排序沿用已提交的列表条件。
+  const requestedList = useRef<Pick<CatalogUrlState, 'q' | 'warehouse' | 'page' | 'sort'> | null>(null);
+  useEffect(() => {
+    stateRef.current = state;
+    if (!listPending) requestedList.current = null;
+  }, [state, listPending]);
 
   const detailPushed = useRef(false);
   const scrollY = useRef<number | null>(null);
@@ -93,8 +96,8 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
     const current = `${window.location.pathname}${window.location.search}`;
     if (current !== canonical) {
       window.history.replaceState(null, '', canonical);
-      syncUrlRef();
     }
+    syncUrlRef();
   }, [state, syncUrlRef]);
 
   const apply = useCallback((patch: Partial<CatalogUrlState>, mode: 'push' | 'replace') => {
@@ -117,35 +120,26 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
     });
   }, [commit]);
 
-  const setQuery = useCallback((q: string) => apply({ q, page: 1 }, 'replace'), [apply]);
-  const setWarehouse = useCallback((warehouse: string) => apply({ warehouse, page: 1 }, 'replace'), [apply]);
-  const setPage = useCallback((page: number) => apply({ page }, 'replace'), [apply]);
-
-  /**
-   * 收敛页码到当前结果集的有效页（筛选/切仓/数据变少后调用）。
-   * 只在越界时改写 URL（replaceState），不新增历史记录。
-   */
-  const normalizePage = useCallback((pageCount: number) => {
-    setState((prev) => {
-      const nextPage = clampPage(prev.page, pageCount);
-      if (nextPage === prev.page) return prev;
-      const next = { ...prev, page: nextPage };
-      commit(next, 'replace');
-      return next;
-    });
-  }, [commit]);
-
-  const resetFilters = useCallback(() => apply({
+  const navigateList = useCallback((patch: Partial<CatalogUrlState>) => {
+    const next = { ...stateRef.current, ...requestedList.current, ...patch };
+    requestedList.current = { q: next.q, warehouse: next.warehouse, page: next.page, sort: next.sort };
+    startListNavigation(() => router.replace(buildCatalogUrl(next), { scroll: false }));
+  }, [router]);
+  const setQuery = useCallback((q: string) => navigateList({ q, page: 1 }), [navigateList]);
+  const setWarehouse = useCallback((warehouse: string) => navigateList({ warehouse, page: 1 }), [navigateList]);
+  const setPage = useCallback((page: number) => navigateList({ page }), [navigateList]);
+  const setSort = useCallback((sort: CatalogUrlState['sort']) => navigateList({ sort, page: 1 }), [navigateList]);
+  const resetFilters = useCallback(() => navigateList({
     q: '', warehouse: 'all', page: 1, detail: '', revision: 0, revisionInvalid: false, evidence: false, from: '',
-  }, 'replace'), [apply]);
+  }), [navigateList]);
 
   /**
    * 详情弹窗内切仓：只替换 warehouse，不重置 page/detail/revision/evidence/from，
    * 不新增历史记录。列表上下文（搜索/页码/编辑中的详情）保持不变。
    */
   const setWarehouseInDetail = useCallback((warehouse: string) => {
-    apply({ warehouse: warehouse.trim() || 'all' }, 'replace');
-  }, [apply]);
+    navigateList({ warehouse: warehouse.trim() || 'all' });
+  }, [navigateList]);
 
   const openDetail = useCallback((detail: string, options: { from?: string } = {}) => {
     if (scrollY.current === null) scrollY.current = window.scrollY;
@@ -189,7 +183,8 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
     setQuery,
     setWarehouse,
     setPage,
-    normalizePage,
+    setSort,
+    listPending,
     setWarehouseInDetail,
     registerNavigationGuard,
     resetFilters,

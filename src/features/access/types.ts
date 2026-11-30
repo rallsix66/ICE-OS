@@ -6,6 +6,8 @@ export interface AccessRoleDto {
   description: string | null;
   canViewInventory: boolean;
   canViewAmount: boolean;
+  canSuggestInventoryMapping: boolean;
+  canViewShipmentValue: boolean;
   presetKey: string | null;
   accountCount: number;
   updatedAt: string | null;
@@ -29,11 +31,17 @@ export interface AccessAccountDto {
   roleName: string | null;
   canViewInventory: boolean;
   canViewAmount: boolean;
+  canSuggestInventoryMapping: boolean;
+  canViewShipmentValue: boolean;
   /** 库存仓库范围所属市场（由仓库范围推导，保持原语义）。 */
   markets: string[];
   /** 物流市场授权（与仓库范围独立；空数组=没有物流在途权限）。 */
   logisticsMarkets: string[];
   warehouseCount: number;
+}
+
+export function isFeishuAccountEmail(email: string | null | undefined): boolean {
+  return email?.toLowerCase().endsWith('@feishu.invalid') === true;
 }
 
 /** 账号可勾选的物流市场：来自飞书物流表里真实出现过的市场。 */
@@ -66,6 +74,10 @@ export interface MyInventoryAccessDto {
   isAdmin: boolean;
   canViewInventory: boolean;
   canViewAmount: boolean;
+  /** 可提交库存 SKU 对应建议（需同时有库存查看）。 */
+  canSuggestInventoryMapping: boolean;
+  /** 可查看已授权物流市场的在途货值（与库存金额分别配置）。 */
+  canViewShipmentValue: boolean;
   roleName: string | null;
   warehouseCount: number;
   scopeEmpty: boolean;

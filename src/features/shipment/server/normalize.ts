@@ -437,6 +437,8 @@ export function normalizeMarketSummary(value: unknown): ShipmentMarketSummarySou
         manualConflict: boolean(row.manualConflict),
         remainingQuantity: intOrNull(row.remainingQuantity),
         remainingState: remainingState(row.remainingState),
+        dispatchedText: textOrNull(row.dispatchedText),
+        firstSeenAt: textOrNull(row.firstSeenAt),
       };
     }).filter((item) => item.itemId !== '' && item.shipmentId !== ''),
   };

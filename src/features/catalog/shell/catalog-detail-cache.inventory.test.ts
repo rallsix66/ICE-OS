@@ -51,7 +51,7 @@ function listRow(view = inventoryView()): CatalogListClientRow {
   return {
     itemId: 'id-1', itemRevision: 1, iceCode: 'WM0026', nameCn: 'ICE LERSKIN双色泥膜', newProductConfirmed: false,
     humanChoices: { bigseller: 0, jushuitan: 0 }, specificationText: '—', englishName: null, barcodeText: null,
-    unitText: null, categoryText: null, sourceSearchTokens: [], adoptedUnitCost: null, materialStatus: '资料已承接',
+    unitText: null, categoryText: null, adoptedUnitCost: null, materialStatus: '资料已承接',
     inventory: view, inventoryProjectionByWarehouse: view.inventoryProjectionByWarehouse,
   };
 }

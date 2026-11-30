@@ -56,6 +56,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.guidanceActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* “返回商品库”按按钮外观展示，保留 Link 跳转语义。 */
 .backLink {
   display: inline-flex;

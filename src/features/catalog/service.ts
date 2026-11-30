@@ -8,8 +8,11 @@ import { buildCandidates, buildDifferences } from './candidate-service';
 import { appendNonPriceRevisionSchema, assignInitialCodeSchema, importFrozenObservationsSchema, publishBaselineSchema } from './schema';
 import { assignNewItemCode, appendNewItemRevision, getNewItemWriteContext, recoverNewItemRequest } from './new-item/service';
 import { newItemIntent, newItemRepository } from './new-item/repository';
-import { buildCatalogDisplayOverview, buildCatalogListFallbackFromItems, CatalogDisplayReadError, getCatalogItemInventory, prepareBsSampleImportPayload } from './local-display/service';
-import { toCatalogListClientPayload } from './local-display/list-client-types';
+import { buildCatalogDisplayOverview, buildCatalogDisplayFallbackFromItems, CatalogDisplayReadError, getCatalogItemInventory, prepareBsSampleImportPayload } from './local-display/service';
+import { observedText, toCatalogListClientPayload } from './local-display/list-client-types';
+import { applyWarehouseScopeToDisplayRow } from './local-display/client-scope';
+import { sortRows, type SortState } from '@/ui/ice-v4/table-sort';
+import { getCatalogListImageVersions } from './price-source/reads';
 import { buildRevisionHistoryDisplay } from './history-display';
 import { parseRequestOutcomeInput, resolveCatalogRequestOutcome, REQUEST_ACTION_BY_KIND } from './reconcile';
 import type { CatalogDetailRevisionView, CatalogRequestOutcome, CatalogRevisionEvidenceDto, CatalogRevisionHistoryDto } from './types';
@@ -74,7 +77,21 @@ export async function getCatalogAdminObservationsPage(offset: number, limit: num
   return catalogRepository.observationsPage(identity, { offset: safeOffset, limit: safeLimit });
 }
 
-export async function getCatalogListPage() {
+const CATALOG_LIST_PAGE_SIZE = 20;
+
+export type CatalogListQuery = {
+  q: string;
+  warehouse: string;
+  page: number;
+  sort: SortState;
+};
+
+export async function getCatalogListPage({
+  q,
+  warehouse,
+  page: requestedPage,
+  sort,
+}: CatalogListQuery = { q: '', warehouse: 'all', page: 1, sort: null }) {
   const identity = await requireCatalogAdmin();
   const amountAllowed = await requireCatalogAdmin('amount:read').then(() => true).catch(() => false);
   let items: Awaited<ReturnType<typeof catalogRepository.list>>;
@@ -88,20 +105,23 @@ export async function getCatalogListPage() {
       displayStatus: 'read_failed' as const,
       displayError: null,
       itemCount: 0,
+      filteredCount: 0,
+      page: 1,
+      pageCount: 1,
       amountAllowed,
       payload: null,
       auxiliaryErrors: [] as string[],
     };
   }
-  let sourceSearchTokens = new Map<string, string[]>();
-  let bsNotCreatedIds = new Set<string>();
   const auxiliaryErrors: string[] = [];
-  await Promise.all([
-    catalogRepository.sourceSearchTokensByItem(identity).then((tokens) => { sourceSearchTokens = tokens; }).catch(() => {
+  const [sourceSearchTokens, bsNotCreatedIds] = await Promise.all([
+    q ? catalogRepository.sourceSearchTokensByItem(identity).catch(() => {
       auxiliaryErrors.push('已确认来源 SKU 检索索引读取失败；主资料仍可用，来源 SKU 搜索可能不完整。');
-    }),
-    catalogRepository.bsNotCreatedItemIds(identity).then((ids) => { bsNotCreatedIds = ids; }).catch(() => {
+      return new Map<string, string[]>();
+    }) : new Map<string, string[]>(),
+    catalogRepository.bsNotCreatedItemIds(identity).catch(() => {
       auxiliaryErrors.push('BS 未建档标记读取失败；主资料仍可用，状态标记可能不完整。');
+      return new Set<string>();
     }),
   ]);
   let display: Awaited<ReturnType<typeof buildCatalogDisplayOverview>> = null;
@@ -119,15 +139,54 @@ export async function getCatalogListPage() {
       displayError = 'BigSeller 库存读取失败';
     }
   }
-  const payload = display
-    ? toCatalogListClientPayload(display, sourceSearchTokens)
-    : await buildCatalogListFallbackFromItems(identity, items, amountAllowed, { bsNotCreatedIds, sourceSearchTokens });
+  display ??= await buildCatalogDisplayFallbackFromItems(identity, items, amountAllowed, bsNotCreatedIds);
+
+  const query = q.toLowerCase();
+  const filtered = query ? display.rows.filter(({ item, specificationText }) => {
+    const englishName = observedText(item.fields.englishName) ?? '';
+    const barcode = observedText(item.fields.barcode) ?? observedText(item.barcodeRefs[0]) ?? '';
+    const tokens = sourceSearchTokens.get(item.itemId)?.join(' ') ?? '';
+    return `${item.nameCn} ${item.iceCode ?? ''} ${specificationText} ${englishName} ${barcode} ${tokens}`.toLowerCase().includes(query);
+  }) : display.rows;
+  const sorted = sortRows(filtered, sort, {
+    identity: (row) => row.item.nameCn,
+    spec: (row) => row.specificationText,
+    status: (row) => row.materialStatus,
+    price: (row) => {
+      if (row.adoptedUnitCost?.state !== 'priced') return null;
+      const amount = Number(row.adoptedUnitCost.amountCny);
+      return Number.isFinite(amount) ? amount : null;
+    },
+    stock: (row) => {
+      const scoped = warehouse === 'all' ? row : applyWarehouseScopeToDisplayRow(row, warehouse);
+      const { coveredWarehouseCount, scopeWarehouseCount } = scoped.inventory;
+      return scopeWarehouseCount > 0 ? coveredWarehouseCount / scopeWarehouseCount : null;
+    },
+  });
+  const filteredCount = sorted.length;
+  const pageCount = Math.max(1, Math.ceil(filteredCount / CATALOG_LIST_PAGE_SIZE));
+  const page = Math.min(requestedPage, pageCount);
+  const start = (page - 1) * CATALOG_LIST_PAGE_SIZE;
+  const pageRows = sorted.slice(start, start + CATALOG_LIST_PAGE_SIZE);
+  const scopedRows = warehouse === 'all'
+    ? pageRows
+    : pageRows.map((row) => applyWarehouseScopeToDisplayRow(row, warehouse));
+  const payload = toCatalogListClientPayload(display, scopedRows);
+  const imageVersions = pageRows.length > 0
+    ? await getCatalogListImageVersions(identity, pageRows.map((row) => row.item.itemId)).catch(() => {
+      auxiliaryErrors.push('商品图片读取失败；主资料仍可用。');
+      return new Map<string, string>();
+    })
+    : new Map<string, string>();
   return {
     itemsLoadFailed: false as const,
-    payload,
+    payload: { ...payload, imageVersions: Object.fromEntries(imageVersions) },
     displayStatus,
     displayError,
     itemCount: items.length,
+    filteredCount,
+    page,
+    pageCount,
     amountAllowed,
     auxiliaryErrors,
   };

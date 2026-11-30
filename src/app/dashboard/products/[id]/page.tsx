@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { SealedLegacyRoute } from '@/ui/ice-v4/sealed-route';
 
 export const metadata: Metadata = { title: '产品详情 · 已封存' };
@@ -16,7 +16,7 @@ export default async function LegacyProductDetailPage({
       <p>
         本地 ICE 主资料在
         {' '}
-        <Link className="underline" href="/dashboard/catalog">ICE 商品库</Link>
+        <ActionLink href="/dashboard/catalog">ICE 商品库</ActionLink>
         。旧路径
         {' '}
         <code>/dashboard/products/{id}</code>

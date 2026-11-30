@@ -11,12 +11,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 export const metadata: Metadata = { title: '权限设置 · 角色管理' };
 
-/**
- * 权限设置 · 角色管理（仅管理员）。
- *
- * 左侧角色列表、右侧权限配置；本包只提供两项能力（库存查看 / 库存金额查看），
- * 管理员的全站管理能力不在这里配置，也不受这些角色影响。
- */
+/** 权限设置 · 普通成员角色管理（仅管理员）。 */
 export default async function PermissionsRolesPage() {
   let roles;
   try {

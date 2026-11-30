@@ -1,18 +1,32 @@
 'use client';
 
+import { ArrowUpRight, Boxes, Plus, Trash2, Truck, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type FormEvent } from 'react';
 
-import { saveAccessRoleAction } from '../server/actions';
+import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
+import { deleteAccessRoleAction, saveAccessRoleAction } from '../server/actions';
 import type { AccessRoleDto } from '../types';
-import styles from './access.module.css';
+import shared from './access.module.css';
+import styles from './role-manager.module.css';
 
-/**
- * 角色管理：左侧角色列表、右侧权限配置（新增/编辑普通角色）。
- * 只暴露本包真正接通的两项能力：库存查看、库存金额查看；管理员全站能力不在角色里配置。
- * 表单按键重建（key=角色ID），不用 effect 同步 props → state。
- */
+const TABS = [
+  { key: 'functions', label: '功能权限' },
+  { key: 'data', label: '数据权限' },
+] as const;
+
+function roleSettings(role: AccessRoleDto | undefined) {
+  return {
+    name: role?.name ?? '',
+    description: role?.description ?? '',
+    canViewInventory: role?.canViewInventory ?? true,
+    canViewAmount: role?.canViewAmount ?? false,
+    canSuggestInventoryMapping: role?.canSuggestInventoryMapping ?? false,
+    canViewShipmentValue: role?.canViewShipmentValue ?? false,
+  };
+}
+
 export function RoleManager({
   roles,
   accountsHref,
@@ -20,187 +34,374 @@ export function RoleManager({
   roles: AccessRoleDto[];
   accountsHref: string;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(roles[0]?.roleId ?? null);
-  const [creating, setCreating] = useState(roles.length === 0);
-  // 提示放在容器层：保存后表单按键重建（key=角色ID），提示不会随之消失。
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const selected = roles.find((role) => role.roleId === selectedId) ?? null;
-
-  return (
-    <div className={styles.grid} data-testid="access-roles">
-      <section className={styles.panel} aria-label="角色列表">
-        <div className={styles.panelHead}>
-          <span className={styles.panelTitle}>角色</span>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => setCreating(true)}
-            data-testid="role-create"
-          >
-            新增角色
-          </button>
-        </div>
-        <ul className={styles.roleList}>
-          {roles.map((role) => (
-            <li key={role.roleId}>
-              <button
-                type="button"
-                className={`${styles.roleItem} ${!creating && role.roleId === selectedId ? styles.roleItemActive : ''}`}
-                onClick={() => { setCreating(false); setSelectedId(role.roleId); }}
-                aria-current={!creating && role.roleId === selectedId ? 'true' : undefined}
-                data-testid="role-item"
-                data-role-name={role.name}
-              >
-                <span>{role.name}</span>
-                <span className={styles.roleMeta}>{role.accountCount} 个账号</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className={styles.panel} aria-label="权限配置">
-        <div className={styles.panelHead}>
-          <span className={styles.panelTitle}>{creating ? '新增角色' : `权限配置 · ${selected?.name ?? ''}`}</span>
-          <Link className={styles.secondaryButton} href={accountsHref}>账号管理</Link>
-        </div>
-        <div className={styles.panelBody}>
-          {notice ? (
-            <p
-              className={`${styles.notice} ${notice.tone === 'ok' ? styles.noticeOk : styles.noticeError}`}
-              role="status"
-              data-testid="role-notice"
-            >
-              {notice.text}
-            </p>
-          ) : null}
-          <RoleForm
-            key={creating ? 'create' : selected?.roleId ?? 'none'}
-            role={creating ? null : selected}
-            onCreated={() => { setCreating(false); }}
-            onSelectRole={setSelectedId}
-            onNotice={setNotice}
-          />
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function RoleForm({
-  role,
-  onCreated,
-  onSelectRole,
-  onNotice,
-}: {
-  role: AccessRoleDto | null;
-  onCreated: () => void;
-  onSelectRole: (roleId: string) => void;
-  onNotice: (notice: { tone: 'ok' | 'error'; text: string } | null) => void;
-}) {
   const router = useRouter();
-  const [name, setName] = useState(role?.name ?? '');
-  const [description, setDescription] = useState(role?.description ?? '');
-  const [canViewInventory, setCanViewInventory] = useState(role?.canViewInventory ?? true);
-  const [canViewAmount, setCanViewAmount] = useState(role?.canViewAmount ?? false);
-  const [pending, startTransition] = useTransition();
+  const [selectedId, setSelectedId] = useState<string | null>(roles[0]?.roleId ?? null);
+  const [tab, setTab] = useState<string>('functions');
+  const [draft, setDraft] = useState<ReturnType<typeof roleSettings> | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [saving, startSave] = useTransition();
+  const [deleting, startDelete] = useTransition();
+  const [deletedRoleIds, setDeletedRoleIds] = useState<string[]>([]);
+  // Keep the newly saved role selectable while the server list refreshes.
+  const [savedRole, setSavedRole] = useState<AccessRoleDto | null>(null);
 
-  function submit() {
-    onNotice(null);
-    startTransition(async () => {
-      const result = await saveAccessRoleAction({
-        roleId: role?.roleId ?? null,
-        name,
-        description,
-        canViewInventory,
-        canViewAmount: canViewInventory && canViewAmount,
-      });
+  const pending = saving || deleting;
+  const displayedRoles = roles.filter((role) => !deletedRoleIds.includes(role.roleId));
+  if (savedRole) {
+    const index = displayedRoles.findIndex((role) => role.roleId === savedRole.roleId);
+    if (index === -1) {
+      displayedRoles.push(savedRole);
+    } else if ((displayedRoles[index].updatedAt ?? '') < (savedRole.updatedAt ?? '')) {
+      displayedRoles[index] = { ...savedRole, accountCount: displayedRoles[index].accountCount };
+    }
+  }
+  const selected = displayedRoles.find((role) => role.roleId === selectedId);
+  const creating = selectedId === null;
+  const original = roleSettings(selected);
+  const values = draft ?? original;
+  const dirty = values.name !== original.name
+    || values.description !== original.description
+    || values.canViewInventory !== original.canViewInventory
+    || values.canViewAmount !== original.canViewAmount
+    || values.canSuggestInventoryMapping !== original.canSuggestInventoryMapping
+    || values.canViewShipmentValue !== original.canViewShipmentValue;
+  const roleAccountsHref = selectedId ? `${accountsHref}?role=${encodeURIComponent(selectedId)}` : accountsHref;
+
+  function canLeaveEditor() {
+    return !pending && (!dirty || window.confirm('放弃当前角色尚未保存的修改？'));
+  }
+
+  function selectRole(roleId: string | null) {
+    if (roleId === selectedId || !canLeaveEditor()) return;
+    setSelectedId(roleId);
+    setDraft(null);
+    setNotice(null);
+    setTab('functions');
+  }
+
+  function updateSettings(next: ReturnType<typeof roleSettings>) {
+    setDraft(next);
+    setNotice(null);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !values.name.trim() || (!creating && !dirty)) return;
+    setNotice(null);
+    startSave(async () => {
+      const result = await saveAccessRoleAction({ roleId: selectedId, ...values });
       if (!result.success) {
-        onNotice({ tone: 'error', text: result.error });
+        setNotice({ tone: 'error', text: result.error });
         return;
       }
-      onNotice({ tone: 'ok', text: role ? '已保存角色权限。' : `已新增角色「${name.trim()}」。` });
-      if (role) onSelectRole(role.roleId);
-      else onCreated();
+      setSavedRole({ ...result.data, accountCount: selected?.accountCount ?? 0 });
+      setSelectedId(result.data.roleId);
+      setDraft(null);
+      setNotice({
+        tone: 'ok',
+        text: creating ? `已新增角色「${result.data.name}」。` : '已保存角色权限。',
+      });
+      router.refresh();
+    });
+  }
+
+  function deleteRole() {
+    if (pending || !selected || selected.accountCount > 0) return;
+    const draftWarning = dirty ? ' 当前未保存的修改也会丢失。' : '';
+    if (!window.confirm(`确定删除角色「${selected.name}」？${draftWarning}`)) return;
+    setNotice(null);
+    startDelete(async () => {
+      const result = await deleteAccessRoleAction(selected.roleId);
+      if (!result.success) {
+        setNotice({ tone: 'error', text: result.error });
+        router.refresh();
+        return;
+      }
+      setDeletedRoleIds((ids) => [...ids, selected.roleId]);
+      if (savedRole?.roleId === selected.roleId) setSavedRole(null);
+      setSelectedId(displayedRoles.find((role) => role.roleId !== selected.roleId)?.roleId ?? null);
+      setDraft(null);
+      setTab('functions');
+      setNotice({ tone: 'ok', text: `已删除角色「${selected.name}」。` });
       router.refresh();
     });
   }
 
   return (
-    <>
-      <div className={styles.fieldGrid}>
-        <label className={styles.field}>
-          <span className={styles.label}>角色名称</span>
-          <input
-            className={styles.input}
-            value={name}
-            maxLength={20}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="例如：仓库负责人"
-            data-testid="role-name"
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.label}>角色说明（可选）</span>
-          <textarea
-            className={styles.textarea}
-            value={description}
-            maxLength={200}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="写清这个角色负责什么"
-            data-testid="role-description"
-          />
-        </label>
-        <div className={styles.checkRow}>
-          <input
-            id="role-can-view-inventory"
-            type="checkbox"
-            checked={canViewInventory}
-            onChange={(event) => {
-              setCanViewInventory(event.target.checked);
-              if (!event.target.checked) setCanViewAmount(false);
-            }}
-            data-testid="role-can-view-inventory"
-          />
-          <label htmlFor="role-can-view-inventory">
-            库存查看
-            <span className={styles.checkHint}>仓库明细、商品汇总、历史快照，以及商品与来源行详情。</span>
-          </label>
-        </div>
-        <div className={styles.checkRow}>
-          <input
-            id="role-can-view-amount"
-            type="checkbox"
-            checked={canViewAmount}
-            disabled={!canViewInventory}
-            onChange={(event) => setCanViewAmount(event.target.checked)}
-            data-testid="role-can-view-amount"
-          />
-          <label htmlFor="role-can-view-amount">
-            库存金额查看
-            <span className={styles.checkHint}>
-              在库存查看之上额外显示估算货值；不勾选时服务端不读成本、不下发金额。
-            </span>
-          </label>
-        </div>
-        <p className={styles.muted}>
-          管理员账号始终拥有全站管理能力，不受这些角色影响；每个账号只分配一个角色。
-        </p>
-        <div className={styles.actions}>
+    <div className={styles.workspace} data-testid="access-roles">
+      <aside className={styles.sidebar} aria-label="角色列表">
+        <div className={styles.sidebarHeading}>
+          <h2>角色列表</h2>
           <button
             type="button"
-            className={styles.primaryButton}
-            onClick={submit}
-            disabled={pending || (!role && name.trim().length === 0)}
-            data-testid="role-save"
+            className={shared.secondaryButton}
+            onClick={() => selectRole(null)}
+            disabled={creating || pending}
+            data-testid="role-create"
           >
-            {pending ? '保存中…' : role ? '保存权限' : '创建角色'}
+            <Plus size={16} aria-hidden="true" />
+            新增角色
           </button>
-          {role ? (
-            <span className={styles.muted}>当前有 {role.accountCount} 个账号使用这个角色</span>
-          ) : null}
         </div>
-      </div>
-    </>
+        {displayedRoles.length === 0 ? <p className={styles.sidebarEmpty}>暂无角色</p> : null}
+        <ul className={styles.roles}>
+          {displayedRoles.map((role) => (
+            <li key={role.roleId}>
+              <button
+                type="button"
+                className={styles.role}
+                onClick={() => selectRole(role.roleId)}
+                disabled={pending}
+                aria-current={role.roleId === selectedId ? 'true' : undefined}
+                data-testid="role-item"
+                data-role-name={role.name}
+              >
+                <UsersRound size={17} aria-hidden="true" />
+                <span className={styles.roleName}>{role.name}</span>
+                <span className={styles.count}>{role.accountCount} 个账号</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <form className={styles.editor} aria-labelledby="role-editor-title" onSubmit={submit} aria-busy={pending}>
+        <header className={styles.editorHeader}>
+          <div>
+            <h2 id="role-editor-title">{creating ? '新增角色' : selected?.name}</h2>
+            <p>{creating ? '保存后可在账号管理中将角色分配给成员。' : '保存后将应用于使用该角色的账号。'}</p>
+          </div>
+          {selected ? (
+            <div className={shared.actions}>
+              <Link
+                className={shared.secondaryButton}
+                href={roleAccountsHref}
+                aria-disabled={pending || undefined}
+                tabIndex={pending ? -1 : undefined}
+                onNavigate={(event) => { if (!canLeaveEditor()) event.preventDefault(); }}
+                data-testid="role-accounts-link"
+              >
+                查看该角色账号 <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                className={shared.dangerButton}
+                onClick={deleteRole}
+                disabled={pending || selected.accountCount > 0}
+                aria-describedby={selected.accountCount > 0 ? 'role-delete-blocked' : undefined}
+                data-testid="role-delete"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {deleting ? '删除中…' : '删除角色'}
+              </button>
+            </div>
+          ) : null}
+          {selected && selected.accountCount > 0 ? (
+            <p className={styles.deleteHint} id="role-delete-blocked">请先为使用此角色的账号更换角色，停用账号也需要更换。</p>
+          ) : null}
+        </header>
+
+        <div className={styles.roleDetails}>
+          <label className={shared.field}>
+            <span className={shared.label}>角色名称</span>
+            <input
+              className={shared.input}
+              value={values.name}
+              maxLength={20}
+              required
+              disabled={pending}
+              placeholder="例如：仓库负责人"
+              onChange={(event) => updateSettings({ ...values, name: event.target.value })}
+              data-testid="role-name"
+            />
+          </label>
+          <label className={shared.field}>
+            <span className={shared.label}>角色说明（可选）</span>
+            <textarea
+              className={`${shared.input} ${styles.description}`}
+              value={values.description}
+              maxLength={200}
+              rows={1}
+              disabled={pending}
+              placeholder="写清这个角色负责什么"
+              onChange={(event) => updateSettings({ ...values, description: event.target.value })}
+              data-testid="role-description"
+            />
+          </label>
+        </div>
+
+        <DetailTabs
+          tabs={TABS}
+          active={tab}
+          onSelect={setTab}
+          ariaLabel="角色权限配置"
+          idPrefix="role-permission-tab"
+          panelIdPrefix="role-permission-panel"
+          testIdPrefix="role-permission-tab"
+        />
+
+        <div
+          id="role-permission-panel-functions"
+          aria-labelledby="role-permission-tab-functions"
+          role="tabpanel"
+          hidden={tab !== 'functions'}
+        >
+          <div className={styles.tabContent}>
+            <section className={styles.permissionGroup} aria-label="商品库存">
+              <h3><Boxes size={18} aria-hidden="true" /> 商品库存</h3>
+              <Permission
+                id="role-can-view-inventory"
+                title="库存查看"
+                hint="查看授权仓的库存明细、商品汇总和历史快照。"
+                checked={values.canViewInventory}
+                disabled={pending}
+                onChange={(checked) => updateSettings({
+                  ...values,
+                  canViewInventory: checked,
+                  canViewAmount: checked && values.canViewAmount,
+                  canSuggestInventoryMapping: checked && values.canSuggestInventoryMapping,
+                })}
+              />
+              <Permission
+                id="role-can-suggest-mapping"
+                title="提交库存 SKU 对应建议"
+                hint={values.canViewInventory ? '可向管理员提交授权仓内未对应 SKU 的商品建议。' : '请先开启库存查看。'}
+                checked={values.canSuggestInventoryMapping}
+                disabled={pending || !values.canViewInventory}
+                onChange={(checked) => updateSettings({ ...values, canSuggestInventoryMapping: checked })}
+              />
+            </section>
+            <section className={styles.permissionGroup} aria-label="物流在途">
+              <h3><Truck size={18} aria-hidden="true" /> 物流在途</h3>
+              <div className={styles.permissionRow}>
+                <div>
+                  <strong>货票列表与详情</strong>
+                  <p className={styles.permissionHint}>在账号管理分配物流市场后，成员即可查看该市场的货票。</p>
+                </div>
+                <span className={styles.scopeLabel}>按账号授权</span>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div
+          id="role-permission-panel-data"
+          aria-labelledby="role-permission-tab-data"
+          role="tabpanel"
+          hidden={tab !== 'data'}
+        >
+          <div className={styles.tabContent}>
+            <section className={styles.permissionGroup} aria-label="金额可见性">
+              <h3>金额可见性</h3>
+              <Permission
+                id="role-can-view-amount"
+                title="库存金额查看"
+                hint={values.canViewInventory ? '显示授权仓库存的估算货值。' : '请先开启库存查看。'}
+                checked={values.canViewAmount}
+                disabled={pending || !values.canViewInventory}
+                onChange={(checked) => updateSettings({ ...values, canViewAmount: checked })}
+              />
+              <Permission
+                id="role-can-view-shipment-value"
+                title="查看在途货值"
+                hint="显示授权物流市场的发货单价与在途货值。"
+                checked={values.canViewShipmentValue}
+                disabled={pending}
+                onChange={(checked) => updateSettings({ ...values, canViewShipmentValue: checked })}
+              />
+            </section>
+            <section className={styles.permissionGroup} aria-label="账号数据范围">
+              <h3>账号数据范围</h3>
+              <div className={styles.scopeGrid}>
+                <div>
+                  <Boxes size={16} aria-hidden="true" />
+                  <strong>海外库存仓库</strong>
+                  <p>决定成员能查看哪些海外仓的库存。</p>
+                </div>
+                <div>
+                  <Truck size={16} aria-hidden="true" />
+                  <strong>物流市场</strong>
+                  <p>决定成员能查看哪些市场的在途货票。</p>
+                </div>
+              </div>
+              <p className={styles.scopeNote}>在账号管理中可为同一角色下的不同成员分别分配范围。</p>
+            </section>
+          </div>
+        </div>
+
+        <footer className={styles.editorFooter}>
+          <div role="status" aria-live="polite">
+            {notice ? (
+              <span
+                className={notice.tone === 'ok' ? styles.success : styles.error}
+                data-testid="role-notice"
+              >
+                {notice.text}
+              </span>
+            ) : dirty ? <span className={shared.muted}>有未保存的修改</span> : null}
+          </div>
+          <div className={shared.actions}>
+            {creating && displayedRoles[0] ? (
+              <button type="button" className={shared.secondaryButton} onClick={() => selectRole(displayedRoles[0].roleId)} disabled={pending}>
+                取消
+              </button>
+            ) : !creating ? (
+              <button
+                type="button"
+                className={shared.secondaryButton}
+                onClick={() => { setDraft(null); setNotice(null); }}
+                disabled={pending || !dirty}
+              >
+                还原修改
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              className={shared.primaryButton}
+              disabled={pending || !values.name.trim() || (!creating && !dirty)}
+              data-testid="role-save"
+            >
+              {saving ? '保存中…' : creating ? '创建角色' : '保存权限'}
+            </button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
+function Permission({
+  id,
+  title,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  hint: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className={styles.permissionRow} data-disabled={disabled || undefined}>
+      <span>
+        <strong id={`${id}-label`}>{title}</strong>
+        <span className={styles.permissionHint} id={`${id}-hint`}>{hint}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-hint`}
+        className={styles.switch}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        data-testid={id}
+      />
+    </label>
   );
 }

@@ -25,6 +25,7 @@ import type { HomePendingItem } from '../model';
  *
  * 全部复用现有只读入口：国内冻结快照、商品汇总（按完整范围分页取全）、BigSeller 同步总览/
  * 逐仓状态、飞书在途市场汇总（028）、来源状态与拆合票复核、商品库批量采用进货价。
+ * 国内冻结快照、在途与海外仓使用各自的来源时点，三个阶段分别汇总。
  * 首页不新增 SQL、不触发来源读取、不写任何表；金额只走 amount:read 权限。
  */
 
@@ -50,8 +51,6 @@ export interface HomePageData {
   /** 同步页「待处理」总数与商品库存可处理范围的差额（已排除仓）；读不到待绑定数量时为 0（不显示该补充说明）。 */
   excludedWarehouseUnmappedRows: number;
   inventoryStateLabel: string;
-  inventoryStateDetail: string;
-  sourceError: string | null;
 }
 
 async function loadAllProductSummary(identity: Awaited<ReturnType<typeof requireInventoryAdmin>>) {
@@ -106,7 +105,6 @@ function buildPending(input: {
   aggregate: HomeAggregateResult;
   overview: Awaited<ReturnType<typeof getInventorySyncOverview>> | null;
   sourceStatus: ShipmentSourceStatusDto | null;
-  sourceError: string | null;
   transitAvailable: boolean;
   amountsVisible: boolean;
   costReadFailed: boolean;
@@ -122,8 +120,6 @@ function buildPending(input: {
       key: 'catalog-issues',
       category: '商品资料',
       title: `${input.catalogIssueCount} 项商品资料待处理`,
-      detail: '商品库待处理索引集中列出需要核对的商品、原因与具体操作。',
-      countLabel: `${input.catalogIssueCount} 项`,
       href: '/dashboard/catalog?pending=open',
       action: 'link',
       actionLabel: '查看商品资料',
@@ -133,8 +129,6 @@ function buildPending(input: {
       key: 'catalog-issues-unreadable',
       category: '商品资料',
       title: '商品库待处理读取失败',
-      detail: '没有读到商品库待处理数量，不显示为 0；可刷新本页重试。',
-      countLabel: null,
       href: '/dashboard/catalog?pending=open',
       action: 'link',
       actionLabel: '查看商品资料',
@@ -147,8 +141,6 @@ function buildPending(input: {
         key: 'inventory-unmapped',
         category: '库存待对应',
         title: `${input.pendingBindings.total} 条来源 SKU 待对应`,
-        detail: '未对应数量保留、不计入商品合计；在商品库存「仓库明细」逐条确认。',
-        countLabel: `${input.pendingBindings.total} 条`,
         href: '/dashboard/inventory?view=warehouse&source=overseas&pending=open',
         action: 'link',
         actionLabel: '查看待绑定商品',
@@ -160,7 +152,6 @@ function buildPending(input: {
       category: '库存待对应',
       title: '库存待对应数量读取失败',
       detail: input.pendingBindings.error,
-      countLabel: null,
       href: '/dashboard/inventory?view=warehouse&source=overseas&pending=open',
       action: 'link',
       actionLabel: '查看待绑定商品',
@@ -172,8 +163,6 @@ function buildPending(input: {
       key: 'shipment-review',
       category: '物流待复核',
       title: `${reviewsPending} 项拆票/合票待复核`,
-      detail: '在本区块当场打开复核弹窗，按上次/本次分组确认。',
-      countLabel: `${reviewsPending} 项`,
       href: '/dashboard/in-transit',
       action: 'review',
       actionLabel: '复核货票',
@@ -183,8 +172,6 @@ function buildPending(input: {
       key: 'shipment-review-unreadable',
       category: '物流待复核',
       title: '物流待复核读取失败',
-      detail: '没有读到待复核数量，不显示为 0；打开复核弹窗可看失败原因，刷新后重试。',
-      countLabel: null,
       href: '/dashboard/in-transit',
       action: 'review',
       actionLabel: '复核货票',
@@ -203,8 +190,7 @@ function buildPending(input: {
       key: 'transit-excluded',
       category: '在途未计入',
       title: `${aggregate.stages.transit.excludedItems} 条在途明细未计入货值`,
-      detail: parts ? `原因：${parts}；在货值汇总查看明细。` : '在货值汇总查看未计入明细。',
-      countLabel: `${aggregate.stages.transit.excludedItems} 条`,
+      detail: parts,
       href: '/dashboard/in-transit?view=value&excluded=open',
       action: 'link',
       actionLabel: '查看未计入货票',
@@ -219,10 +205,6 @@ function buildPending(input: {
         key: 'inventory-worker-offline',
         category: '同步状态',
         title: '库存自动同步未运行',
-        detail: overview.scopeLastAllSuccessAt
-          ? `最近成功数据 ${overview.scopeLastAllSuccessAt.slice(0, 16).replace('T', ' ')}；后台启动后按计划继续。`
-          : '后台未登记或已离线；启动后按计划继续。',
-        countLabel: null,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -232,8 +214,7 @@ function buildPending(input: {
         key: 'inventory-needs-login',
         category: '同步状态',
         title: 'BigSeller 登录失效',
-        detail: '自动同步暂停；人工重新登录后由后台探测恢复。',
-        countLabel: null,
+        detail: '请在数据同步页重新登录。',
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -243,8 +224,6 @@ function buildPending(input: {
         key: 'inventory-disabled',
         category: '同步状态',
         title: '库存自动同步已关闭',
-        detail: '计划不再执行；在数据同步页重新启用。',
-        countLabel: null,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -254,8 +233,7 @@ function buildPending(input: {
         key: 'inventory-last-run',
         category: '同步状态',
         title: `最近一次库存同步${lastRun.status === 'partial' ? '部分失败' : '失败'}`,
-        detail: `${lastRunLabel}${lastRun.errorCode ? `（${lastRun.errorCode}）` : ''}；保留已有成功批次，在数据同步页查看原因。`,
-        countLabel: null,
+        detail: lastRun.errorCode ?? undefined,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -266,8 +244,6 @@ function buildPending(input: {
       key: 'inventory-state-unreadable',
       category: '同步状态',
       title: '库存同步状态读取失败',
-      detail: '无法确认后台与最近任务状态；到数据同步页重试。',
-      countLabel: null,
       href: '/dashboard/sync',
       action: 'link',
       actionLabel: '查看同步',
@@ -281,8 +257,7 @@ function buildPending(input: {
         key: 'shipment-read-failed',
         category: '同步状态',
         title: '物流在途最近一次读取失败',
-        detail: `${lastAttempt.errorCode ?? '读取失败'}；保留上次成功数据，按计划重试。`,
-        countLabel: null,
+        detail: lastAttempt.errorCode ?? undefined,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -294,8 +269,6 @@ function buildPending(input: {
         key: 'shipment-reader-unknown',
         category: '同步状态',
         title: '在途自动读取状态不可用',
-        detail: '状态读取失败；到数据同步页查看。',
-        countLabel: null,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -305,8 +278,6 @@ function buildPending(input: {
         key: 'shipment-reader-offline',
         category: '同步状态',
         title: '在途自动读取未运行',
-        detail: '后台读取进程未在线；启动后按 10 分钟计划继续。',
-        countLabel: null,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -316,8 +287,7 @@ function buildPending(input: {
         key: 'shipment-reader-failed',
         category: '同步状态',
         title: '在途自动读取最近一次失败',
-        detail: `${reader.lastErrorCode ?? '读取失败'}；保留上次成功数据，按计划重试。`,
-        countLabel: null,
+        detail: reader.lastErrorCode ?? undefined,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -328,8 +298,6 @@ function buildPending(input: {
       key: 'shipment-state-unreadable',
       category: '同步状态',
       title: '物流来源状态读取失败',
-      detail: input.sourceError || '无法确认在途来源状态；到数据同步页重试。',
-      countLabel: null,
       href: '/dashboard/sync',
       action: 'link',
       actionLabel: '查看同步',
@@ -343,8 +311,7 @@ function buildPending(input: {
       // 避免总览出现两条都叫「商品资料」、看起来像 5+2=7 的误读。
       category: '缺价商品',
       title: `${aggregate.valuation.missingCostProducts.length} 款商品缺进货价`,
-      detail: `涉及 ${aggregate.valuation.missingCostQuantity.toLocaleString('zh-CN')} 件已知数量（库存+在途）未计入估算货值；展开清单逐款核对。`,
-      countLabel: `${aggregate.valuation.missingCostProducts.length} 款`,
+      detail: `${aggregate.valuation.missingCostQuantity.toLocaleString('zh-CN')} 件未计入估算货值`,
       href: '/dashboard/catalog?pending=open',
       action: 'missing-cost',
       actionLabel: '查看缺价商品',
@@ -478,7 +445,6 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
     aggregate,
     overview,
     sourceStatus,
-    sourceError: sourceSettled.status === 'rejected' ? '物流来源状态读取失败' : null,
     transitAvailable: Boolean(shipment),
     amountsVisible,
     costReadFailed,
@@ -495,9 +461,6 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
           ? '自动同步运行中'
           : '自动同步已关闭')
     : '库存同步状态读取失败';
-  const inventoryStateDetail = overview?.scopeLastAllSuccessAt
-    ? `最近成功数据 ${overview.scopeLastAllSuccessAt.slice(0, 16).replace('T', ' ')}`
-    : '尚无成功数据记录';
 
   return {
     aggregate,
@@ -519,7 +482,5 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
       ? Math.max(0, overview.mappingQueueTotal - pendingBindings.total)
       : 0,
     inventoryStateLabel,
-    inventoryStateDetail,
-    sourceError: sourceSettled.status === 'rejected' ? '物流来源状态读取失败' : null,
   };
 }

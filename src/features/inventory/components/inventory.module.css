@@ -1969,8 +1969,8 @@
 }
 
 /* ------------------------------------------------------------------ *
- * 海外库存历史快照（041 只读）
- * 左侧已发布批次列表（时间倒序）+ 右侧单批明细；与库存页共用面板/表格/分页语言。
+ * 娴峰搴撳瓨鍘嗗彶蹇収锛?41 鍙锛?
+ * 宸︿晶宸插彂甯冩壒娆″垪琛紙鏃堕棿鍊掑簭锛? 鍙充晶鍗曟壒鏄庣粏锛涗笌搴撳瓨椤靛叡鐢ㄩ潰鏉?琛ㄦ牸/鍒嗛〉璇█銆?
  * ------------------------------------------------------------------ */
 
 .snapshotWrap {
@@ -2093,11 +2093,10 @@
 }
 
 .snapshotNote a {
-  margin-left: 4px;
-  color: var(--ice-ui-accent-strong);
+  margin-inline-start: 4px;
 }
 
-/* 批次列表分页：固定在批次面板底部，列表本身滚动。 */
+/* 鎵规鍒楄〃鍒嗛〉锛氬浐瀹氬湪鎵规闈㈡澘搴曢儴锛屽垪琛ㄦ湰韬粴鍔ㄣ€?*/
 .snapshotBatchFooter {
   display: flex;
   flex: none;
@@ -2174,7 +2173,7 @@
 }
 
 @media (max-width: 960px) {
-  /* 窄屏快照按内容自然增长：批次列表在上、明细在下，避免固定视口把表格压到几行。 */
+  /* 绐勫睆蹇収鎸夊唴瀹硅嚜鐒跺闀匡細鎵规鍒楄〃鍦ㄤ笂銆佹槑缁嗗湪涓嬶紝閬垮厤鍥哄畾瑙嗗彛鎶婅〃鏍煎帇鍒板嚑琛屻€?*/
   .pageSnapshot {
     height: auto;
     min-height: 0;
@@ -2205,5 +2204,102 @@
 @media (max-width: 760px) {
   .snapshotSummary dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 历史快照 › 两次批次对比（048 只读）
+ * ------------------------------------------------------------------ */
+
+.compareForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e6eaf0;
+}
+
+.compareResult {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.compareSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.compareSummary strong {
+  display: block;
+  color: #253247;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.compareSummary small {
+  color: #7a8798;
+  font-size: 12px;
+}
+
+.compareCode {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f1f4f8;
+  color: #5b687b;
+  font-size: 12px;
+}
+
+.compareTable {
+  min-width: 560px;
+}
+
+.compareTable th[scope='row'] {
+  width: 120px;
+  color: #667386;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.compareReasons {
+  padding: 9px 11px;
+  border: 1px solid #f0dfb8;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #7a5a1f;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.compareReasons strong {
+  font-weight: 600;
+}
+
+.compareReasons ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.compareLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .compareForm {
+    align-items: stretch;
+  }
+
+  .compareTable {
+    min-width: 480px;
   }
 }

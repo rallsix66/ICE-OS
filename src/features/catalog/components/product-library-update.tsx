@@ -117,9 +117,9 @@ function statusOf(dto: ProductSourcePanelDto | null): { label: string; tone: Ton
   if (!dto) return { label: '读取失败', tone: 'red' };
   if (dto.read.lastResultLabel === '读取失败' || dto.schedule?.errorLabel) return { label: '读取失败', tone: 'red' };
   if (dto.preview?.canApply) return { label: '有更新待确认', tone: 'amber' };
+  if (!dto.read.lastReadAtDisplay) return { label: '未读取', tone: 'neutral' };
   if (dto.applied) return { label: '已是最新', tone: 'green' };
-  if (dto.read.lastReadAtDisplay) return { label: '已读取', tone: 'blue' };
-  return { label: '未读取', tone: 'neutral' };
+  return { label: '已读取', tone: 'blue' };
 }
 
 function displayValue(value: string): string {

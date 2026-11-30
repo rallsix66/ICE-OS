@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const withAppDbMock = vi.fn();
 const callAppRpcMock = vi.fn();
+const provisionAuthAccountMock = vi.fn();
 const setAuthAccountPasswordMock = vi.fn();
 
 vi.mock('@/lib/database/app-db', () => ({
@@ -16,25 +17,60 @@ vi.mock('./reads', () => ({
 
 vi.mock('./auth-accounts', () => ({
   setAuthAccountPassword: (...args: unknown[]) => setAuthAccountPasswordMock(...args),
-  provisionAuthAccount: vi.fn(),
+  provisionAuthAccount: (...args: unknown[]) => provisionAuthAccountMock(...args),
   deleteAuthAccount: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { resetAccessPasswordAction, updateAccessAccountAction } from './actions';
+import { createAccessAccountAction, resetAccessPasswordAction, saveAccessRoleAction, updateAccessAccountAction } from './actions';
 
 const PROFILE = '11111111-1111-4111-8111-111111111104';
 const ADMIN_PROFILE = '11111111-1111-4111-8111-111111111101';
 
-function accountTarget(target: { authUserId?: string | null; isSystemAdmin?: boolean } | null) {
+function accountTarget(target: { authUserId?: string | null; isSystemAdmin?: boolean; email?: string | null } | null) {
   withAppDbMock.mockResolvedValue(target);
 }
 
 beforeEach(() => {
   withAppDbMock.mockReset();
   callAppRpcMock.mockReset();
+  provisionAuthAccountMock.mockReset();
   setAuthAccountPasswordMock.mockReset();
+});
+
+describe('saveAccessRoleAction', () => {
+  it('返回新角色以便保存后选中，并关闭依赖库存查看的权限', async () => {
+    const role = {
+      roleId: '22222222-2222-4222-8222-222222222222',
+      name: '物流角色',
+      description: null,
+      canViewInventory: false,
+      canViewAmount: false,
+      canSuggestInventoryMapping: false,
+      canViewShipmentValue: true,
+      presetKey: null,
+      updatedAt: '2026-11-27T02:41:00+00:00',
+    };
+    callAppRpcMock.mockResolvedValue({ ok: true, role });
+
+    const result = await saveAccessRoleAction({
+      roleId: null,
+      name: '物流角色',
+      description: '',
+      canViewInventory: false,
+      canViewAmount: true,
+      canSuggestInventoryMapping: true,
+      canViewShipmentValue: true,
+    });
+
+    expect(result).toEqual({ success: true, data: role });
+    expect(callAppRpcMock).toHaveBeenCalledWith(
+      { profileUserId: 'admin-profile' },
+      'catalog.save_access_role',
+      [null, '物流角色', '', false, false, false, true],
+    );
+  });
 });
 
 describe('updateAccessAccountAction（物流市场授权）', () => {
@@ -70,6 +106,24 @@ describe('updateAccessAccountAction（物流市场授权）', () => {
   });
 });
 
+describe('createAccessAccountAction', () => {
+  it('拒绝用飞书登录专用地址开通密码账号', async () => {
+    const result = await createAccessAccountAction({
+      displayName: '成员',
+      email: 'member@FEISHU.INVALID',
+      password: 'ValidPassword1',
+      roleId: '22222222-2222-4222-8222-222222222222',
+      warehouseIds: [],
+      marketKeys: [],
+      isActive: true,
+    });
+
+    expect(result).toEqual({ success: false, error: '这是飞书登录专用的地址，请换一个邮箱。' });
+    expect(provisionAuthAccountMock).not.toHaveBeenCalled();
+    expect(callAppRpcMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('resetAccessPasswordAction', () => {
   it('普通成员：改密成功后写入重置留痕（只传目标，不含密码）', async () => {
     accountTarget({ authUserId: 'auth-user-1', isSystemAdmin: false });
@@ -89,6 +143,14 @@ describe('resetAccessPasswordAction', () => {
     const result = await resetAccessPasswordAction({ profileId: ADMIN_PROFILE, password: 'NewPassword!1' });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain('管理员');
+    expect(setAuthAccountPasswordMock).not.toHaveBeenCalled();
+    expect(callAppRpcMock).not.toHaveBeenCalled();
+  });
+
+  it('飞书账号：服务端拒绝重置密码，不写重置记录', async () => {
+    accountTarget({ authUserId: 'auth-feishu', isSystemAdmin: false, email: 'member@feishu.invalid' });
+    const result = await resetAccessPasswordAction({ profileId: PROFILE, password: 'NewPassword!1' });
+    expect(result).toEqual({ success: false, error: '飞书账号通过飞书登录，无法在 ICEOS 重置密码。' });
     expect(setAuthAccountPasswordMock).not.toHaveBeenCalled();
     expect(callAppRpcMock).not.toHaveBeenCalled();
   });

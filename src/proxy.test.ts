@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
+import { NextRequest } from 'next/server';
+import { updateSession } from './lib/auth-middleware';
 
 const ROOT = resolve(__dirname, '..');
 
@@ -73,7 +75,7 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
 
     it('已登录访问 /auth/login → 重定向 /dashboard', () => {
       expect(middleware).toMatch(/authenticated\s*&&\s*pathname\s*===\s*['"]\/auth\/login['"]/);
-      expect(middleware).toMatch(/new URL\(\s*['"]\/dashboard['"]\s*,\s*request\.url\s*\)/);
+      expect(middleware).toMatch(/new URL\(\s*['"]\/dashboard['"]/);
     });
 
     it('不包含 Supabase 客户端或 cookie 刷新逻辑', () => {
@@ -89,5 +91,53 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
     it('旧 auth/callback 路由已删除', () => {
       expect(existsSync(resolve(ROOT, 'src/app/auth/callback'))).toBe(false);
     });
+  });
+});
+
+describe('会话守卫的地址选择', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('HTTPS 反代请求经本机 HTTP 验证会话，并重定向到配置的网站地址', async () => {
+    vi.stubEnv('P0_02_BETTER_AUTH_URL', 'https://iceos.example.test');
+    vi.stubEnv('PORT', '3011');
+    const probe = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', probe);
+    const cookie = '__Secure-better-auth.session_token=present';
+    const request = new NextRequest('https://127.0.0.1:3011/auth/login', {
+      headers: { cookie, host: 'iceos.example.test', 'x-forwarded-proto': 'https' },
+    });
+
+    const result = await updateSession(request);
+
+    expect(probe).toHaveBeenCalledWith(new URL('http://127.0.0.1:3011/api/p0-02/session'), {
+      method: 'GET',
+      headers: { cookie },
+      cache: 'no-store',
+    });
+    expect(result.headers.get('location')).toBe('https://iceos.example.test/dashboard');
+  });
+
+  it('HTTPS 反代未登录请求回到网站的登录页', async () => {
+    vi.stubEnv('P0_02_BETTER_AUTH_URL', 'https://iceos.example.test');
+    vi.stubEnv('PORT', '3011');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 })));
+
+    const result = await updateSession(new NextRequest('https://127.0.0.1:3011/dashboard/inventory'));
+
+    expect(result.headers.get('location')).toBe('https://iceos.example.test/auth/login?redirect=%2Fdashboard%2Finventory');
+  });
+
+  it('未配置认证地址时继续使用当前本机请求地址', async () => {
+    vi.stubEnv('P0_02_BETTER_AUTH_URL', undefined);
+    const probe = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }));
+    vi.stubGlobal('fetch', probe);
+
+    const result = await updateSession(new NextRequest('http://localhost:3011/dashboard'));
+
+    expect(probe).toHaveBeenCalledWith(new URL('http://localhost:3011/api/p0-02/session'), expect.anything());
+    expect(result.headers.get('location')).toBe('http://localhost:3011/auth/login?redirect=%2Fdashboard');
   });
 });

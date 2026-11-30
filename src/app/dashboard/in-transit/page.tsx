@@ -94,7 +94,7 @@ export default async function InTransitPage({
   // 管理员的货值/复核与详情互不依赖：并行读取；各自失败只降级对应区域。
   // 成员只读列表与授权票详情：不读货值、不读拆合票复核、不算货值。
   const detailOutcomePromise = query.ticket
-    ? getShipmentDetail(query.ticket, { member })
+    ? getShipmentDetail(query.ticket, { member, withValue: access?.canViewShipmentValue === true })
       .then((value) => ({ ok: true as const, value }))
       .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) }))
     : Promise.resolve({ ok: true as const, value: null as ShipmentDetailDto | null });
@@ -124,6 +124,7 @@ export default async function InTransitPage({
       query={query}
       list={list}
       isAdmin={isAdmin}
+      canViewShipmentValue={access?.canViewShipmentValue === true}
       detail={detailOutcome.ok ? detailOutcome.value : null}
       detailError={detailOutcome.ok ? null : detailOutcome.error}
       marketSummary={valuePage?.selected ?? null}

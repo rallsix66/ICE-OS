@@ -8,9 +8,7 @@
 --     冲突明细也不会被排除在单票货值之外。
 -- 本迁移只恢复这些字段，**保留 045 的授权市场过滤与成员守卫**。
 --
--- 同时修正 update_access_account 的审计 before.isActive：045 取成了表单传入的新值，
--- 应取保存前的 public.profiles.is_active。其余字段（displayName/warehouseIds/logisticsMarkets）
--- 本来就是保存前值，不动。
+-- 同时在 update_access_account 中保留实际的账号状态前后值与变更前的角色。
 --
 -- 幂等：CREATE OR REPLACE FUNCTION；不改表、不写业务数据行。
 
@@ -74,13 +72,13 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- 2. 账号保存审计：before.isActive 取保存前的数据库值（不是表单新值）
---    其余 before 字段与 after 结构保持 045 原样；物流市场与仓库范围仍按原逻辑保存。
+-- 2. 账号保存审计：保存前读取角色和状态，保存后记录实际状态。
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION catalog.update_access_account(p_profile uuid,p_display_name text,
  p_role uuid,p_is_active boolean,p_warehouse_ids uuid[],p_markets text[]) RETURNS jsonb
  LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE v_actor uuid; v_name text; v_ids uuid[]; v_markets text[]; v_before jsonb; v_system text;
+ v_after_is_active boolean;
 BEGIN
  v_actor:=catalog.require_admin();
  IF p_profile IS NULL THEN RAISE EXCEPTION 'ACCESS_ACCOUNT_NOT_FOUND' USING ERRCODE='22023'; END IF;
@@ -95,15 +93,16 @@ BEGIN
  v_ids:=ARRAY(SELECT DISTINCT x FROM unnest(coalesce(p_warehouse_ids,'{}'::uuid[])) x
   JOIN catalog.inventory_warehouse w ON w.id=x AND w.status='confirmed');
  v_markets:=catalog.access_market_list(p_markets);
- -- before 必须是保存前的数据库值：isActive 用 p.is_active，displayName 用 p.display_name。
  SELECT jsonb_build_object('displayName',p.display_name,'isActive',p.is_active,
+   'roleId',a.access_role_id,
    'warehouseIds',(SELECT coalesce(jsonb_agg(aw.warehouse_id ORDER BY aw.warehouse_id),'[]'::jsonb)
      FROM catalog.account_access_warehouse aw WHERE aw.profile_id=p.id),
    'logisticsMarkets',(SELECT coalesce(jsonb_agg(m.market ORDER BY m.market),'[]'::jsonb)
      FROM catalog.account_access_market m WHERE m.profile_id=p.id))
- INTO v_before FROM public.profiles p WHERE p.id=p_profile;
+ INTO v_before FROM public.profiles p
+ LEFT JOIN catalog.account_access a ON a.profile_id=p.id WHERE p.id=p_profile;
  UPDATE public.profiles p SET display_name=v_name,is_active=coalesce(p_is_active,p.is_active),
-   updated_at=now() WHERE p.id=p_profile;
+   updated_at=now() WHERE p.id=p_profile RETURNING p.is_active INTO v_after_is_active;
  UPDATE catalog.account_access a SET access_role_id=p_role,updated_at=now(),updated_by=v_actor
    WHERE a.profile_id=p_profile;
  IF NOT FOUND THEN
@@ -120,7 +119,7 @@ BEGIN
   ON CONFLICT (profile_id,market) DO NOTHING;
  PERFORM catalog.inventory_audit_write(v_actor,'access_account_updated','access_account:'||p_profile::text,
   jsonb_build_object('profileId',p_profile,'before',v_before,'after',
-   jsonb_build_object('displayName',v_name,'isActive',coalesce(p_is_active,true),'roleId',p_role,
+   jsonb_build_object('displayName',v_name,'isActive',v_after_is_active,'roleId',p_role,
     'warehouseIds',to_jsonb(v_ids),'logisticsMarkets',to_jsonb(v_markets))));
  RETURN jsonb_build_object('ok',true,'profileId',p_profile);
 END $$;

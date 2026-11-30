@@ -19,7 +19,7 @@
 | 实例配置目录 | `…\instance`（`run-20261026T211500Z-11a22b33\instance`） |
 | Web / 页面 | http://127.0.0.1:3011；入口 `/dashboard/in-transit`、`/dashboard/catalog`、`/dashboard/inventory`、`/dashboard/sync` |
 | 数据库 | PostgreSQL `127.0.0.1:59345`，库 `iceos_catalog_run_20261026T211500Z_11a22b33`（PG 17，数据目录 `…\instance\pgdata`） |
-| 当前 BUILD | `u1l5K9pzcRXylPrYmnvAc`，源码快照 `04e22de5906c3c36…`（`…\instance\preview-build-ready.json`） |
+| 当前 BUILD | `8Dlf3nPVpGALDoWquDP4A`，源码快照 `731576f1cc52e8e6…`（`…\instance\preview-build-ready.json`，2026-11-08 平台退役包重建；2026-11-07 本文件收尾时为 `u1l5K9pz…`） |
 | 运行身份 | Web：本机 Node；库存 worker：`inv-worker-59345`（2026-11-07 起恢复运行，见库存交接）；在途读取：`shipment-auto-reader-59345`（受限 `ice_p0_02_sync_runner`） |
 | 登录 | 账号 `admin@catalog.test`；密码文件 `…\instance\login.local-preview.txt`（不写入仓库） |
 
@@ -45,10 +45,10 @@
 
 - **Node.js 24**、仓库依赖已安装（`node_modules`）；Windows 本机 PowerShell 命令均以仓库根为工作目录。
 - **PostgreSQL 17 客户端/服务端**：使用实例自带二进制 `…\.local\p0-02\run-20261014-r2\pg\pgsql\bin\`（`pg_dump`/`pg_restore`/`psql` 版本 17.11）。
-- **飞书 CLI（lark-cli）**：读取来源依赖本机已授权的飞书 CLI（bot 身份，凭据在系统凭据库，不进入 ICEOS）。默认查找 `%APPDATA%\npm\node_modules\@larksuite\cli\scripts\run.js`；可用环境变量 `SHIPMENT_LARK_CLI_RUNNER` 覆盖为其他 `run.js` 路径。CLI 缺失/未授权/超时会在读取时失败并保留旧数据（见 §6）。
+- **飞书 CLI（lark-cli）**：读取来源依赖本机已授权的飞书 CLI（bot 身份；授权配置在用户目录 `~/.lark-cli`，Windows 实测 `C:\Users\<用户>\.lark-cli`，不进入 ICEOS，也不随仓库/数据库复制）。默认查找 `%APPDATA%\npm\node_modules\@larksuite\cli\scripts\run.js`；可用环境变量 `SHIPMENT_LARK_CLI_RUNNER` 覆盖为其他 `run.js` 路径（页面「刷新来源」入口只认该变量或 `%APPDATA%` 路径，迁移到 Mac 时需把它写进实例 `env.catalog.json`）。CLI 缺失/未授权/超时会在读取时失败并保留旧数据（见 §6）。
 - **飞书来源**：wiki 文档「物流情况表」`EZXAwpgA8iCms2kF2l1cnzQDnhd`，sheet `b42d8b`；来源行径由配置固定，不做写回。
 
-## 4. 启动顺序（PostgreSQL → Web → 物流在途读取进程）
+## 4. 启动顺序（PostgreSQL → Web → 物流在途读取进程；完整恢复还含库存 worker）
 
 在仓库根 `D:\try one\ICEOS` 执行。每步脚本都会先校验实例与进程归属，不会启动第二个副本。
 
@@ -56,7 +56,8 @@
 # 1) 数据库
 node scripts/catalog/start-catalog-postgres.mjs --run-id run-20261026T211500Z-11a22b33
 
-# 2) Web（3011；使用已 promote 的 BUILD；如需 dev 模式设 INVENTORY_PREVIEW_NEXT_MODE=dev）
+# 2) Web（3011；使用已 promote 的 BUILD。dev 模式只对直接调用本脚本生效：设 INVENTORY_PREVIEW_NEXT_MODE=dev；
+#    整实例 start-instance.mjs 外层传的是 CATALOG_PREVIEW_NEXT_MODE，当前不会被 start-web.mjs 读取）
 node scripts/inventory/start-web.mjs --run-id run-20261026T211500Z-11a22b33
 
 # 3) 物流在途读取进程（10 分钟计划，读数据库计划；启动后自动上报心跳）

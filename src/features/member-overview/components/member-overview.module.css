@@ -24,7 +24,7 @@
 
 .sectionHead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   min-width: 0;
 }
@@ -42,19 +42,10 @@
 
 .sectionTitle {
   min-width: 0;
-}
-
-.sectionTitle h2 {
   margin: 0;
   color: #344154;
   font-size: 14px;
   font-weight: 650;
-}
-
-.sectionTitle p {
-  margin: 1px 0 0;
-  color: #98a2b2;
-  font-size: 11px;
 }
 
 .sectionLink {
@@ -88,6 +79,7 @@
 
 .metric {
   display: grid;
+  align-content: start;
   gap: 3px;
   min-width: 0;
   padding: 10px 12px;
@@ -192,35 +184,9 @@
   font-weight: 600;
 }
 
-.rowLink {
+.productCode {
   color: #344154;
   font-weight: 600;
-  text-decoration: none;
-}
-
-.rowLink:hover {
-  color: #4057c0;
-  text-decoration: underline;
-}
-
-.rowAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #4057c0;
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.rowAction:hover {
-  text-decoration: underline;
-}
-
-.footNote {
-  margin: 0;
-  color: #8a94a1;
-  font-size: 10.5px;
 }
 
 .pendingBox {
@@ -309,15 +275,6 @@
   margin: 0;
   color: #7b8492;
   font-size: 12px;
-}
-
-.pageFoot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #9aa3b1;
-  font-size: 10.5px;
 }
 
 .srOnly {

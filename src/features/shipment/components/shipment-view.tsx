@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
 import { useTableControls } from '@/ui/ice-v4/table-tools';
@@ -44,6 +45,7 @@ export function InTransitView({
   query,
   list,
   isAdmin,
+  canViewShipmentValue = false,
   detail,
   detailError,
   marketSummary,
@@ -58,6 +60,8 @@ export function InTransitView({
   list: ShipmentListDto;
   /** 管理员：完整视图；成员：只读列表 + 授权票详情（045）。 */
   isAdmin: boolean;
+  /** 成员是否被授予「查看在途货值」（010 角色权限）；管理员恒为真。 */
+  canViewShipmentValue?: boolean;
   detail: ShipmentDetailDto | null;
   detailError: string | null;
   /** 选中单个市场时的完整汇总（含逐商品明细）；全部市场时为 null。 */
@@ -261,6 +265,7 @@ export function InTransitView({
           loading={loading}
           focusItemId={query.item}
           readOnly={!isAdmin}
+          showValue={isAdmin || canViewShipmentValue}
           onClose={closeTicket}
         />
       ) : null}
@@ -353,7 +358,7 @@ function ShipmentReadFailureNotice({
   return (
     <p className={styles.readFailureLine} role="status" data-testid="shipment-read-failure-line">
       <span>{text}</span>
-      {showSyncLink ? <Link href="/dashboard/sync#feishu-shipment" className={styles.inlineLink}>查看同步</Link> : null}
+      {showSyncLink ? <ActionLink href="/dashboard/sync#feishu-shipment">查看同步</ActionLink> : null}
     </p>
   );
 }

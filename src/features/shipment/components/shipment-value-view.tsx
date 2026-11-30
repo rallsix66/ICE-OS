@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { actionButtonClassName } from '@/ui/ice-v4/action-link';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import styles from './shipment.module.css';
 import {
@@ -316,7 +317,7 @@ function MarketGroups({
         <td>
           <button
             type="button"
-            className={styles.valueMarketToggle}
+            className={`${actionButtonClassName} ${styles.valueMarketToggle}`}
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={`shipment-value-market-detail-${marketKey}`}
@@ -390,7 +391,7 @@ function ExpandedMarket({
               <thead>
                 <tr>
                   <th scope="col">商品</th>
-                  <th scope="col">采用进货价</th>
+                  <th scope="col">发货单价</th>
                   <th scope="col">剩余在途</th>
                   <th scope="col">货值</th>
                   <th scope="col">明细 / 票</th>
@@ -442,7 +443,7 @@ function ProductRow({ product }: { product: ShipmentValueProductRowDto }) {
         </span>
       </td>
       <td>
-        <span className={product.unitCost.state === 'priced' ? styles.unitCostPriced : styles.unitCostMissing}>
+        <span className={product.unitCost.state === 'missing' ? styles.unitCostMissing : styles.unitCostPriced} title={product.unitCost.reason ?? undefined}>
           {product.unitCost.label}
         </span>
       </td>
@@ -670,7 +671,7 @@ function MarketDetail({
               <thead>
                 <tr>
                   <th scope="col">商品</th>
-                  <th scope="col">采用进货价</th>
+                  <th scope="col">发货单价</th>
                   <th scope="col">剩余在途</th>
                   <th scope="col">货值</th>
                   <th scope="col">明细 / 票</th>
@@ -738,7 +739,7 @@ function ProductRows({
           </span>
         </td>
         <td data-testid="shipment-value-product-price">
-          <span className={product.unitCost.state === 'priced' ? styles.unitCostPriced : styles.unitCostMissing}>
+          <span className={product.unitCost.state === 'missing' ? styles.unitCostMissing : styles.unitCostPriced} title={product.unitCost.reason ?? undefined}>
             {product.unitCost.label}
           </span>
         </td>
@@ -805,7 +806,14 @@ function ProductRows({
                       {remainingText(item)}
                       {item.remainingQuantity === null ? <span className={styles.pendingChip}>待核</span> : null}
                     </td>
-                    <td className={styles.numCell}>{item.product ? item.product.unitCost.label : '—'}</td>
+                    <td className={styles.numCell}>
+                      {item.pricing ? (
+                        <span title={item.pricing.reason ?? undefined} data-testid="shipment-value-item-price">
+                          {item.pricing.label}
+                          {item.pricing.basis === 'legacy' ? <span className={styles.itemProductSub}>旧票历史价</span> : null}
+                        </span>
+                      ) : (item.product ? item.product.unitCost.label : '—')}
+                    </td>
                     <td className={styles.numCell}>{summaryValueText(item.valueCny) ?? '未计入'}</td>
                     <td>
                       <button

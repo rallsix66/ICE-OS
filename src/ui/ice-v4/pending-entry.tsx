@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, X } from 'lucide-react';
+import { actionButtonClassName } from './action-link';
 import { lockPageScroll } from './scroll-lock';
 import styles from './pending-entry.module.css';
 
@@ -52,6 +53,8 @@ export interface PendingEntryProps {
    * 商品库待处理需要它：处理完最后一项时，成功提示与「待处理已清空」必须同时可见。
    */
   renderPanelWhenEmpty?: boolean;
+  /** 暂时隐藏弹窗，保留展开项、选择与滚动位置。 */
+  suspended?: boolean;
 }
 
 export function PendingEntry({
@@ -70,10 +73,12 @@ export function PendingEntry({
   onRetry,
   retrying = false,
   renderPanelWhenEmpty = false,
+  suspended = false,
 }: PendingEntryProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const focusedControlRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -97,7 +102,19 @@ export function PendingEntry({
     const trigger = triggerRef.current;
     // 锁滚动时补上滚动条宽度：开关弹窗时背景不横移；关闭后回到原滚动位置。
     const releaseScroll = lockPageScroll();
-    const frame = requestAnimationFrame(() => closeRef.current?.focus());
+    return () => {
+      focusedControlRef.current = null;
+      releaseScroll();
+      requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || suspended) return;
+    const frame = requestAnimationFrame(() => {
+      const previous = focusedControlRef.current;
+      (previous?.isConnected ? previous : closeRef.current)?.focus({ preventScroll: true });
+    });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -114,10 +131,8 @@ export function PendingEntry({
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown, true);
-      releaseScroll();
-      requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
     };
-  }, [open, close]);
+  }, [open, suspended, close]);
 
   const accessibleLabel = label.trim() || panelTitle || '待处理';
   const badge = state === 'failed'
@@ -128,9 +143,10 @@ export function PendingEntry({
 
   const dialog = mounted && open && typeof document !== 'undefined'
     ? createPortal((
-      <div className={styles.backdrop} data-testid={`${testId}-backdrop`}>
+      <div className={styles.backdrop} hidden={suspended} data-testid={`${testId}-backdrop`}>
         <section
           ref={dialogRef}
+          onFocusCapture={(event) => { focusedControlRef.current = event.target; }}
           className={styles.dialog}
           style={{ width: `min(${panelWidth}px, calc(100vw - 40px))` }}
           role="dialog"
@@ -165,7 +181,7 @@ export function PendingEntry({
               <div className={styles.dialogEmpty}>
                 <p>{failureText}</p>
                 {onRetry ? (
-                  <button type="button" className={styles.retry} onClick={onRetry} disabled={retrying}>
+                  <button type="button" className={actionButtonClassName} onClick={onRetry} disabled={retrying}>
                     {retrying ? '重试中' : '重试读取'}
                   </button>
                 ) : null}

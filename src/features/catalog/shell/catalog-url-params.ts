@@ -1,9 +1,11 @@
 import { safeCatalogReturnHref } from './safe-return';
+import type { SortState } from '@/ui/ice-v4/table-tools';
 
 export type CatalogUrlState = {
   q: string;
   warehouse: string;
   page: number;
+  sort: SortState;
   detail: string;
   /** 0 = 当前采用资料；>=1 = 在弹窗内查看的历史版本（只读）。 */
   revision: number;
@@ -19,6 +21,7 @@ export const DEFAULT_CATALOG_URL_STATE: CatalogUrlState = {
   q: '',
   warehouse: 'all',
   page: 1,
+  sort: null,
   detail: '',
   revision: 0,
   revisionInvalid: false,
@@ -28,6 +31,7 @@ export const DEFAULT_CATALOG_URL_STATE: CatalogUrlState = {
 
 const DETAIL_ID = /^[a-f\d-]{36}$/i;
 const MAX_REVISION = 1_000_000_000;
+const SORT_COLUMNS = new Set(['identity', 'spec', 'stock', 'status', 'price']);
 
 /** 页码只接受正整数字面量；NaN/Infinity/小数/负数一律收敛为 1。 */
 export function normalizePageNumber(raw: number): number {
@@ -61,10 +65,14 @@ export function parseCatalogSearchParams(params: URLSearchParams): CatalogUrlSta
   const revisionInvalid = Boolean(detail) && rawRevision !== null && rawRevision !== '' && revision === 0;
   const evidence = Boolean(detail) && ['1', 'true'].includes((params.get('evidence') ?? '').toLowerCase());
   const from = detail ? safeCatalogReturnHref(params.get('from')) : '';
+  const sortKey = params.get('sort');
+  const sortDir = params.get('dir');
   return {
     q: params.get('q')?.trim() ?? '',
     warehouse: params.get('warehouse')?.trim() || 'all',
     page: normalizePageNumber(rawPage),
+    sort: sortKey && SORT_COLUMNS.has(sortKey) && (sortDir === 'asc' || sortDir === 'desc')
+      ? { key: sortKey, dir: sortDir } : null,
     detail,
     revision,
     revisionInvalid,
@@ -74,21 +82,20 @@ export function parseCatalogSearchParams(params: URLSearchParams): CatalogUrlSta
 }
 
 /** 列表级路径（不含 detail/revision/evidence），用于关闭弹窗后恢复阅读上下文。 */
-export function buildCatalogListPath(state: Pick<CatalogUrlState, 'q' | 'warehouse' | 'page'>): string {
-  const params = new URLSearchParams();
-  if (state.q) params.set('q', state.q);
-  if (state.warehouse && state.warehouse !== 'all') params.set('warehouse', state.warehouse);
-  if (state.page > 1) params.set('page', String(state.page));
-  const qs = params.toString();
-  return qs ? `/dashboard/catalog?${qs}` : '/dashboard/catalog';
+export function buildCatalogListPath({ q, warehouse, page, sort }: Pick<CatalogUrlState, 'q' | 'warehouse' | 'page' | 'sort'>): string {
+  return buildCatalogUrl({ ...DEFAULT_CATALOG_URL_STATE, q, warehouse, page, sort });
 }
 
-/** 规范化后的完整 URL；所有会员状态只通过这里序列化，保证地址栏可刷新/可分享。 */
+/** 规范化后的完整 URL，保证地址栏可刷新、可分享。 */
 export function buildCatalogUrl(state: CatalogUrlState): string {
   const params = new URLSearchParams();
   if (state.q) params.set('q', state.q);
   if (state.warehouse && state.warehouse !== 'all') params.set('warehouse', state.warehouse);
   if (state.page > 1) params.set('page', String(state.page));
+  if (state.sort) {
+    params.set('sort', state.sort.key);
+    params.set('dir', state.sort.dir);
+  }
   if (state.detail) {
     params.set('detail', state.detail);
     if (state.revision > 0) params.set('revision', String(state.revision));
