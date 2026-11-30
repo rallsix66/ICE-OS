@@ -37,19 +37,8 @@
   line-height: 1.75;
 }
 
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  width: fit-content;
-  padding: 2px 0;
-  color: #7485ae;
-  font-size: 12px;
-  text-decoration: underline;
-}
-
-.backLink:hover {
-  color: #5266d7;
+.headerAction {
+  justify-self: start;
 }
 
 /* ---------- 面板 ---------- */
@@ -637,12 +626,6 @@
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-
-.evidenceLink {
-  color: #5266d7;
-  font-size: 12px;
-  text-decoration: underline;
 }
 
 /* ---------- R9：启用态处理页（新品/来源）统一表单与状态 ---------- */

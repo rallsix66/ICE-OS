@@ -12,9 +12,7 @@
   line-height: 1.7;
 }
 
-.headAction,
-.panelLink,
-.headerLink {
+.headAction {
   display: inline-flex;
   height: 32px;
   align-items: center;
@@ -30,8 +28,7 @@
   white-space: nowrap;
 }
 
-.headAction:hover,
-.panelLink:hover {
+.headAction:hover {
   border-color: #c9d0e0;
   background: #f7f8fc;
   text-decoration: none;
@@ -61,11 +58,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.timeBarNote {
-  margin-left: auto;
-  color: #98a2b2;
 }
 
 .statStrip {
@@ -130,7 +122,7 @@
 
 .stageHead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
 }
 
@@ -150,12 +142,6 @@
   color: #344154;
   font-size: 14px;
   font-weight: 650;
-}
-
-.stageHead p {
-  margin: 1px 0 0;
-  color: #98a2b2;
-  font-size: 11px;
 }
 
 .stageValue {
@@ -208,33 +194,7 @@
 }
 
 .stageFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   margin-top: auto;
-  color: #7a8493;
-  font-size: 11px;
-}
-
-.stageFoot > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.stageFoot a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #4057c0;
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.stageFoot a:hover {
-  text-decoration: underline;
 }
 
 .stageWarn {
@@ -344,13 +304,6 @@
   font-weight: 550;
 }
 
-.marketCode {
-  margin-left: 6px;
-  color: #a6afbd;
-  font-size: 10.5px;
-  letter-spacing: 0.4px;
-}
-
 .cellSub {
   display: block;
   margin-top: 1px;
@@ -363,22 +316,6 @@
   display: inline-flex;
   gap: 10px;
   white-space: nowrap;
-}
-
-.rowLinks a {
-  color: #4057c0;
-  text-decoration: none;
-}
-
-.rowLinks a:hover {
-  text-decoration: underline;
-}
-
-.tableFoot {
-  margin: 9px 0 0;
-  color: #98a2b2;
-  font-size: 11px;
-  line-height: 1.65;
 }
 
 .pendingList {
@@ -491,17 +428,6 @@
   line-height: 1.6;
 }
 
-.pendingCount {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: #f6ece8;
-  color: #9c5a42;
-  font-size: 10.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.6;
-}
-
 .valuation {
   display: grid;
   gap: 10px;
@@ -555,15 +481,6 @@
   gap: 10px;
 }
 
-.gapList li a {
-  color: #4057c0;
-  text-decoration: none;
-}
-
-.gapList li a:hover {
-  text-decoration: underline;
-}
-
 .gapList p {
   margin: 5px 0 0;
   color: #8a7a52;
@@ -571,16 +488,7 @@
 }
 
 .gapMore {
-  display: inline-flex;
   margin-top: 7px;
-  color: #4057c0;
-  font-size: 11.5px;
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.gapMore:hover {
-  text-decoration: underline;
 }
 
 .valuationFoot {
@@ -591,183 +499,8 @@
   font-size: 11px;
 }
 
-/* 首页底部唯一的估值说明入口：文字链接，不是按钮。 */
 .valuationLink {
   justify-self: start;
-  color: #4057c0;
-  font-size: 11.5px;
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.valuationLink:hover {
-  text-decoration: underline;
-}
-
-.searchRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.search {
-  display: flex;
-  min-width: 0;
-  height: 36px;
-  flex: 1 1 260px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  border: 1px solid var(--home-line);
-  border-radius: 8px;
-  background: #fff;
-  color: #98a2b2;
-}
-
-.search:focus-within {
-  border-color: #8495ed;
-  box-shadow: 0 0 0 3px rgba(82, 102, 215, 0.1);
-}
-
-.search input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: #273244;
-  font-size: 12px;
-  outline: none;
-}
-
-.searchButton {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid #4057c0;
-  border-radius: 8px;
-  background: #4057c0;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.searchButton:hover {
-  background: #31449b;
-  border-color: #31449b;
-}
-
-.clearLink {
-  color: #667384;
-  font-size: 11.5px;
-  text-decoration: none;
-}
-
-.clearLink:hover {
-  text-decoration: underline;
-}
-
-.searchCount {
-  margin-left: auto;
-  color: #98a2b2;
-  font-size: 11px;
-}
-
-.productLink {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.productLink:hover strong {
-  color: #4057c0;
-}
-
-.productIcon {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 7px;
-  background: #f4f6fb;
-  color: #8495ed;
-}
-
-.productLink strong {
-  display: block;
-  color: #344154;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.productLink small {
-  display: block;
-  margin-top: 1px;
-  color: #98a2b2;
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.rowAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #4057c0;
-  font-size: 11.5px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.rowActions {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.rowAction:hover {
-  text-decoration: underline;
-}
-
-.pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 10px 0 2px;
-  color: #8a94a1;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.pagination a {
-  color: #4057c0;
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.pagination a:hover {
-  text-decoration: underline;
-}
-
-.pageDisabled {
-  color: #b6bdc9;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 @media (max-width: 1080px) {
@@ -787,10 +520,6 @@
 
   .stageValue strong {
     font-size: 23px;
-  }
-
-  .timeBarNote {
-    margin-left: 0;
   }
 }
 
@@ -814,10 +543,5 @@
 
   .stage {
     padding: 16px;
-  }
-
-  .searchCount {
-    margin-left: 0;
-    width: 100%;
   }
 }

@@ -52,6 +52,9 @@ STATUS_FILE = SESSION_DIR / 'session-status.json'
 CHROME_CANDIDATES = (
     r'C:\Program Files\Google\Chrome\Application\chrome.exe',
     r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
 )
 
 
@@ -60,6 +63,12 @@ def now_iso() -> str:
 
 
 def chrome_path() -> str | None:
+    """返回真实 Chrome 路径；BIGSELLER_CHROME_PATH 是权威覆盖（指错直接失败）。"""
+    override = os.environ.get('BIGSELLER_CHROME_PATH', '').strip()
+    if override:
+        if not os.path.exists(override):
+            raise RuntimeError(f'BIGSELLER_CHROME_PATH_NOT_FOUND:{override}')
+        return override
     for candidate in CHROME_CANDIDATES:
         if os.path.exists(candidate):
             return candidate
@@ -140,7 +149,7 @@ def is_login_page(page) -> bool:
         return True
 
 
-def launch_context(playwright, *, headless: bool, accept_downloads: bool = True):
+def launch_context(playwright, *, headless: bool, accept_downloads: bool = True, timeout_ms: int = 30000):
     args = ['--disable-blink-features=AutomationControlled', '--no-sandbox',
             '--disable-extensions', '--no-first-run', '--disable-gpu', '--window-size=1680,1050']
     return playwright.chromium.launch_persistent_context(
@@ -151,6 +160,7 @@ def launch_context(playwright, *, headless: bool, accept_downloads: bool = True)
         ignore_https_errors=True,
         viewport={'width': 1680, 'height': 1050},
         accept_downloads=accept_downloads,
+        timeout=timeout_ms,
     )
 
 

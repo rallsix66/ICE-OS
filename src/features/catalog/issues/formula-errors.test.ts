@@ -8,6 +8,7 @@ import {
   readFactoryFormulaErrorState,
 } from '../product-source/service';
 import { computeRowSha256, computeSnapshotKey } from '../product-source/reader';
+import { FEISHU_PRODUCT_SOURCE } from '../product-source/feishu-source-location';
 import type { SourceRow, SourceSnapshot } from '../product-source/contract';
 
 /**
@@ -137,7 +138,30 @@ const REAL_SNAPSHOT = path.join(
   'source-snapshots/feishu-20261111T101258Z-7c9a77bd.json',
 );
 
-describe.skipIf(!existsSync(REAL_SNAPSHOT))('现役最近一次成功读取快照（只读）', () => {
+async function withFixtureSnapshot(
+  snapshot: SourceSnapshot,
+  check: (save: (value: SourceSnapshot) => void) => Promise<void>,
+): Promise<void> {
+  const previousRun = process.env.CATALOG_RUN_ROOT;
+  const root = mkdtempSync(path.join(os.tmpdir(), 'iceos-formula-source-'));
+  const snapshotDir = path.join(root, 'source-snapshots');
+  const save = (value: SourceSnapshot) => {
+    const keyed = { ...value, snapshotKey: computeSnapshotKey(value) };
+    writeFileSync(path.join(snapshotDir, 'formula-errors.json'), JSON.stringify(keyed), 'utf8');
+  };
+  try {
+    mkdirSync(snapshotDir, { recursive: true });
+    save(snapshot);
+    process.env.CATALOG_RUN_ROOT = root;
+    await check(save);
+  } finally {
+    if (previousRun === undefined) delete process.env.CATALOG_RUN_ROOT;
+    else process.env.CATALOG_RUN_ROOT = previousRun;
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe.skipIf(!existsSync(REAL_SNAPSHOT))('历史真实快照及当前来源读取（只读夹具）', () => {
   it('真实快照里 93 条生产工厂公式错误，LS101295 在 E3', () => {
     const snapshot = JSON.parse(readFileSync(REAL_SNAPSHOT, 'utf8')) as SourceSnapshot;
     const result = collectFactoryFormulaErrors(snapshot);
@@ -151,43 +175,31 @@ describe.skipIf(!existsSync(REAL_SNAPSHOT))('现役最近一次成功读取快�
   });
 
   it('readFactoryFormulaErrorState 区分「仍有错误」与「成功读到 0 个错误」', async () => {
-    const previousRun = process.env.CATALOG_RUN_ROOT;
-    process.env.CATALOG_RUN_ROOT = REAL_RUN_ROOT;
-    try {
-      const state = await readFactoryFormulaErrorState();
-      expect(state.state).toBe('errors');
-      if (state.state === 'errors') expect(state.group.count).toBe(93);
-    } finally {
-      if (previousRun === undefined) delete process.env.CATALOG_RUN_ROOT;
-      else process.env.CATALOG_RUN_ROOT = previousRun;
-    }
-
-    // 全部工厂公式修好：同一份真实快照改掉公式错误 → 必须返回 clean，而不是 unavailable。
     const raw = JSON.parse(readFileSync(REAL_SNAPSHOT, 'utf8')) as SourceSnapshot;
-    for (const row of raw.rows) {
-      const factory = row.fields?.factory;
-      if (!factory || factory.state !== 'parse_failed') continue;
-      row.cells = { ...row.cells, E: '广州奥琪生物科技有限公司' };
-      row.fields = { ...row.fields, factory: { ...factory, raw: '广州奥琪生物科技有限公司', state: 'observed' } };
-      row.rowSha256 = computeRowSha256(row);
-    }
-    raw.capturedAt = new Date().toISOString();
-    const cleanRoot = mkdtempSync(path.join(os.tmpdir(), 'iceos-formula-clean-'));
-    const snapshotDir = path.join(cleanRoot, 'source-snapshots');
-    mkdirSync(snapshotDir, { recursive: true });
-    const clean = { ...raw, snapshotKey: computeSnapshotKey(raw) };
-    writeFileSync(path.join(snapshotDir, 'feishu-clean.json'), JSON.stringify(clean), 'utf8');
-    try {
-      process.env.CATALOG_RUN_ROOT = cleanRoot;
-      const state = await readFactoryFormulaErrorState();
-      expect(state.state).toBe('clean');
-      if (state.state === 'clean') expect(state.capturedAtDisplay.length).toBeGreaterThan(0);
+    raw.collection.url = FEISHU_PRODUCT_SOURCE.url;
+    raw.collection.worksheetTitle = FEISHU_PRODUCT_SOURCE.sheetName;
+    await withFixtureSnapshot(raw, async (save) => {
+      const initial = await readFactoryFormulaErrorState();
+      expect(initial.state).toBe('errors');
+      if (initial.state === 'errors') expect(initial.group.count).toBe(93);
+      expect(await readFactoryFormulaErrorGroup()).toMatchObject({
+        count: 93,
+        rows: expect.arrayContaining([expect.objectContaining({ iceCode: 'LS101295', cell: 'E3' })]),
+      });
+
+      for (const row of raw.rows) {
+        const factory = row.fields?.factory;
+        if (!factory || factory.state !== 'parse_failed') continue;
+        row.cells = { ...row.cells, E: '广州奥琪生物科技有限公司' };
+        row.fields = { ...row.fields, factory: { ...factory, raw: '广州奥琪生物科技有限公司', state: 'observed' } };
+        row.rowSha256 = computeRowSha256(row);
+      }
+      save(raw);
+      const repaired = await readFactoryFormulaErrorState();
+      expect(repaired.state).toBe('clean');
+      if (repaired.state === 'clean') expect(repaired.capturedAtDisplay.length).toBeGreaterThan(0);
       expect(await readFactoryFormulaErrorGroup()).toBeNull();
-    } finally {
-      if (previousRun === undefined) delete process.env.CATALOG_RUN_ROOT;
-      else process.env.CATALOG_RUN_ROOT = previousRun;
-      rmSync(cleanRoot, { recursive: true, force: true });
-    }
+    });
   });
 
   it('没读到快照时返回 unavailable，不能当成「读到 0 个错误」', async () => {
@@ -202,19 +214,12 @@ describe.skipIf(!existsSync(REAL_SNAPSHOT))('现役最近一次成功读取快�
     }
   });
 
-  it('readFactoryFormulaErrorGroup 从 CATALOG_RUN_ROOT 取最近完整快照并返回 93 条', async () => {
-    const previous = process.env.CATALOG_RUN_ROOT;
-    process.env.CATALOG_RUN_ROOT = REAL_RUN_ROOT;
-    try {
-      const group = await readFactoryFormulaErrorGroup();
-      expect(group).not.toBeNull();
-      expect(group!.count).toBe(93);
-      expect(group!.capturedAtDisplay.length).toBeGreaterThan(0);
-      expect(group!.rows[0]?.cell).toBe('E3');
-      expect(group!.rows[0]?.iceCode).toBe('LS101295');
-    } finally {
-      if (previous === undefined) delete process.env.CATALOG_RUN_ROOT;
-      else process.env.CATALOG_RUN_ROOT = previous;
-    }
+  it('只有旧工作表的快照时不报告当前来源的公式错误', async () => {
+    const archived = JSON.parse(readFileSync(REAL_SNAPSHOT, 'utf8')) as SourceSnapshot;
+    expect(archived.collection.url).not.toBe(FEISHU_PRODUCT_SOURCE.url);
+    await withFixtureSnapshot(archived, async () => {
+      expect(await readFactoryFormulaErrorState()).toEqual({ state: 'unavailable' });
+      expect(await readFactoryFormulaErrorGroup()).toBeNull();
+    });
   });
 });

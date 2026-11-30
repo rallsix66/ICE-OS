@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { REPO_ROOT, detachedHiddenSpawnOptions, openRun, readArgs, safeEnv } from '../catalog/prepare.mjs';
+import { pythonExecutable } from '../runtime/platform.mjs';
 import { freezeWorkerSource, verifyFrozenWorkerSource, workerSourcePaths } from './freeze-worker-source.mjs';
 import {
   pidAlive,
@@ -63,8 +64,9 @@ const testHold = {
   ms: process.env.INVENTORY_WORKER_TEST_HOLD_MS ?? '',
 };
 if (testHold.phase && !testHold.ms) throw new Error('INVENTORY_WORKER_TEST_HOLD_MS_REQUIRED');
+const pythonBin = pythonExecutable();
 const child = spawn(
-  'python',
+  pythonBin,
   [workerScript, '--config', configPath],
   detachedHiddenSpawnOptions({
     cwd: REPO_ROOT,
@@ -104,7 +106,7 @@ const marker = {
   workerScript,
   workerSourceSnapshotHash: frozen.source.snapshotHash,
   workerSourceFrozenAt: frozen.source.frozenAt,
-  python: 'python',
+  python: pythonBin,
   logFile,
   testHold: testHold.phase ? testHold : null,
   startedBy: 'scripts/inventory/start-worker.mjs',

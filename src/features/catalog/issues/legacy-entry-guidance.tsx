@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import {
@@ -144,9 +144,9 @@ export function LegacyEntryGuidance({
       )}
 
       <nav className={styles.guidanceActions} aria-label="旧入口引导" data-testid="legacy-entry-nav">
-        <Link href={backHref} data-testid="legacy-entry-return">{backLabel}</Link>
-        <Link href={ISSUES_RETURN_HREF}>打开待处理索引</Link>
-        {detailHref && <Link href={detailHref} data-testid="legacy-entry-detail">查看该商品详情</Link>}
+        <ActionLink href={backHref} data-testid="legacy-entry-return">{backLabel}</ActionLink>
+        <ActionLink href={ISSUES_RETURN_HREF}>打开待处理索引</ActionLink>
+        {detailHref && <ActionLink href={detailHref} data-testid="legacy-entry-detail">查看该商品详情</ActionLink>}
       </nav>
 
       <p className={styles.footnote}>

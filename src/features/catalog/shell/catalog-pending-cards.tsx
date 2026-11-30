@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, useTransition } from 'react';
+import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
+import { useRef, useState, useTransition, type ReactNode } from 'react';
 import {
   assignProductSourceCodeAction,
   decideDuplicateSourceRowAction,
@@ -30,12 +31,14 @@ export function CatalogPendingCards({
   items,
   onResolved,
   onNavigate,
+  onOpenDetail,
   startIndex = 0,
 }: {
   items: CatalogPendingItem[];
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
-  /** 卡片内跳转到商品详情时调用（弹窗需要先关闭自己）。 */
   onNavigate?: () => void;
+  /** 弹窗可在当前列表打开详情；完整待处理页使用原链接。 */
+  onOpenDetail?: (itemId: string) => void;
   /** 整页视图可接着全局序号；弹窗从 1 开始。 */
   startIndex?: number;
 }) {
@@ -47,6 +50,7 @@ export function CatalogPendingCards({
           item={item}
           index={startIndex + index}
           onNavigate={onNavigate}
+          onOpenDetail={onOpenDetail}
           onResolved={onResolved}
         />
       ))}
@@ -58,11 +62,13 @@ function PendingCard({
   item,
   index,
   onNavigate,
+  onOpenDetail,
   onResolved,
 }: {
   item: CatalogPendingItem;
   index: number;
   onNavigate?: () => void;
+  onOpenDetail?: (itemId: string) => void;
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
 }) {
   const formulaErrors = item.formulaErrors ?? null;
@@ -70,6 +76,21 @@ function PendingCard({
   const duplicate = item.sourceKind === 'duplicate_code_inconsistent' && item.candidateRows.length >= 2;
   const missingCode = (item.sourceKind === 'missing_code' || item.sourceKind === 'missing_code_candidate')
     && item.candidateCode !== null;
+  const itemId = item.itemId;
+  const openDetail = onOpenDetail && itemId ? () => onOpenDetail(itemId) : undefined;
+  const detailLink = item.referenceHref ? (
+    <ActionLink
+      href={item.referenceHref}
+      prefetch={openDetail ? false : undefined}
+      onNavigate={openDetail ? (event) => {
+        event.preventDefault();
+        openDetail();
+      } : onNavigate}
+      data-testid="catalog-pending-detail-link"
+    >
+      在商品详情查看
+    </ActionLink>
+  ) : null;
   return (
     <li
       className={styles.card}
@@ -93,11 +114,11 @@ function PendingCard({
             {item.specificationText}
           </p>
           {duplicate ? (
-            <DuplicateChoice item={item} index={index} onNavigate={onNavigate} onResolved={onResolved} />
+            <DuplicateChoice item={item} index={index} detailLink={detailLink} onResolved={onResolved} />
           ) : missingCode ? (
-            <MissingCodeChoice item={item} index={index} onNavigate={onNavigate} onResolved={onResolved} />
+            <MissingCodeChoice item={item} index={index} detailLink={detailLink} onResolved={onResolved} />
           ) : (
-            <ReadOnlyItem item={item} onNavigate={onNavigate} />
+            <ReadOnlyItem item={item} detailLink={detailLink} />
           )}
         </>
       )}
@@ -158,7 +179,7 @@ function FormulaErrorItem({
       {item.referenceHref ? (
         <div className={styles.actions}>
           <a
-            className={styles.secondaryLink}
+            className={actionButtonClassName}
             href={item.referenceHref}
             target="_blank"
             rel="noreferrer"
@@ -219,12 +240,12 @@ function FormulaHintItem({
 function DuplicateChoice({
   item,
   index,
-  onNavigate,
+  detailLink,
   onResolved,
 }: {
   item: CatalogPendingItem;
   index: number;
-  onNavigate?: () => void;
+  detailLink: ReactNode;
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
 }) {
   const [chosenRowNumber, setChosenRowNumber] = useState<number | null>(null);
@@ -301,7 +322,7 @@ function DuplicateChoice({
         >
           {busy ? '正在保存…' : '确认使用这份资料'}
         </button>
-        <ReadOnlyLink item={item} onNavigate={onNavigate} />
+        {detailLink}
       </div>
       {chosenRowNumber === null ? (
         <p className={styles.hint}>先选择一份资料，再点确认；未选择前不会保存任何内容。</p>
@@ -314,12 +335,12 @@ function DuplicateChoice({
 function MissingCodeChoice({
   item,
   index,
-  onNavigate,
+  detailLink,
   onResolved,
 }: {
   item: CatalogPendingItem;
   index: number;
-  onNavigate?: () => void;
+  detailLink: ReactNode;
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
 }) {
   const [error, setError] = useState('');
@@ -375,14 +396,14 @@ function MissingCodeChoice({
         >
           {busy ? '正在保存…' : '确认采用此货号'}
         </button>
-        <ReadOnlyLink item={item} onNavigate={onNavigate} />
+        {detailLink}
       </div>
     </div>
   );
 }
 
 /** 只读事项：只给原因与只读定位，不提供旧来源页跳转。 */
-function ReadOnlyItem({ item, onNavigate }: { item: CatalogPendingItem; onNavigate?: () => void }) {
+function ReadOnlyItem({ item, detailLink }: { item: CatalogPendingItem; detailLink: ReactNode }) {
   return (
     <div className={styles.readOnly}>
       <p className={styles.reason}>{item.reason}</p>
@@ -392,22 +413,8 @@ function ReadOnlyItem({ item, onNavigate }: { item: CatalogPendingItem; onNaviga
         </ul>
       ) : null}
       <div className={styles.actions}>
-        <ReadOnlyLink item={item} onNavigate={onNavigate} />
+        {detailLink}
       </div>
     </div>
-  );
-}
-
-function ReadOnlyLink({ item, onNavigate }: { item: CatalogPendingItem; onNavigate?: () => void }) {
-  if (!item.referenceHref) return null;
-  return (
-    <Link
-      href={item.referenceHref}
-      onClick={onNavigate}
-      className={styles.secondaryLink}
-      data-testid="catalog-pending-detail-link"
-    >
-      在商品详情查看
-    </Link>
   );
 }

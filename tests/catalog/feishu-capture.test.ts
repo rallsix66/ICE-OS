@@ -2,7 +2,8 @@
  * 飞书商品来源真实读取（feishu-capture）+ 只读定时状态（reader-status）的单元/契约测试。
  *
  * 用 Lead 在 2026-11-10 实测的真实响应（.local/catalog/fs-catalog-real-20261110/capture/）
- * 作为 lark-cli 的替身输出：临时目录里放一个 stub CLI（按 argv 返回对应 JSON），
+ * 作为 lark-cli 的替身输出。保留历史网格内容，用新来源的文档和工作表标识验证请求。
+ * 临时目录里放一个 stub CLI（按 argv 返回对应 JSON），
  * 这样全链路（命令调用 → 解析 → 表头校验 → 快照 → 状态文件 → worker --once）都可离线重复验证。
  *
  * 真实 fixture 不在 Git 里（.local 被忽略），fixture 缺失时整组 skip，不让别的机器挂掉。
@@ -27,6 +28,7 @@ import {
   resolveFeishuCliRunner,
   type FeishuCaptureResult,
 } from '@/features/catalog/product-source/feishu-capture';
+import { FEISHU_PRODUCT_SOURCE } from '@/features/catalog/product-source/feishu-source-location';
 import {
   READER_STATUS_FILE,
   readReaderStatus,
@@ -35,6 +37,7 @@ import {
 import { validateSnapshot } from '@/features/catalog/product-source/headers';
 import { computeSnapshotKey } from '@/features/catalog/product-source/reader';
 import {
+  HEADER_CONTRACT,
   IMAGE_CELL_PREFIX,
   SNAPSHOT_CONTRACT,
   SOURCE_PROFILE_KEY,
@@ -54,27 +57,29 @@ function readJson(file: string): unknown {
 }
 
 interface Fixtures {
-  wiki: Record<string, unknown>;
-  info: Record<string, unknown>;
-  values: Record<string, unknown>;
+  info: { ok: true; data: { sheets: { sheets: Array<Record<string, unknown>> } } };
+  values: { ok: true; data: { valueRange: { range: string; values: unknown[][] } } };
 }
 
 function realFixtures(): Fixtures {
-  return {
-    wiki: readJson(path.join(FIXTURE_DIR, 'wiki-node.json')) as Record<string, unknown>,
-    info: readJson(path.join(FIXTURE_DIR, 'sheet-info.json')) as Record<string, unknown>,
-    values: readJson(path.join(FIXTURE_DIR, 'sheet-values.json')) as Record<string, unknown>,
-  };
+  const info = readJson(path.join(FIXTURE_DIR, 'sheet-info.json')) as Fixtures['info'];
+  const values = readJson(path.join(FIXTURE_DIR, 'sheet-values.json')) as Fixtures['values'];
+  const sheet = info.data.sheets.sheets[0];
+  info.data.sheets.sheets = [
+    { ...sheet, sheet_id: 'unrelated', title: '其他工作表' },
+    { ...sheet, sheet_id: FEISHU_PRODUCT_SOURCE.sheetId, title: FEISHU_PRODUCT_SOURCE.sheetName },
+  ];
+  values.data.valueRange.range = `${FEISHU_PRODUCT_SOURCE.sheetId}!A1:AE404`;
+  return { info, values };
 }
 
 type StubMode = 'ok' | 'bad_json' | 'exit_nonzero' | 'ok_false';
 
-/** 临时目录里的 lark-cli 替身：按 argv 输出 wiki/sheet-info/sheet-values，可切换故障模式。 */
+/** 临时目录里的 lark-cli 替身：校对文档 URL，再按 argv 输出 sheet-info/sheet-values。 */
 function writeStubCli(rootDir: string, fixtures: Fixtures, mode: StubMode = 'ok'): string {
   const dir = path.join(rootDir, 'stub-cli');
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'mode.json'), JSON.stringify({ mode }), 'utf8');
-  writeFileSync(path.join(dir, 'wiki-node.json'), JSON.stringify(fixtures.wiki), 'utf8');
   writeFileSync(path.join(dir, 'sheet-info.json'), JSON.stringify(fixtures.info), 'utf8');
   writeFileSync(path.join(dir, 'sheet-values.json'), JSON.stringify(fixtures.values), 'utf8');
   const stub = [
@@ -87,7 +92,9 @@ function writeStubCli(rootDir: string, fixtures: Fixtures, mode: StubMode = 'ok'
     "if (mode === 'bad_json') { process.stdout.write('this is not json'); process.exit(0); }",
     "if (mode === 'exit_nonzero') { process.stderr.write('stub lark-cli failure\\n'); process.exit(2); }",
     "if (mode === 'ok_false') { process.stdout.write(JSON.stringify({ ok: false, error: { message: 'stub says no' } })); process.exit(0); }",
-    "const step = args[0] === 'wiki' ? 'wiki-node' : args[1] === '+info' ? 'sheet-info' : 'sheet-values';",
+    `if (args[0] !== 'sheets' || args[2] !== '--url' || args[3] !== ${JSON.stringify(FEISHU_PRODUCT_SOURCE.spreadsheetUrl)}) { process.exit(3); }`,
+    `if (args[1] === '+read' && (!args[5]?.startsWith('${FEISHU_PRODUCT_SOURCE.sheetId}!') || args[7] !== 'FormattedValue')) { process.exit(3); }`,
+    "const step = args[1] === '+info' ? 'sheet-info' : 'sheet-values';",
     "process.stdout.write(fs.readFileSync(path.join(here, `${step}.json`), 'utf8'));",
   ].join('\n');
   const stubPath = path.join(dir, 'cli.mjs');
@@ -143,6 +150,38 @@ const EXPECTED_COUNTS = {
   priceCells: 365,
 };
 
+it('reads the specified tab of the new workbook and rejects a response for a different tab', async () => {
+  const { sheetId, sheetName } = FEISHU_PRODUCT_SOURCE;
+  const headers: string[] = HEADER_CONTRACT.map(({ label }) => label);
+  headers.push('', '', '', '');
+  const row = headers.map(() => '');
+  row[headers.indexOf('中文产品名称')] = '测试商品';
+  row[headers.indexOf('聚水潭内部货号')] = 'TEST01';
+  const fixtures: Fixtures = {
+    info: { ok: true, data: { sheets: { sheets: [
+      { sheet_id: 'unrelated', grid_properties: { row_count: 25, column_count: 1 } },
+      { sheet_id: sheetId, title: sheetName, grid_properties: { row_count: 2, column_count: 31 } },
+    ] } } },
+    values: { ok: true, data: { valueRange: { range: `${sheetId}!A1:AE2`, values: [headers, row] } } },
+  };
+  const selected = createCase({ fixtures });
+  fixtures.values.data.valueRange.range = 'unrelated!A1:AE2';
+  const unrelated = createCase({ fixtures });
+  try {
+    const result = await capture(selected);
+    expect(result.status, result.errorMessage ?? undefined).toBe('captured');
+    const snapshot = readSnapshot(selected.snapshotDir, result.snapshotFile!);
+    expect(snapshot.collection).toMatchObject({ url: FEISHU_PRODUCT_SOURCE.url, worksheetTitle: sheetName, gridRows: 2 });
+    expect(snapshot.rows[0].fields.iceCode.raw).toBe('TEST01');
+    expect(readReaderStatus(selected.snapshotDir)?.sourceUrl).toBe(FEISHU_PRODUCT_SOURCE.url);
+    const rejected = await capture(unrelated);
+    expect(rejected).toMatchObject({ status: 'failed', errorCode: 'FEISHU_GRID_INVALID', snapshotFile: null });
+  } finally {
+    selected.cleanup();
+    unrelated.cleanup();
+  }
+});
+
 describe.skipIf(!HAS_FIXTURE)('feishu product-source capture (real 2026-11-10 response fixtures)', () => {
   it('captures a contract-valid snapshot with the verified 404x31 / 131-row numbers', async () => {
     const caseValue = createCase();
@@ -153,7 +192,7 @@ describe.skipIf(!HAS_FIXTURE)('feishu product-source capture (real 2026-11-10 re
       expect(result.errorMessage).toBeNull();
       expect(result.counts).toEqual(EXPECTED_COUNTS);
       expect(result.capturedAt).toBe(NOW);
-      expect(result.documentModifiedLabel).toBe('2026-10-20T06:37:19Z');
+      expect(result.documentModifiedLabel).toBeNull();
       expect(result.snapshotKey).toMatch(/^[a-f0-9]{64}$/);
       expect(result.snapshotFile).toMatch(SNAPSHOT_FILE_PATTERN);
 
@@ -171,10 +210,10 @@ describe.skipIf(!HAS_FIXTURE)('feishu product-source capture (real 2026-11-10 re
       expect(snapshot.snapshotKey).toBe(result.snapshotKey);
       expect(snapshot.collection.method).toBe('feishu_api');
       expect(snapshot.collection.url).toBe(FEISHU_PRODUCT_SOURCE_URL);
-      expect(snapshot.collection.worksheetTitle).toBe('Sheet1');
+      expect(snapshot.collection.worksheetTitle).toBe(FEISHU_PRODUCT_SOURCE.sheetName);
       expect(snapshot.collection.headerRow).toBe(1);
-      expect(snapshot.collection.requestedRange).toBe('33bab4!A1:AE404');
-      expect(snapshot.collection.observedRange).toBe('33bab4!A1:AE404');
+      expect(snapshot.collection.requestedRange).toBe(`${FEISHU_PRODUCT_SOURCE.sheetId}!A1:AE404`);
+      expect(snapshot.collection.observedRange).toBe(`${FEISHU_PRODUCT_SOURCE.sheetId}!A1:AE404`);
       expect(snapshot.collection.complete).toBe(true);
       expect(snapshot.collection.truncated).toBe(false);
       expect(snapshot.collection.readError).toBeNull();
@@ -265,15 +304,14 @@ describe.skipIf(!HAS_FIXTURE)('feishu product-source capture (real 2026-11-10 re
     }
   }, 120_000);
 
-  it('fails with FEISHU_DOC_INVALID when the wiki node is not a spreadsheet', async () => {
+  it('fails with FEISHU_SHEET_MISSING when sheets info omits the selected tab', async () => {
     const fixtures = realFixtures();
-    const wiki = fixtures.wiki as { data: Record<string, unknown> };
-    wiki.data.obj_type = 'docx';
+    fixtures.info.data.sheets.sheets.pop();
     const caseValue = createCase({ fixtures });
     try {
       const result = await capture(caseValue);
       expect(result.status).toBe('failed');
-      expect(result.errorCode).toBe('FEISHU_DOC_INVALID');
+      expect(result.errorCode).toBe('FEISHU_SHEET_MISSING');
       expect(snapshotFiles(caseValue.snapshotDir)).toEqual([]);
     } finally {
       caseValue.cleanup();

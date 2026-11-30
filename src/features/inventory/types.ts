@@ -1072,3 +1072,135 @@ export interface InventorySnapshotRowsDto {
   limit: number;
   rows: InventorySnapshotRowDto[];
 }
+
+/* ------------------------------------------------------------------ *
+ * 历史快照 › 两次批次对比（048 只读）
+ *
+ * 同一 ICE 货号在两次已发布批次中的历史归属、来源 SKU、实物/可售原数。
+ * 一侧未见、归属改变、单位不一致或多 SKU 时保留原数，由服务端给出原因，
+ * 不伪造 0，也不把不可比的数量强行相减。
+ * ------------------------------------------------------------------ */
+
+export interface InventorySnapshotCompareRowDto {
+  externalSku: string;
+  unit: string | null;
+  onHand: number | null;
+  warehouseAvailable: number | null;
+  orderLocked: number | null;
+  itemRevision: number | null;
+  excelRow: number | null;
+  status: string;
+}
+
+export interface InventorySnapshotCompareUnitDto {
+  unit: string | null;
+  rowCount: number;
+  onHand: number | null;
+  available: number | null;
+  onHandMissing: number;
+  availableMissing: number;
+}
+
+export interface InventorySnapshotCompareSideDto {
+  batchId: string;
+  observationAt: string;
+  publishedAt: string;
+  /** false = 该批没有这个 ICE 货号的归属行（原数不做补 0）。 */
+  seen: boolean;
+  rows: InventorySnapshotCompareRowDto[];
+  units: InventorySnapshotCompareUnitDto[];
+  skuCount: number;
+}
+
+export interface InventorySnapshotCompareAttributionDto {
+  /** 'a' = 该来源 SKU 在 A 批归到了别的商品；'b' 同理。 */
+  side: 'a' | 'b';
+  externalSku: string;
+  itemId: string | null;
+  iceCode: string | null;
+  nameCn: string | null;
+}
+
+export type InventorySnapshotCompareState =
+  | 'ok'
+  | 'missing'
+  | 'attribution_changed'
+  | 'unit_mismatch'
+  | 'multiple_sku'
+  | 'quantity_missing'
+  | 'unavailable';
+
+export type InventorySnapshotCompareStatus = 'ok' | 'no_account' | 'code_not_found' | 'batch_not_found';
+
+export interface InventorySnapshotCompareDto {  ok: boolean;
+  status: InventorySnapshotCompareStatus;
+  /** 未找到批次时指出是哪一侧：a / b。 */
+  which: 'a' | 'b' | null;
+  code: string;
+  item: { itemId: string; iceCode: string; nameCn: string | null } | null;
+  warehouse: { warehouseId: string; warehouseName: string; market: string | null } | null;
+  a: InventorySnapshotCompareSideDto | null;
+  b: InventorySnapshotCompareSideDto | null;
+  crossAttribution: InventorySnapshotCompareAttributionDto[];
+  state: InventorySnapshotCompareState;
+  /** 页面逐条展示：为什么不能直接相减（或为什么是待核）。 */
+  reasons: string[];
+  /** 只在两侧都有、同一单位且没有冲突时有值。 */
+  unit: string | null;
+  diff: { onHand: number; available: number } | null;
+}
+
+/* ------------------------------------------------------------------ *
+ * 成员 SKU 对应建议（050）
+ * ------------------------------------------------------------------ */
+
+export interface InventorySuggestionProductDto {
+  itemId: string;
+  iceCode: string;
+  nameCn: string | null;
+  specification: string | null;
+}
+
+export interface InventoryExistingSuggestionDto {
+  suggestionId: string;
+  itemId: string;
+  unit: string;
+  reason: string;
+  memberName: string | null;
+  submittedAt: string;
+  own: boolean;
+}
+
+export interface InventorySuggestionTargetDto {
+  warehouseId: string;
+  warehouseName: string;
+  market: string | null;
+  externalSku: string;
+  gtin: string | null;
+  unit: string | null;
+  onHand: number | null;
+  warehouseAvailable: number | null;
+  observationAt: string;
+  suggestion: InventoryExistingSuggestionDto | null;
+}
+
+export interface InventorySuggestionTargetsDto {
+  warehouses: Array<{ id: string; name: string; market: string | null }>;
+  rows: InventorySuggestionTargetDto[];
+}
+
+export interface InventoryPendingSuggestionDto {
+  suggestionId: string;
+  profileId: string;
+  memberName: string;
+  warehouseId: string;
+  warehouseName: string;
+  market: string | null;
+  externalSku: string;
+  itemId: string;
+  iceCode: string | null;
+  nameCn: string | null;
+  unit: string;
+  reason: string;
+  submittedAt: string;
+}

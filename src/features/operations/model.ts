@@ -43,11 +43,13 @@ export const OPERATION_CATEGORY_OPTIONS: Array<{ value: OperationCategoryFilter;
   { value: 'catalog', label: '商品资料' },
   { value: 'inventory', label: '库存对应' },
   { value: 'shipment', label: '物流' },
+  { value: 'access', label: '权限设置' },
 ];
 
 export function operationCategoryLabel(category: OperationCategory): string {
   if (category === 'catalog') return '商品资料';
   if (category === 'inventory') return '库存对应';
+  if (category === 'access') return '权限设置';
   return '物流';
 }
 
@@ -61,12 +63,12 @@ export function operationCategoryCountLabel(count: number | null): string {
   return `${safe} 条`;
 }
 
-/** 「全部业务」= 其他筛选条件下三类计数之和；任一类缺失视为没读到（null）。 */
+/** 「全部业务」= 商品/库存/物流/权限设置四类计数之和；任一类缺失视为没读到（null）。 */
 export function operationCategoryTotal(
   counts: Partial<Record<OperationCategory, number>> | null | undefined,
 ): number | null {
   if (!counts) return null;
-  const values = [counts.catalog, counts.inventory, counts.shipment];
+  const values = [counts.catalog, counts.inventory, counts.shipment, counts.access];
   if (values.some((value) => typeof value !== 'number' || !Number.isFinite(value))) return null;
   return (values as number[]).reduce((sum, value) => sum + Math.max(0, Math.trunc(value)), 0);
 }
@@ -85,7 +87,7 @@ function normalizePage(raw: number): number {
 
 export function parseOperationSearchParams(params: URLSearchParams): OperationQueryState {
   const categoryRaw = (params.get('cat') ?? '').trim().toLowerCase();
-  const category: OperationCategoryFilter = categoryRaw === 'catalog' || categoryRaw === 'inventory' || categoryRaw === 'shipment'
+  const category: OperationCategoryFilter = categoryRaw === 'catalog' || categoryRaw === 'inventory' || categoryRaw === 'shipment' || categoryRaw === 'access'
     ? categoryRaw
     : 'all';
   const actorRaw = (params.get('actor') ?? '').trim();
@@ -188,6 +190,19 @@ const ACTION_LABELS: Record<string, string> = {
   shipment_manual_restore: '恢复按原表判断',
   shipment_grouping_decision: '分合票人工决定',
   shipment_grouping_revoked: '撤销分合票人工决定',
+  access_role_created: '新增角色',
+  access_role_updated: '修改角色权限',
+  access_role_deleted: '删除角色',
+  access_account_created: '新增账号',
+  access_account_updated: '修改账号权限与范围',
+  access_account_enabled: '启用账号',
+  access_account_disabled: '停用账号',
+  access_account_password_reset: '重置账号密码',
+  inventory_mapping_suggested: '提交 SKU 对应建议',
+  inventory_mapping_suggestion_approved: '确认 SKU 对应建议',
+  inventory_mapping_suggestion_rejected: '驳回 SKU 对应建议',
+  item_price_import: '读取飞书成本价格',
+  item_price_effective_updated: '修正成本价生效时间',
 };
 
 export function operationActionLabel(action: string): string {
@@ -200,6 +215,7 @@ export function operationActionTone(action: string): 'neutral' | 'green' | 'ambe
   if (action === 'disable_inventory_mapping' || action === 'shipment_association_cleared') return 'red';
   if (action === 'source_batch_applied' || action === 'item_baseline' || action === 'item_revision') return 'blue';
   if (action === 'inventory_rebind' || action === 'replace_inventory_mapping' || action === 'domestic_review_decision') return 'green';
+  if (action.startsWith('access_')) return action.includes('disabled') ? 'red' : 'blue';
   return 'neutral';
 }
 
@@ -301,8 +317,101 @@ const FIELD_ACTION_LABELS: Record<string, string> = {
   restore: '恢复来源值',
 };
 
+const ACCESS_PERMISSION_LABELS: Array<{ key: string; label: string }> = [
+  { key: 'canViewInventory', label: '库存查看' },
+  { key: 'canViewAmount', label: '库存金额查看' },
+  { key: 'canSuggestInventoryMapping', label: '提交库存 SKU 对应建议' },
+  { key: 'canViewShipmentValue', label: '查看在途货值' },
+];
+
+function accessPermissionState(raw: unknown): Record<string, boolean | null> {
+  const row = asRecord(raw) ?? {};
+  const result: Record<string, boolean | null> = {};
+  for (const entry of ACCESS_PERMISSION_LABELS) {
+    const value = row[entry.key];
+    result[entry.key] = typeof value === 'boolean' ? value : null;
+  }
+  return result;
+}
+
+function accessWarehouseList(detail: Record<string, unknown>, key: 'beforeWarehouses' | 'afterWarehouses'): string[] {
+  const row = asRecord(detail);
+  const list = asArray(row?.[key]).map((entry) => asString(entry)).filter((entry): entry is string => entry !== null);
+  return list;
+}
+
+function accessMarketList(detail: Record<string, unknown>, key: 'beforeMarkets' | 'afterMarkets'): string[] {
+  const row = asRecord(detail);
+  return asArray(row?.[key]).map((entry) => asString(entry)).filter((entry): entry is string => entry !== null);
+}
+
+function previousAccessRole(detail: Record<string, unknown>): string | null {
+  return asString(detail.beforeRoleName) ?? (asRecord(detail.before)?.roleId === null ? '未分配' : null);
+}
+
+function accessResultText(record: OperationRecordDto): string {
+  const detail = detailOf(record);
+  const target = asString(detail.targetName) ?? record.objectTitle;
+  if (record.action === 'access_role_created') {
+    return `已新增角色「${target}」，并保存勾选的权限。`;
+  }
+  if (record.action === 'access_role_deleted') {
+    return `已删除角色「${target}」。`;
+  }
+  if (record.action === 'access_role_updated') {
+    const before = accessPermissionState(detail.permissionBefore);
+    const after = accessPermissionState(detail.permissionAfter);
+    const changed = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] !== null && before[entry.key] !== after[entry.key]);
+    const fresh = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] === null);
+    if (changed.length === 0) return `已保存角色「${target}」；权限没有变化${fresh.length > 0 ? '（历史记录未保存变更前值）' : ''}。`;
+    return `已保存角色「${target}」：${changed.map((entry) => `${entry.label} ${before[entry.key] ? '开' : '关'} → ${after[entry.key] ? '开' : '关'}`).join('；')}。`;
+  }
+  if (record.action === 'access_account_created') {
+    const roleName = asString(detail.afterRoleName);
+    const markets = accessMarketList(detail, 'afterMarkets');
+    const warehouses = accessWarehouseList(detail, 'afterWarehouses');
+    return `已新增账号「${target}」${roleName ? `，角色「${roleName}」` : ''}；仓库 ${warehouses.length} 个${markets.length > 0 ? `，物流市场 ${markets.join('、')}` : '，未授权物流市场'}。`;
+  }
+  if (record.action === 'access_account_updated') {
+    const parts: string[] = [];
+    const beforeRole = previousAccessRole(detail);
+    const afterRole = asString(detail.afterRoleName);
+    if (afterRole && beforeRole !== afterRole) {
+      parts.push(beforeRole ? `角色 ${beforeRole} → ${afterRole}` : `保存后角色「${afterRole}」（历史未保存变更前角色）`);
+    }
+    const beforeActive = detail.beforeIsActive;
+    const afterActive = detail.afterIsActive;
+    if (typeof beforeActive === 'boolean' && typeof afterActive === 'boolean' && beforeActive !== afterActive) {
+      parts.push(afterActive ? '账号由停用改为启用' : '账号由启用改为停用');
+    }
+    const beforeWh = accessWarehouseList(detail, 'beforeWarehouses');
+    const afterWh = accessWarehouseList(detail, 'afterWarehouses');
+    const addedWh = afterWh.filter((entry) => !beforeWh.includes(entry));
+    const removedWh = beforeWh.filter((entry) => !afterWh.includes(entry));
+    if (addedWh.length > 0) parts.push(`增加仓库 ${addedWh.join('、')}`);
+    if (removedWh.length > 0) parts.push(`移除仓库 ${removedWh.join('、')}`);
+    const beforeMk = accessMarketList(detail, 'beforeMarkets');
+    const afterMk = accessMarketList(detail, 'afterMarkets');
+    const addedMk = afterMk.filter((entry) => !beforeMk.includes(entry));
+    const removedMk = beforeMk.filter((entry) => !afterMk.includes(entry));
+    if (addedMk.length > 0) parts.push(`增加物流市场 ${addedMk.join('、')}`);
+    if (removedMk.length > 0) parts.push(`移除物流市场 ${removedMk.join('、')}`);
+    return parts.length > 0 ? `已更新账号「${target}」：${parts.join('；')}。` : `已保存账号「${target}」；角色与仓库/物流市场范围没有变化。`;
+  }
+  if (record.action === 'access_account_enabled') return `已启用账号「${target}」。`;
+  if (record.action === 'access_account_disabled') return `已停用账号「${target}」；该账号下次请求即被拦截。`;
+  if (record.action === 'access_account_password_reset') return `已重置账号「${target}」的登录密码；记录不含密码或哈希。`;
+  if (record.action === 'inventory_mapping_suggested') {
+    return `成员建议把 ${asString(detail.externalSku) ?? '该 SKU'} 对应到商品；等待管理员确认。`;
+  }
+  if (record.action === 'inventory_mapping_suggestion_approved') return '已确认成员建议；正式对应已保存。';
+  if (record.action === 'inventory_mapping_suggestion_rejected') return '已驳回成员建议；正式对应未改变。';
+  return '已保存权限设置变更。';
+}
+
 /** 记录的「结果」一句话：只用已保存的计数/状态/前值。 */
 export function operationResultText(record: OperationRecordDto): string {
+  if (record.category === 'access') return accessResultText(record);
   const detail = detailOf(record);
   switch (record.action) {
     case 'source_batch_applied': {
@@ -595,7 +704,114 @@ function itemChange(field: string, before: string | null, after: string | null):
 }
 
 /** 展开内容：只读已保存依据；明细不截断（页面按 20 条一段展开）。 */
+function accessDetailView(record: OperationRecordDto): OperationDetailView {
+  const detail = detailOf(record);
+  const target = asString(detail.targetName) ?? record.objectTitle;
+  const kind = asString(detail.targetKind) === 'role' ? '角色' : '账号';
+  const facts: OperationFact[] = [
+    { label: '对象类型', value: kind },
+    { label: '对象名称', value: target },
+  ];
+  const changes: OperationChange[] = [];
+  const notes: string[] = [];
+  const links: OperationEntryLink[] = [];
+  const createdAccount = record.action === 'access_account_created';
+  const changedAccountStatus = record.action === 'access_account_enabled' || record.action === 'access_account_disabled';
+
+  if (kind === '角色') {
+    const before = accessPermissionState(detail.permissionBefore);
+    const after = accessPermissionState(detail.permissionAfter);
+    const deleted = record.action === 'access_role_deleted';
+    for (const entry of ACCESS_PERMISSION_LABELS) {
+      const beforeValue = before[entry.key];
+      const afterValue = after[entry.key];
+      if (beforeValue === null && afterValue === null) continue;
+      changes.push({
+        field: entry.label,
+        before: beforeValue === null ? '历史未保存' : beforeValue ? '开' : '关',
+        after: deleted ? '已删除' : afterValue === null ? '未保存' : afterValue ? '开' : '关',
+        kind: deleted ? 'removed' : beforeValue === null ? 'added' : 'modified',
+      });
+    }
+    if (changes.length === 0) notes.push('这条角色记录没有保存权限前后值。');
+    if (record.action === 'access_role_updated') {
+      notes.push('「历史未保存」表示该次变更前的权限没有写进审计；新记录会保存前后值。');
+    }
+    links.push({ label: '打开权限管理', href: '/dashboard/permissions' });
+  } else {
+    const beforeRole = createdAccount ? '未分配' : previousAccessRole(detail);
+    const afterRole = asString(detail.afterRoleName);
+    if (afterRole) {
+      changes.push({ field: '角色', before: beforeRole ?? '历史未保存', after: afterRole, kind: createdAccount ? 'added' : 'modified' });
+    }
+    const beforeActive = detail.beforeIsActive;
+    const afterActive = detail.afterIsActive;
+    if (typeof afterActive === 'boolean' && (createdAccount || (typeof beforeActive === 'boolean'
+      && (changedAccountStatus || beforeActive !== afterActive)))) {
+      changes.push({
+        field: '账号状态',
+        before: createdAccount ? '未建号' : beforeActive ? '启用' : '停用',
+        after: afterActive ? '启用' : '停用',
+        kind: createdAccount ? 'added' : 'modified',
+      });
+    }
+    const beforeWh = accessWarehouseList(detail, 'beforeWarehouses');
+    const afterWh = accessWarehouseList(detail, 'afterWarehouses');
+    if (beforeWh.length > 0 || afterWh.length > 0) {
+      const added = afterWh.filter((entry) => !beforeWh.includes(entry));
+      const removed = beforeWh.filter((entry) => !afterWh.includes(entry));
+      changes.push({
+        field: '库存仓库范围',
+        before: beforeWh.length > 0 ? beforeWh.join('、') : '未授权',
+        after: afterWh.length > 0 ? afterWh.join('、') : '未授权',
+        kind: added.length > 0 ? 'added' : removed.length > 0 ? 'removed' : 'modified',
+      });
+      if (added.length > 0) notes.push(`增加的仓库：${added.join('、')}。`);
+      if (removed.length > 0) notes.push(`移除的仓库：${removed.join('、')}。`);
+    }
+    const beforeMk = accessMarketList(detail, 'beforeMarkets');
+    const afterMk = accessMarketList(detail, 'afterMarkets');
+    if (beforeMk.length > 0 || afterMk.length > 0) {
+      changes.push({
+        field: '物流市场范围',
+        before: beforeMk.length > 0 ? beforeMk.join('、') : '未授权',
+        after: afterMk.length > 0 ? afterMk.join('、') : '未授权',
+        kind: 'modified',
+      });
+    }
+    if (record.action === 'access_account_password_reset') {
+      changes.push({ field: '登录密码', before: '未记录', after: '已重置', kind: 'modified' });
+      notes.push('审计只记录重置动作、操作者和时间，不保存密码或哈希。');
+    }
+    links.push({ label: '打开账号管理', href: '/dashboard/permissions/accounts' });
+  }
+
+  if (changedAccountStatus) {
+    notes.push('账号启停属于已记录操作；停用后该账号下次请求即被拦截。');
+  }
+  if (asString(detail.targetKind) === 'role' && record.action === 'access_role_created') {
+    notes.push('新建角色时写入的权限按勾选保存；管理员账号不受角色影响。');
+  }
+  return {
+    resultText: operationResultText(record),
+    facts,
+    changes,
+    changeSectionTitle: kind === '角色' ? '权限变化' : '账号设置变化',
+    changeBeforeLabel: '变更前',
+    changeAfterLabel: '变更后',
+    items: [],
+    tickets: [],
+    links,
+    notes,
+    sources: [
+      { label: '对象编号', value: record.objectRef ?? '未保存' },
+      { label: '动作代码', value: record.action },
+    ],
+  };
+}
+
 export function operationDetailView(record: OperationRecordDto): OperationDetailView {
+  if (record.category === 'access') return accessDetailView(record);
   const detail = detailOf(record);
   const facts: OperationFact[] = [];
   const changes: OperationChange[] = [];

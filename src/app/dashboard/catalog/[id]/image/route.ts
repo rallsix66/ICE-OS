@@ -1,0 +1,59 @@
+import crypto from 'node:crypto';
+import { requireActiveAdmin } from '@/lib/auth';
+import { callAppRpc } from '@/lib/database/app-db';
+import { downloadPriceImage } from '@/features/catalog/price-source/feishu-price-reader';
+import { getItemImage, getItemImageRef, getItemImageThumbnail, type ItemImageBytes } from '@/features/catalog/price-source/reads';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function imageResponse(image: ItemImageBytes): Response {
+  return new Response(new Uint8Array(image.bytes), {
+    headers: {
+      'Content-Type': image.contentType,
+      'Cache-Control': 'private, max-age=300',
+      'X-Image-Sha256': image.sha256,
+    },
+  });
+}
+
+/**
+ * 列表只读取已经生成的缩略图。详情仍可在原图缓存缺失时按已确认的引用从飞书下载。
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  if (!UUID.test(id)) return new Response('not found', { status: 404 });
+  const query = new URL(request.url).searchParams;
+  let actor;
+  try {
+    const active = await requireActiveAdmin();
+    actor = { profileUserId: active.id };
+  } catch {
+    return new Response('forbidden', { status: 403 });
+  }
+  try {
+    if (query.get('variant') === 'thumbnail') {
+      const thumbnail = await getItemImageThumbnail(actor, id, query.get('v'));
+      return thumbnail ? imageResponse(thumbnail) : new Response('no image', { status: 404 });
+    }
+    const cached = await getItemImage(actor, id);
+    if (cached) return imageResponse(cached);
+
+    const ref = await getItemImageRef(actor, id);
+    if (ref.status !== 'available' || !ref.fileToken) {
+      return new Response('no image', { status: 404 });
+    }
+    const downloaded = await downloadPriceImage(ref.fileToken);
+    const sha256 = crypto.createHash('sha256').update(downloaded.bytes).digest('hex');
+    await callAppRpc(actor, 'catalog.save_item_image', [
+      id, ref.fileToken, downloaded.contentType, downloaded.bytes, sha256,
+    ]);
+    return imageResponse({ ...downloaded, sha256 });
+  } catch {
+    return new Response('image unavailable', { status: 404 });
+  }
+}

@@ -795,9 +795,9 @@ export function associationSavedNotice(payload: ShipmentAssociationSavedPayloadD
   const target = outcome?.state === 'counted'
     ? '已计入货值。'
     : outcome?.state === 'price_missing'
-      ? '仍缺进货价，暂未计入货值。'
+      ? `${outcome.label}，暂未计入货值。`
       : outcome?.state === 'quantity_pending'
-        ? '数量待核，暂未计入货值。'
+        ? `${outcome.label}，暂未计入货值。`
         : '货值汇总与未计入数量已刷新。';
   const rule = payload.ruleRequested
     ? payload.mappingSaved

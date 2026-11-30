@@ -12,6 +12,8 @@ export function CatalogShell({
   displayStatus,
   displayError,
   itemCount,
+  filteredCount,
+  pageCount,
   auxiliaryErrors,
   initialUrl,
   cacheContext,
@@ -22,6 +24,8 @@ export function CatalogShell({
   displayStatus: 'loaded' | 'not_imported' | 'read_failed' | 'forbidden';
   displayError: string | null;
   itemCount: number;
+  filteredCount: number;
+  pageCount: number;
   auxiliaryErrors: string[];
   initialUrl: CatalogUrlState;
   cacheContext: CatalogDetailCacheContext;
@@ -38,6 +42,8 @@ export function CatalogShell({
         displayStatus={displayStatus}
         displayError={displayError}
         itemCount={itemCount}
+        filteredCount={filteredCount}
+        pageCount={pageCount}
         auxiliaryErrors={auxiliaryErrors}
         url={url}
         issuesPreview={pendingPreview}

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readPostmasterPid } from '../p0-02/postgres-process.mjs';
 import { openRun, readArgs } from './prepare.mjs';
 import { pidAlive, verifyCatalogPostgresOwnership } from './preview-process-ownership.mjs';
+import { pgTool } from '../runtime/platform.mjs';
 
 const args = readArgs(process.argv.slice(2));
 const run = openRun(args);
@@ -29,7 +30,7 @@ if (!ownership.ok) {
   process.exit(1);
 }
 
-const pgCtl = path.join(instance.pgBinDir, 'pg_ctl.exe');
+const pgCtl = pgTool('pg_ctl', { instance });
 const stopped = spawnSync(pgCtl, ['stop', '-D', dataDir, '-m', 'fast', '-w'], { encoding: 'utf8' });
 if (stopped.status !== 0) {
   console.error(`pg_ctl stop failed for ${args.runId}: ${stopped.stderr || stopped.stdout || stopped.status}`);

@@ -216,23 +216,6 @@
   cursor: not-allowed;
 }
 
-.secondaryLink {
-  color: #5266d7;
-  font-size: 12.5px;
-  line-height: 1.6;
-  text-decoration: none;
-}
-
-.secondaryLink:hover {
-  text-decoration: underline;
-}
-
-.secondaryLink:focus-visible {
-  outline: 2px solid #8495ed;
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
 .error {
   margin: 0;
   color: #8d3a35;
@@ -364,17 +347,6 @@
   justify-content: flex-end;
   padding-top: 6px;
   border-top: 1px solid #eef1f6;
-}
-
-.footerLink {
-  color: #5266d7;
-  font-size: 12.5px;
-  line-height: 1.6;
-  text-decoration: none;
-}
-
-.footerLink:hover {
-  text-decoration: underline;
 }
 
 @media (max-width: 640px) {

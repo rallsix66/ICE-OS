@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { InventoryView } from '@/features/inventory/components/inventory-view';
 import { InventoryPendingEntry } from '@/features/inventory/components/inventory-pending-entry';
+import { InventorySuggestionEntry } from '@/features/inventory/components/inventory-suggestion-entry';
 import { domesticIncludedInScope, mergeProductSummary, mergeWarehouseRowsPage } from '@/features/inventory/dual-view';
 import {
   classifyReadFailure,
@@ -408,6 +409,7 @@ export default async function InventoryPage({
       itemError={itemError}
       pending={overview?.pendingAction ?? null}
       pendingEntry={pendingEntry}
+      suggestEntry={!isAdmin && reader.access.canSuggestInventoryMapping ? <InventorySuggestionEntry /> : null}
       viewer={viewer}
       sourceBinding={sourceBinding}
       sourceBindingError={sourceBindingError}

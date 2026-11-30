@@ -505,8 +505,7 @@
 
 .filterError a,
 .failure a {
-  color: inherit;
-  font-weight: 600;
+  justify-self: start;
 }
 
 /* ---------- 列表：面板内滚动，分页固定在底部 ---------- */
@@ -878,36 +877,12 @@
   font-size: 12px;
 }
 
-.itemLinks a,
-.entryLinks a {
-  color: var(--ice-ui-accent-strong);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.itemLinks a:hover,
-.entryLinks a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .itemMore {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding-top: 2px;
-}
-
-.moreLink {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ice-ui-accent-strong);
-  font-size: 12.5px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 .allShown {

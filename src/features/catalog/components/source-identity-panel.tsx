@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -155,7 +155,7 @@ export function SourceIdentityAttachment({
         </li>)}
       </ul>
       <p className={styles.muted}>“已核实（本地样本）”只表示在本地验收样本中建立了来源记录；正式身份核实与长期关系仍未启用，本附注不批准商品目标。</p>
-      <Link className={styles.backLink} href={sourcesHref}>查看来源身份与观测</Link>
+      <ActionLink href={sourcesHref}>查看来源身份与观测</ActionLink>
     </div>
   </section>;
 }
@@ -259,8 +259,8 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
     </section>
     <nav aria-label="授权来源范围" className={styles.actionRow}>{view.scopes.map((scope) => pending
       ? <span key={scope.scopeId} className={styles.muted} aria-disabled="true">{scope.displayName}</span>
-      : <Link key={scope.scopeId} className={styles.backLink}
-        href={buildSourcesHref({ scopeId: scope.scopeId, itemId, recordId: focusRecordId, fromHref })}>{scope.displayName}</Link>)}</nav>
+      : <ActionLink key={scope.scopeId}
+        href={buildSourcesHref({ scopeId: scope.scopeId, itemId, recordId: focusRecordId, fromHref })}>{scope.displayName}</ActionLink>)}</nav>
     {focusRecordId && !focusRecordLocated && <p className={styles.muted} data-testid="identity-focus-unavailable">
       请求定位的来源记录不在当前授权范围的数据里：未切换范围，也不伪造记录；请核对记录标识或返回待处理索引。
     </p>}

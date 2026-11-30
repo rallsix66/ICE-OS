@@ -37,6 +37,7 @@ import type {
   InventoryProductSummaryDto,
   InventoryRunDetailDto,
   InventorySnapshotBatchesDto,
+  InventorySnapshotCompareDto,
   InventorySnapshotRowsDto,
   InventoryTargetItemDto,
   InventoryWarehouseReadStateV2Dto,
@@ -46,6 +47,7 @@ import type {
   SourceBindingDto,
   WarehouseSourceItemDto,
 } from '../types';
+import { buildInventorySnapshotCompare } from '../compare';
 
 /**
  * 商品库存 / BigSeller 同步的服务端读取层（修复包 v2）。
@@ -508,4 +510,28 @@ export async function getInventorySnapshotRows(
     offset,
   ]);
   return normalizeSnapshotRows(raw);
+}
+
+/**
+ * 历史快照 › 按 ICE 货号比较两次已发布批次（048 只读）。
+ * 只把批次事实带回页面；能不能相减、为什么不能，由 compare.ts 统一解释。
+ */
+export interface InventorySnapshotCompareRequest {
+  warehouseId: string;
+  code: string;
+  batchA: string;
+  batchB: string;
+}
+
+export async function getInventorySnapshotCompare(
+  identity: DbIdentity,
+  request: InventorySnapshotCompareRequest,
+): Promise<InventorySnapshotCompareDto> {
+  const raw = await callReadRpc<unknown>(identity, 'catalog.read_inventory_snapshot_compare', [
+    request.warehouseId,
+    request.code,
+    request.batchA,
+    request.batchB,
+  ]);
+  return buildInventorySnapshotCompare(raw);
 }

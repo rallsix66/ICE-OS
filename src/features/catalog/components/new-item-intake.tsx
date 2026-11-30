@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -122,14 +122,14 @@ export function NewItemIntake({ data, returnHref, focusObservationId, itemId }: 
     <div className={styles.panelBody}>
       <h1 className={styles.pageTitle}>持续新品资料</h1>
       <p className={styles.emptyText}>该模块当前未启用；既有冻结资料与人工选择保持，不当作 0 项。</p>
-      <p className={styles.muted}><Link className={styles.backLink} href="/dashboard/catalog">返回商品资料</Link></p>
+      <p className={styles.muted}><ActionLink href="/dashboard/catalog">返回商品资料</ActionLink></p>
     </div>
   </section>;
   if (!workspace) return <section data-testid="new-item-intake" className={styles.panel} aria-label="持续新品资料范围不可用">
     <div className={styles.panelBody}>
       <h1 className={styles.pageTitle}>持续新品资料</h1>
       <p className={styles.emptyText}>当前账号没有可用的来源范围（不是读取失败，也不是 0 项）。请从有权限的范围进入。</p>
-      <p className={styles.muted}><Link className={styles.backLink} href="/dashboard/catalog">返回商品资料</Link></p>
+      <p className={styles.muted}><ActionLink href="/dashboard/catalog">返回商品资料</ActionLink></p>
     </div>
   </section>;
   const locked = busy || pending !== null, canPublish = workspace.permissions.manage && workspace.permissions.publish;
@@ -141,8 +141,10 @@ export function NewItemIntake({ data, returnHref, focusObservationId, itemId }: 
         逐条查看固定来源样本，四类分流后决定建档、沿用或后补来源。分类只是建议，不等于建档决定；
         正式长期来源关系未启用，本页不接触真实账号。
       </p>
-      <p><Link className={styles.backLink} href="/dashboard/catalog">返回商品资料</Link>
-        {returnHref && <>{' · '}<Link className={styles.backLink} href={returnHref} data-testid="new-item-return">返回原位置</Link></>}</p>
+      <div className={styles.actionRow}>
+        <ActionLink href="/dashboard/catalog">返回商品资料</ActionLink>
+        {returnHref && <ActionLink href={returnHref} data-testid="new-item-return">返回原位置</ActionLink>}
+      </div>
     </header>
     {focusObservationId && !focusObservationLocated && <p className={styles.muted} data-testid="new-item-focus-unavailable">
       请求定位的原观测不在当前授权范围数据里：未切换范围，也不伪造观测；请核对观测标识或返回待处理索引。
@@ -188,7 +190,7 @@ export function NewItemIntake({ data, returnHref, focusObservationId, itemId }: 
           {message || '尚未执行操作；逐条观测可分别处理。'}
         </p>
         {saved?.itemId && <p data-testid="new-item-result" data-item-id={saved.itemId} className={styles.summaryLine}>
-          已保存商品：<Link className={styles.backLink} href={`/dashboard/catalog?${new URLSearchParams({ detail: saved.itemId, ...(returnHref ? { from: returnHref } : {}) }).toString()}`}>打开已保存商品</Link>
+          已保存商品：<ActionLink href={`/dashboard/catalog?${new URLSearchParams({ detail: saved.itemId, ...(returnHref ? { from: returnHref } : {}) }).toString()}`}>打开已保存商品</ActionLink>
           {' '}· 资料版本 {saved.revision} · {saved.created ? '首次建档' : '沿用原记录'}
         </p>}
         {pending && <section data-testid="new-item-request-recovery" aria-label="独立核对原请求" className={styles.emptyBox}>
@@ -274,7 +276,7 @@ function ObservationEditor({ observation, scopeId, locked, canManage, canPublish
       <dl className={styles.summaryGrid}>
         <div><dt>当前分类</dt><dd>{classificationLabel(observation.classification?.classification)} · {reviewStateLabel(observation.classification?.reviewState)}</dd></div>
         <div><dt>目标商品</dt><dd>{observation.origin
-          ? <Link className={styles.backLink} href={`/dashboard/catalog?${new URLSearchParams({ detail: observation.origin.itemId, ...(returnHref ? { from: returnHref } : {}) }).toString()}`}>已有商品（{originKindLabel(observation.origin.originKind)}）</Link>
+          ? <ActionLink href={`/dashboard/catalog?${new URLSearchParams({ detail: observation.origin.itemId, ...(returnHref ? { from: returnHref } : {}) }).toString()}`}>已有商品（{originKindLabel(observation.origin.originKind)}）</ActionLink>
           : '尚未建档或关联'}</dd></div>
         <div><dt>范围内来源身份</dt><dd>{observation.currentSource
           ? `${identityStateLabel(observation.currentSource.state)} · 身份版本 ${observation.currentSource.revision}`

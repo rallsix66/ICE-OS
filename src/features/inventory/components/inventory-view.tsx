@@ -61,6 +61,7 @@ export function InventoryView({
   itemError,
   pending,
   pendingEntry,
+  suggestEntry,
   viewer,
   sourceBinding,
   sourceBindingError,
@@ -88,6 +89,8 @@ export function InventoryView({
   pending: InventoryPendingActionDto | null;
   /** 工具栏「待处理」入口（服务端 <Suspense> 流式计数 + 弹窗懒加载清单）。 */
   pendingEntry: ReactNode;
+  /** 成员「提交 SKU 对应建议」入口；管理员/无权限为 null。 */
+  suggestEntry?: ReactNode;
   /** 当前会话身份：恢复记录归属校验与绑定写入登记。 */
   viewer: LocalViewerIdentity | null;
   /** 当前打开仓库行的固定来源绑定（服务端读取）。 */
@@ -233,6 +236,7 @@ export function InventoryView({
         controls={activeControls}
         total={page?.total ?? null}
         pendingEntry={pendingEntry}
+        suggestEntry={suggestEntry}
         allowDomestic={allowDomestic}
       />
 

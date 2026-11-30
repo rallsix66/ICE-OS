@@ -106,11 +106,17 @@ CREATE POLICY access_definer_owner ON catalog.account_access_warehouse FOR ALL
   USING (current_user = 'ice_p0_02_owner') WITH CHECK (current_user = 'ice_p0_02_owner');
 
 -- ---------------------------------------------------------------------------
--- 2. 预置角色（负责人 / 运营）；已存在时不覆盖管理员后续的编辑。
+-- 2. 预置角色（负责人 / 运营）；保留管理员对角色的编辑或删除。
 -- ---------------------------------------------------------------------------
 INSERT INTO catalog.access_role (name, description, can_view_inventory, can_view_amount, preset_key)
-VALUES ('负责人', '按分配的市场与仓库查看库存，含数量与估算货值。', true, true, 'lead'),
+SELECT p.name,p.description,p.can_view_inventory,p.can_view_amount,p.preset_key
+FROM (VALUES ('负责人', '按分配的市场与仓库查看库存，含数量与估算货值。', true, true, 'lead'),
        ('运营', '按分配的市场与仓库查看库存数量，不显示金额。', true, false, 'ops')
+) AS p(name,description,can_view_inventory,can_view_amount,preset_key)
+WHERE NOT EXISTS (
+  SELECT 1 FROM catalog.inventory_audit a
+  WHERE a.action='access_role_deleted' AND a.detail->>'presetKey'=p.preset_key
+)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------

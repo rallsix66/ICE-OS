@@ -21,6 +21,7 @@ import {
 
 export interface SourceSnapshotSummary {
   snapshotKey: string;
+  sourceUrl: string;
   capturedAt: string;
   origin: SnapshotOrigin;
   complete: boolean;

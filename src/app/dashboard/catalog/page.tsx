@@ -85,7 +85,7 @@ export default async function CatalogPage({
 
   // 三个读取并行：主资料失败只进入明确错误页，不拖慢/吞掉其它读取；主资料成功时等它们完成再渲染。
   const [listResult, activeUser, issuesPreview] = await Promise.all([
-    getCatalogListPage().then(
+    getCatalogListPage(initialUrl).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     ),
@@ -139,8 +139,10 @@ export default async function CatalogPage({
       displayStatus={list.displayStatus}
       displayError={list.displayError}
       itemCount={list.itemCount}
+      filteredCount={list.filteredCount}
+      pageCount={list.pageCount}
       auxiliaryErrors={list.auxiliaryErrors ?? []}
-      initialUrl={initialUrl}
+      initialUrl={{ ...initialUrl, page: list.page }}
       cacheContext={listCacheContext}
       pendingPreview={issuesPreview}
       autoOpenPending={autoOpenPending}

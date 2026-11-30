@@ -195,6 +195,7 @@ describe('unified inventory source (catalog list)', () => {
     const payload = toCatalogListClientPayload(overview);
     expect(payload.rows).toHaveLength(1);
     expect(payload.rows[0].inventory).not.toHaveProperty('lines');
+    expect(payload.rows[0].inventory).not.toHaveProperty('inventoryProjectionByWarehouse');
     expect(payload.rows[0].inventory.warehouseScopes[PH].pendingTotal).toBe(true);
     expect(payload.rows[0].inventoryProjectionByWarehouse.all).toBe(source.byItem.get(itemA)!.inventoryProjectionByWarehouse.all);
   });
@@ -241,7 +242,6 @@ function clientRow(itemId: string, view: ReturnType<typeof buildInventoryCatalog
     barcodeText: null,
     unitText: null,
     categoryText: null,
-    sourceSearchTokens: [],
     adoptedUnitCost: null,
     materialStatus: '资料已承接',
     inventory: listView as unknown as CatalogListClientRow['inventory'],

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
+import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
 import { Disclosure } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import {
@@ -63,8 +63,8 @@ export function OperationRecordDetail({ record }: { record: OperationRecordDto }
                   <div className={styles.itemHead}>
                     <strong>{item.title}</strong>
                     <span className={styles.itemLinks}>
-                      {item.productHref ? <Link href={item.productHref}>商品资料</Link> : null}
-                      {item.inventoryHref ? <Link href={item.inventoryHref}>商品库存</Link> : null}
+                      {item.productHref ? <ActionLink href={item.productHref}>商品资料</ActionLink> : null}
+                      {item.inventoryHref ? <ActionLink href={item.inventoryHref}>商品库存</ActionLink> : null}
                     </span>
                   </div>
                   {item.meta ? <small>{item.meta}</small> : null}
@@ -86,7 +86,7 @@ export function OperationRecordDetail({ record }: { record: OperationRecordDto }
               </button>
               <button
                 type="button"
-                className={styles.moreLink}
+                className={actionButtonClassName}
                 data-testid="operation-items-all"
                 onClick={() => setVisible(view.items.length)}
               >
@@ -109,7 +109,7 @@ export function OperationRecordDetail({ record }: { record: OperationRecordDto }
                   <div className={styles.itemHead}>
                     <strong>{ticket.ticketNo}</strong>
                     <span className={styles.itemLinks}>
-                      {ticket.href ? <Link href={ticket.href}>物流在途</Link> : null}
+                      {ticket.href ? <ActionLink href={ticket.href}>物流在途</ActionLink> : null}
                     </span>
                   </div>
                   {ticket.meta ? <small>{ticket.meta}</small> : null}
@@ -123,7 +123,7 @@ export function OperationRecordDetail({ record }: { record: OperationRecordDto }
       {view.links.length > 0 ? (
         <div className={styles.entryLinks} data-testid="operation-record-links">
           {view.links.map((entry) => (
-            <Link key={`${entry.label}:${entry.href}`} href={entry.href}>{entry.label}</Link>
+            <ActionLink key={`${entry.label}:${entry.href}`} href={entry.href}>{entry.label}</ActionLink>
           ))}
         </div>
       ) : null}

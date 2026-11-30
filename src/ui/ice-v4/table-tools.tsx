@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronsLeftRight, ChevronsUpDown, SlidersHorizontal } from 'lucide-react';
 import { Checkbox } from './data-surface';
+import type { SortState } from './table-sort';
 import styles from './table-tools.module.css';
 
-export type SortDir = 'asc' | 'desc';
-export type SortState = { key: string; dir: SortDir } | null;
+export { sortRows } from './table-sort';
+export type { SortDir, SortState } from './table-sort';
 
 export type TableColumn = {
   key: string;
@@ -491,30 +492,4 @@ export function ColumnsMenu({
       ) : null}
     </span>
   );
-}
-
-/** 按当前排序状态排序（稳定排序；空值排在最后）。 */
-export function sortRows<T>(
-  rows: T[],
-  sort: SortState,
-  accessors: Record<string, (row: T) => string | number | null | undefined>,
-): T[] {
-  if (!sort) return rows;
-  const accessor = accessors[sort.key];
-  if (!accessor) return rows;
-  const factor = sort.dir === 'asc' ? 1 : -1;
-  return rows
-    .map((row) => ({ row, key: accessor(row) }))
-    .sort((left, right) => {
-      const a = left.key;
-      const b = right.key;
-      const aEmpty = a === null || a === undefined || a === '';
-      const bEmpty = b === null || b === undefined || b === '';
-      if (aEmpty && bEmpty) return 0;
-      if (aEmpty) return 1;
-      if (bEmpty) return -1;
-      if (typeof a === 'number' && typeof b === 'number') return (a - b) * factor;
-      return String(a).localeCompare(String(b), 'zh-Hans-CN') * factor;
-    })
-    .map((entry) => entry.row);
 }

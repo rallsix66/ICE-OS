@@ -74,5 +74,9 @@ tools/bigseller-scraper/runtime/
 .local/desktop-cleanup/
 .local/preview-*/
 
+# Deploy-prep evidence and Windows permission-repair records (may contain secrets)
+.local/deploy-prep-20261109/
+.local/acl-recovery-20261109/
+
 # Local runtime noise
 debug.log

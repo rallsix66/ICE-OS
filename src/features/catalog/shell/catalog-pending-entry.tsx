@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
@@ -26,12 +26,16 @@ export function CatalogPendingEntry({
   retrying,
   onRetry,
   autoOpen = false,
+  detailOpen,
+  onOpenDetail,
 }: {
   preview: CatalogPendingPreview | null;
   retrying: boolean;
   onRetry: () => void;
   /** /dashboard/catalog?pending=open 时自动打开一次（经营总览直达）；不新增历史记录。 */
   autoOpen?: boolean;
+  detailOpen: boolean;
+  onOpenDetail: (itemId: string) => void;
 }) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -89,6 +93,7 @@ export function CatalogPendingEntry({
         panelHint={count !== null ? `${count} 项 · 逐条确认后立即生效` : undefined}
         emptyText="本次处理已完成"
         renderPanelWhenEmpty
+        suspended={detailOpen}
         panel={({ close }) => (
           <div className={styles.panelBody}>
             <p className={styles.intro}>
@@ -103,6 +108,7 @@ export function CatalogPendingEntry({
                 items={items}
                 onResolved={handleResolved}
                 onNavigate={close}
+                onOpenDetail={onOpenDetail}
               />
             ) : (
               <p className={styles.empty} data-testid="catalog-pending-cleared">
@@ -110,14 +116,13 @@ export function CatalogPendingEntry({
               </p>
             )}
             <div className={styles.footer}>
-              <Link
+              <ActionLink
                 href="/dashboard/catalog/issues"
                 onClick={close}
-                className={styles.footerLink}
                 data-testid="catalog-pending-open-issues"
               >
                 打开完整待处理页
-              </Link>
+              </ActionLink>
             </div>
           </div>
         )}

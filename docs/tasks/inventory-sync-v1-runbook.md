@@ -132,13 +132,30 @@ JOIN catalog.inventory_warehouse ON id=warehouse_id ORDER BY external_name;
 
 ## 6. 登录失效的定位与恢复
 
+### Linux 服务器的网页重登
+
+部署时在 ICEOS Web 进程环境设置 `BIGSELLER_WEB_LOGIN_ENABLED=1`。Web 进程和库存 worker 需在同一主机上使用同一系统账号，并共用 `INVENTORY_BS_PROFILE_DIR`、`INVENTORY_BS_EVIDENCE_ROOT` 与实际项目根目录。Web 进程用 `CATALOG_SOURCE_ROOT` 指向含 `tools/inventory-sync/` 的项目根目录。使用现有的 `ICEOS_PYTHON_BIN` 和 `BIGSELLER_CHROME_PATH` 配置 Python、Playwright 和 Chrome。按当前单 Web 进程方式运行。公网访问使用 HTTPS，核对反向代理转发的 Host 与 Better Auth 的对外地址。
+
+在 Linux 上为 ICEOS 服务账号准备 Python 3、Python Playwright 和可在无界面模式启动的 Google Chrome。默认查找 `/usr/bin/google-chrome` 或 `/usr/bin/google-chrome-stable`，其他位置通过 `BIGSELLER_CHROME_PATH` 指定。启动前用同一服务账号检查 `python3 -m playwright --version`，以及 Chrome 能用 `--headless --dump-dom about:blank` 打开空页。Chrome 缺系统依赖时，在受支持的发行版上按 Playwright 的说明安装。网页重登不依赖 Linux 桌面会话。
+
+`/api/inventory/bigseller-login` 传输登录窗口画面和本次输入。将该路径的代理日志限定为请求路径、状态和耗时。
+
+管理员在「数据同步 → BigSeller」点「重新登录 BigSeller」，在窗口里输入绑定账号并亲自完成验证。ICEOS 会自动核验，在重新打开库存 worker 使用的浏览器配置并验证会话后，更新账号状态、关闭弹窗。暂未核验成功时，弹窗保留原因，可点「检查登录」重试。部署前通过标准准备流程安装 `053_inventory_web_login_status.sql`。网页登录不会下发库存任务或修改同步计划。网页关闭后未完成的会话最多保留 10 分钟。
+
+首次在服务器安装时，用真实 BigSeller 账号验收登录窗口、滑块、绑定账号校验以及 Chrome 会话复用。只检查登录会话时，库存 worker 可继续保持停止。
+
+保持数据同步暂停时，分别启动 PostgreSQL 和 Web（`start-web.mjs`）。`start-instance.mjs` 会同时拉起库存和飞书的同步后台。
+
+### 命令行恢复
+
 1. **看现象**：`/dashboard/sync` BigSeller 状态「需要重新登录」；最近一次任务 `needs_login`；`status.mjs` 的 `lastRuns[0].error_code` 为 `LOGIN_REQUIRED` / `LOGIN_EXPIRED` / `SESSION_EXPIRED` / `ACCOUNT_NEEDS_LOGIN`。
-2. **先确认会话**（无头检查，不弹窗）：
+2. **先确认会话**（无头检查，不弹窗；非 Windows 或无 `python` 命令时用 `python3`，或用 `ICEOS_PYTHON_BIN` 指定解释器）：
    ```powershell
    python tools\inventory-sync\bigseller_session.py
    ```
    返回 `{"loggedIn": true, ...}` 即有效；`loggedIn=false` 需要人工登录。
-3. **人工登录并续期**（会弹出 Chrome 窗口，需本人在窗口内完成登录含滑块验证；命令最多等待 30 分钟）：
+3. **人工登录并续期**（会弹出 Chrome 窗口，需本人在窗口内完成登录含滑块验证；命令最多等待 30 分钟；Chrome 路径可用 `BIGSELLER_CHROME_PATH` 覆盖）：
+   在运行库存同步的机器上，用运行同步程序的系统账号进入桌面。本机操作或远程屏幕共享均可。如果配置了 `INVENTORY_BS_PROFILE_DIR`，登录命令需使用相同的配置目录。Mac 上在同一个项目目录执行 `python3 tools/inventory-sync/bigseller_session.py --login --wait-seconds 1800`。
    ```powershell
    python tools\inventory-sync\bigseller_session.py --login --wait-seconds 1800
    ```

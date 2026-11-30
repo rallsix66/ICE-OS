@@ -2,15 +2,15 @@ import type { FieldObservation } from '../types';
 import type { AdoptedUnitCost } from './adopted-price';
 import type { CatalogDisplayOverview, CatalogDisplayRow, CatalogInventoryItemView, WarehouseScopeView } from './display-types';
 
-function observedText(field: FieldObservation | undefined): string | null {
+export function observedText(field: FieldObservation | undefined): string | null {
   if (!field || field.state !== 'observed') return null;
   if (field.meaning === 'explicit_empty') return '';
   if (field.meaning === 'value') return field.raw;
   return null;
 }
 
-/** Client-safe inventory view: no line-level rows (detail fetches its own). */
-export type CatalogInventoryListView = Omit<CatalogInventoryItemView, 'lines'>;
+/** 库存行明细走详情，指纹在列表行顶层只保留一份。 */
+export type CatalogInventoryListView = Omit<CatalogInventoryItemView, 'lines' | 'inventoryProjectionByWarehouse'>;
 
 /** Client-safe list row: no full catalog field map or audit payloads. */
 export type CatalogListClientRow = {
@@ -25,8 +25,6 @@ export type CatalogListClientRow = {
   barcodeText: string | null;
   unitText: string | null;
   categoryText: string | null;
-  /** Confirmed source SKU raw values (observed) for client-side search only. */
-  sourceSearchTokens: string[];
   adoptedUnitCost: AdoptedUnitCost | null;
   materialStatus: string;
   /** 统一库存视图（与商品库存页同一 effective-row 口径）。 */
@@ -40,29 +38,29 @@ export type CatalogListClientPayload = {
   exportLabel: string | null;
   observationAt: string | null;
   warehouseOptions: string[];
-  coverage: CatalogDisplayOverview['coverage'];
-  warehouseCoverage: CatalogDisplayOverview['warehouseCoverage'];
   rows: CatalogListClientRow[];
+  imageVersions?: Record<string, string>;
 };
 
 function toListView(view: CatalogInventoryItemView): CatalogInventoryListView {
-  const clientView: Record<string, unknown> = { ...view };
+  const clientView: CatalogInventoryListView & Partial<Pick<
+    CatalogInventoryItemView, 'lines' | 'inventoryProjectionByWarehouse'
+  >> = { ...view };
   delete clientView.lines;
-  return clientView as unknown as CatalogInventoryListView;
+  delete clientView.inventoryProjectionByWarehouse;
+  return clientView;
 }
 
 export function toCatalogListClientPayload(
   display: CatalogDisplayOverview,
-  sourceSearchTokens: Map<string, string[]> = new Map(),
+  rows: CatalogDisplayRow[] = display.rows,
 ): CatalogListClientPayload {
   return {
     basisDocumentSha256: display.basisDocumentSha256,
     exportLabel: display.exportLabel,
     observationAt: display.rows.find((row) => row.inventory.lastObservedAt)?.inventory.lastObservedAt ?? null,
     warehouseOptions: display.warehouseOptions,
-    coverage: display.coverage,
-    warehouseCoverage: display.warehouseCoverage,
-    rows: display.rows.map((row) => ({
+    rows: rows.map((row) => ({
       itemId: row.item.itemId,
       itemRevision: row.item.revision,
       iceCode: row.item.iceCode,
@@ -74,7 +72,6 @@ export function toCatalogListClientPayload(
       barcodeText: observedText(row.item.fields.barcode) ?? observedText(row.item.barcodeRefs[0]),
       unitText: observedText(row.item.fields.unit),
       categoryText: observedText(row.item.fields.category),
-      sourceSearchTokens: sourceSearchTokens.get(row.item.itemId) ?? [],
       adoptedUnitCost: row.adoptedUnitCost,
       materialStatus: row.materialStatus,
       inventory: toListView(row.inventory),
@@ -84,7 +81,11 @@ export function toCatalogListClientPayload(
 }
 
 export function clientRowAsDisplayRow(row: CatalogListClientRow): CatalogDisplayRow {
-  const view: CatalogInventoryItemView = { ...row.inventory, lines: [] };
+  const view: CatalogInventoryItemView = {
+    ...row.inventory,
+    lines: [],
+    inventoryProjectionByWarehouse: row.inventoryProjectionByWarehouse,
+  };
   const allScope: WarehouseScopeView = {
     confirmedOnHandTotal: view.knownSubtotal,
     estimatedValueCny: null,

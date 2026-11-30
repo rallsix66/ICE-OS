@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react';
-import Link from 'next/link';
+import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,6 +43,8 @@ import {
 import { fetchProductShipmentTransitAction } from '@/features/shipment/server/actions';
 import type { ProductShipmentTransitDto, ProductShipmentTransitTicketDto } from '@/features/shipment/types';
 import { DetailAttachments, type DetailAttachmentsModel } from './detail-attachments';
+import { CatalogItemImage } from './catalog-item-image';
+import { CatalogItemPrices } from './catalog-item-prices';
 import { DetailRetryButton } from './detail-retry-button';
 import { useUnsavedLeaveGuard } from './use-unsaved-leave-guard';
 import styles from './catalog-detail.module.css';
@@ -1068,6 +1070,7 @@ export function CatalogDetail({
   const overview = (
     <section className={styles.overview} aria-label="库存与货值概览" data-testid="catalog-detail-overview">
       <div className={styles.overviewHead}>
+        <CatalogItemImage itemId={item.itemId} label={`${item.iceCode ?? '待补货号'} · ${item.nameCn}`} />
         <div className={styles.overviewIdentity}>
           <Pill tone={item.newProductConfirmed && !item.iceCode ? 'amber' : historical ? 'neutral' : 'green'}>
             {item.newProductConfirmed && !item.iceCode ? '新品，待补货号' : historical ? '历史资料版本' : '当前采用资料'}
@@ -1111,8 +1114,7 @@ export function CatalogDetail({
   const pageHeader = !embedded ? (
     <header className={styles.pageHeader}>
       <nav className={styles.returnBar} aria-label="返回">
-        <Link
-          className={styles.returnLink}
+        <ActionLink
           href={returnTarget}
           onClick={(event) => {
             if (!dirty) return;
@@ -1122,9 +1124,9 @@ export function CatalogDetail({
           }}
         >
           ← 返回商品库（保留搜索与仓库）
-        </Link>
+        </ActionLink>
         {historical && onBackToCurrent && (
-          <button type="button" className={styles.returnLink} data-testid="catalog-detail-back-current" onClick={onBackToCurrent}>
+          <button type="button" className={actionButtonClassName} data-testid="catalog-detail-back-current" onClick={onBackToCurrent}>
             返回当前资料
           </button>
         )}
@@ -1327,6 +1329,7 @@ export function CatalogDetail({
               </div>
             </details>
           )}
+          {!historical ? <CatalogItemPrices itemId={item.itemId} /> : null}
         </div>
       </section>
     </div>
@@ -1619,7 +1622,7 @@ export function CatalogDetail({
             <h2 className={styles.sectionTitle}>资料修改</h2>
           </div>
           {historical && onBackToCurrent && (
-            <button type="button" className={styles.returnLink} data-testid="catalog-history-back-current" onClick={onBackToCurrent}>
+            <button type="button" className={actionButtonClassName} data-testid="catalog-history-back-current" onClick={onBackToCurrent}>
               返回当前资料
             </button>
           )}

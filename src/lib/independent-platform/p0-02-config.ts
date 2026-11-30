@@ -14,6 +14,9 @@ const ALLOWED_ENV_KEYS = [
   'P0_02_AUTH_DATABASE_URL',
   'P0_02_BETTER_AUTH_SECRET',
   'P0_02_BETTER_AUTH_URL',
+  'P0_02_FEISHU_APP_ID',
+  'P0_02_FEISHU_APP_SECRET',
+  'P0_02_FEISHU_TENANT_KEY',
   'P0_02_POOL_MAX',
   'P0_02_EXPECTED_HOST',
   'P0_02_EXPECTED_PORT',
@@ -32,6 +35,11 @@ export type P002RuntimeConfig = {
   authDatabaseUrl: string;
   betterAuthSecret: string;
   betterAuthUrl: string;
+  feishu?: {
+    appId: string;
+    appSecret: string;
+    tenantKey: string;
+  };
   poolMax: number;
 };
 
@@ -171,6 +179,10 @@ export function loadP002Config(): P002RuntimeConfig | null {
   const authDatabaseUrl = readEnv('P0_02_AUTH_DATABASE_URL');
   const betterAuthSecret = readEnv('P0_02_BETTER_AUTH_SECRET');
   const betterAuthUrl = readEnv('P0_02_BETTER_AUTH_URL');
+  const appId = readEnv('P0_02_FEISHU_APP_ID')?.trim();
+  const appSecret = readEnv('P0_02_FEISHU_APP_SECRET')?.trim();
+  const tenantKey = readEnv('P0_02_FEISHU_TENANT_KEY')?.trim();
+  const feishu = appId && appSecret && tenantKey ? { appId, appSecret, tenantKey } : undefined;
   const poolMaxRaw = readEnv('P0_02_POOL_MAX') ?? '10';
 
   if (!runId || !appDatabaseUrl || !syncDatabaseUrl || !authDatabaseUrl || !betterAuthSecret || !betterAuthUrl) {
@@ -179,6 +191,10 @@ export function loadP002Config(): P002RuntimeConfig | null {
 
   if (!runId.startsWith('run-')) {
     throw new Error('P0_02_RUN_ID 无效');
+  }
+
+  if (!feishu && (appId || appSecret || tenantKey)) {
+    throw new Error('飞书登录需要同时配置 P0_02_FEISHU_APP_ID、P0_02_FEISHU_APP_SECRET 和 P0_02_FEISHU_TENANT_KEY');
   }
 
   parseP001PostgresUrl(appDatabaseUrl, 'P0_02_APP_DATABASE_URL');
@@ -194,8 +210,12 @@ export function loadP002Config(): P002RuntimeConfig | null {
   if (authBase.protocol !== 'http:' && authBase.protocol !== 'https:') {
     throw new Error('P0_02_BETTER_AUTH_URL 协议无效');
   }
-  if (authBase.hostname !== '127.0.0.1' && authBase.hostname !== 'localhost' && authBase.hostname !== '::1') {
-    throw new Error('P0_02_BETTER_AUTH_URL 必须指向本机');
+  if (authBase.username || authBase.password || authBase.pathname !== '/' || authBase.search || authBase.hash) {
+    throw new Error('P0_02_BETTER_AUTH_URL 必须是网站根地址');
+  }
+  const isLoopback = ['127.0.0.1', 'localhost', '[::1]'].includes(authBase.hostname);
+  if (!isLoopback && (!feishu || authBase.protocol !== 'https:')) {
+    throw new Error('P0_02_BETTER_AUTH_URL 必须指向本机，配置飞书登录后可使用 HTTPS 网站根地址');
   }
 
   const poolMax = Number.parseInt(poolMaxRaw, 10);
@@ -210,7 +230,8 @@ export function loadP002Config(): P002RuntimeConfig | null {
     syncDatabaseUrl,
     authDatabaseUrl,
     betterAuthSecret,
-    betterAuthUrl,
+    betterAuthUrl: authBase.origin,
+    feishu,
     poolMax,
   };
 }

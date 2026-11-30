@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { getNewItemWorkspace } from '@/features/catalog/new-item/service';
 import { NewItemIntake } from '@/features/catalog/components/new-item-intake';
 import { LegacyEntryGuidance, type LegacyEntryState } from '@/features/catalog/issues/legacy-entry-guidance';
@@ -86,7 +86,7 @@ export default async function NewItemIntakePage({
       : undefined;
     return (
       <main className="p-6 space-y-3" data-testid="new-item-page">
-        <Link className="underline text-sm" href={backHref}>{backLabel}</Link>
+        <ActionLink href={backHref}>{backLabel}</ActionLink>
         <h1 className="text-2xl font-semibold">持续新品</h1>
         <p className="text-sm" data-testid="intake-context">
           当前范围：{data.workspace?.scope.displayName ?? '未选择来源范围'}

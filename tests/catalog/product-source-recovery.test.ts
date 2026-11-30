@@ -85,7 +85,12 @@ vi.mock('../../src/features/catalog/product-source/repository', async () => ({
   },
 }));
 
-import { applyProductSourceSnapshot, retryProductSourceSnapshot } from '../../src/features/catalog/product-source/service';
+import {
+  SOURCE_PROFILE,
+  applyProductSourceSnapshot,
+  refreshProductSourceSnapshot,
+  retryProductSourceSnapshot,
+} from '../../src/features/catalog/product-source/service';
 
 interface ServerState {
   bindings: Array<{ item_id: string; ice_code: string; state: string }>;
@@ -119,7 +124,7 @@ function buildSnapshot(): SourceSnapshot {
     documentModifiedLabel: null,
     collection: {
       method: 'mock_reader' as const,
-      url: 'https://example.invalid',
+      url: SOURCE_PROFILE.sourceUrl,
       worksheetTitle: 'Sheet1',
       headerRow: 1,
       requestedRange: 'A1:AE2',
@@ -161,7 +166,7 @@ function receipt(status: 'applied' | 'partial' = 'applied') {
   };
 }
 
-function storedIntent() {
+function storedIntent(profile = SOURCE_PROFILE) {
   return {
     requestId: REQUEST_STORED,
     action: 'apply_product_source_batch',
@@ -169,7 +174,7 @@ function storedIntent() {
     profileKey: SOURCE_PROFILE_KEY,
     snapshotKey: snapshot.snapshotKey,
     payload: {
-      profile: { profileKey: SOURCE_PROFILE_KEY },
+      profile,
       batch: { snapshotKey: snapshot.snapshotKey, retryOfBatchId: null },
       plan: { results: [{ sourceKey: `code:${CODE}`, action: 'update' }] },
     },
@@ -211,7 +216,7 @@ beforeEach(async () => {
     }),
   );
   mocks.listSnapshots.mockResolvedValue([
-    { snapshotKey: snapshot.snapshotKey, capturedAt: snapshot.capturedAt, origin: snapshot.origin, complete: true, fileName: 'snapshot-test.json' },
+    { snapshotKey: snapshot.snapshotKey, sourceUrl: snapshot.collection.url, capturedAt: snapshot.capturedAt, origin: snapshot.origin, complete: true, fileName: 'snapshot-test.json' },
   ]);
   mocks.readSnapshot.mockImplementation(async () => snapshot);
   mocks.storePrivateArtifact.mockImplementation(async (logicalName: string, bytes: Buffer) => ({
@@ -279,6 +284,35 @@ describe('product source recovery chain (service)', () => {
     expect(result.message).toContain('已核对到原请求回执');
     expect(mocks.readSnapshot).not.toHaveBeenCalled();
     expect(mocks.applyWithIntent).not.toHaveBeenCalled();
+  });
+
+  it('preserves archived receipts and blocks replaying an unfinished old-source request', async () => {
+    mocks.readIntent.mockResolvedValue(storedIntent({ ...SOURCE_PROFILE, documentKey: 'wiki:archived', sheetId: 'old' }));
+
+    await expect(applyProductSourceSnapshot({ requestId: REQUEST_STORED, snapshotKey: snapshot.snapshotKey }))
+      .rejects.toThrow('CATALOG_PRODUCT_SOURCE_CHANGED');
+    mocks.receiptByRequest.mockResolvedValue(receipt());
+    await expect(applyProductSourceSnapshot({ requestId: REQUEST_STORED, snapshotKey: snapshot.snapshotKey }))
+      .resolves.toMatchObject({ status: 'reconciled' });
+    expect(mocks.readSnapshot).not.toHaveBeenCalled();
+    expect(mocks.applyWithIntent).not.toHaveBeenCalled();
+  });
+
+  it('excludes unapplied snapshots from the archived sheet from refresh and direct apply', async () => {
+    mocks.listSnapshots.mockResolvedValue([{
+      snapshotKey: snapshot.snapshotKey,
+      sourceUrl: 'https://example.invalid/archived',
+      capturedAt: snapshot.capturedAt,
+      origin: 'real_capture',
+      complete: true,
+      fileName: 'snapshot-test.json',
+    }]);
+    await expect(refreshProductSourceSnapshot({ requestId: REQUEST_APPLY }))
+      .resolves.toMatchObject({ message: expect.stringContaining('没有已保存的来源快照') });
+    await expect(applyProductSourceSnapshot({ requestId: REQUEST_APPLY, snapshotKey: snapshot.snapshotKey }))
+      .rejects.toThrow('CATALOG_PRODUCT_SOURCE_CHANGED');
+    expect(mocks.readSnapshot).not.toHaveBeenCalled();
+    expect(mocks.recordIntent).not.toHaveBeenCalled();
   });
 
   it('retries a known partial failure with only the failed source keys and links the retry batch to its parent', async () => {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { prepareBaselineAction, publishBaselineAction, importFrozenObservationsAction,
@@ -321,12 +321,12 @@ export function CatalogAdminPanel({ overview }: { overview: Overview }) {
 
   return <div className={styles.page}>
     <div className={styles.pageHeader}>
-      <Link className={styles.backLink} href="/dashboard/catalog">返回商品资料浏览</Link>
+      <ActionLink className={styles.headerAction} href="/dashboard/catalog">返回商品资料浏览</ActionLink>
       <p className={styles.eyebrow}>商品资料维护</p>
       <h1 className={styles.pageTitle}>商品资料维护</h1>
       <p className={styles.lead}>查看商品资料、库存摘要和已有处理记录；维护动作在页面底部的独立分区。</p>
       <nav className={styles.actionRow} aria-label="维护快捷入口">
-        <Link className={styles.evidenceLink} href="/dashboard/catalog/issues" data-testid="admin-issues-open">打开待处理索引</Link>
+        <ActionLink href="/dashboard/catalog/issues" data-testid="admin-issues-open">打开待处理索引</ActionLink>
         <span className={styles.muted}>待处理索引只读派生既有事实（不是审批流程），不创建也不关闭任何业务状态。</span>
       </nav>
     </div>
@@ -420,7 +420,7 @@ export function CatalogAdminPanel({ overview }: { overview: Overview }) {
               </select>
             </label>
             {evidenceTarget
-              ? <Link className={styles.evidenceLink} href={evidenceHrefFor(evidenceTarget)} data-testid="admin-evidence-open">打开数据来源</Link>
+              ? <ActionLink href={evidenceHrefFor(evidenceTarget)} data-testid="admin-evidence-open">打开数据来源</ActionLink>
               : <span className={styles.muted}>选择商品后打开；数据来源会进入该商品的统一详情弹窗。</span>}
           </div>
           <div>
@@ -431,7 +431,7 @@ export function CatalogAdminPanel({ overview }: { overview: Overview }) {
                   const entry = itemById.get(itemId)!;
                   return <li key={itemId} className={styles.evidenceItem} data-testid={`admin-evidence-item-${itemId}`}>
                     <span className={styles.evidenceItemTitle}>{entry.code ?? '待补货号'} · {entry.name}</span>
-                    <Link className={styles.evidenceLink} href={evidenceHrefFor(itemId)}>打开数据来源</Link>
+                    <ActionLink href={evidenceHrefFor(itemId)}>打开数据来源</ActionLink>
                   </li>;
                 })}
               </ul>

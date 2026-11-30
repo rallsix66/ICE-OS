@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveShipmentItemPricing, type PriceContext } from './pricing';
 import {
   buildShipmentAssociationSuggestions,
   buildShipmentMarketSummary,
@@ -62,6 +63,29 @@ function source(items: ShipmentMarketSummarySourceItem[]): ShipmentMarketSummary
 }
 
 describe('在途汇总：数量/货值口径', () => {
+  it('同款不同发货价分别计值，冲突批次不进入单价或货值汇总', () => {
+    const context: PriceContext = {
+      cutoffAt: '2026-11-26T00:00:00Z',
+      rows: [
+        { itemId: 'p-1', unitPrice: '3.00', effectiveAt: '1970-01-01T00:00:00Z', effectiveSource: 'legacy' },
+        { itemId: 'p-1', unitPrice: '2.80', effectiveAt: '2026-11-20T00:00:00Z', effectiveSource: 'explicit' },
+      ],
+    };
+    const before = resolveShipmentItemPricing({ itemId: 'p-1', dispatchText: '2026-11-19', firstSeenAt: null, context });
+    const after = resolveShipmentItemPricing({ itemId: 'p-1', dispatchText: '2026-11-21', firstSeenAt: null, context });
+    const masterCard = card('p-1', 'WM0057', '9.99');
+    const result = buildShipmentMarketSummary(source([
+      item({ itemId: 'a', pricing: before }),
+      item({ itemId: 'b', pricing: after }),
+      item({ itemId: 'c', pricing: before, manualConflict: true, manualShippedQuantity: 70 }),
+    ]), new Map([['p-1', masterCard]]));
+    expect(result.totalValueCny).toBe('580');
+    expect(result.products[0]).toMatchObject({
+      remainingQuantity: 200, unitCost: { state: 'mixed', label: '多档发货价' },
+    });
+    expect(result.excludedItems[0]).toMatchObject({ itemId: 'c', exclusion: 'review_pending', valueCny: null });
+  });
+
   it('同商品多明细按剩余在途合计数量与货值（精确十进制）', () => {
     const cards = new Map([['p-1', card('p-1', 'WM0057', '4.4')]]);
     const summary = buildShipmentMarketSummary(source([

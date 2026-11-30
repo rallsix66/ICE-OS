@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { callAppRpc, withAppDb } from '@/lib/database/app-db';
 import { getAccessAccount, requireAccessAdmin } from './reads';
 import { deleteAuthAccount, provisionAuthAccount, setAuthAccountPassword } from './auth-accounts';
-import type { AccessAccountDetailDto } from '../types';
+import { isFeishuAccountEmail, type AccessAccountDetailDto, type AccessRoleDto } from '../types';
 
 /**
  * 权限设置 v1 的写入动作（角色 / 账号 / 范围 / 启停 / 重置密码）。
@@ -17,6 +17,8 @@ import type { AccessAccountDetailDto } from '../types';
  */
 
 export type AccessActionResult = { success: true } | { success: false; error: string };
+type SavedAccessRole = Omit<AccessRoleDto, 'accountCount'>;
+type AccessRoleSaveResult = { success: true; data: SavedAccessRole } | { success: false; error: string };
 
 const KNOWN_ERRORS: Record<string, string> = {
   ACCESS_ROLE_NAME_REQUIRED: '请填写角色名称。',
@@ -24,7 +26,8 @@ const KNOWN_ERRORS: Record<string, string> = {
   ACCESS_ROLE_DESCRIPTION_TOO_LONG: '角色说明最多 200 个字。',
   ACCESS_ROLE_NAME_RESERVED: '「管理员」是系统角色名，不能用作普通角色。',
   ACCESS_ROLE_AMOUNT_REQUIRES_VIEW: '要允许查看金额，必须先允许库存查看。',
-  ACCESS_ROLE_NOT_FOUND: '角色不存在，已被删除或改名，请刷新后重试。',
+  ACCESS_ROLE_NOT_FOUND: '角色不存在或已被删除，请刷新后重试。',
+  ACCESS_ROLE_IN_USE: '仍有账号使用此角色，请先在账号管理中为这些账号更换角色。',
   ACCESS_ACCOUNT_NOT_FOUND: '账号不存在，请刷新后重试。',
   ACCESS_ACCOUNT_NAME_REQUIRED: '请填写姓名。',
   ACCESS_ACCOUNT_NAME_TOO_LONG: '姓名最多 60 个字。',
@@ -32,8 +35,10 @@ const KNOWN_ERRORS: Record<string, string> = {
   ACCESS_ACCOUNT_AUTH_USER_TAKEN: '该登录邮箱已绑定其它账号。',
   ACCESS_ACCOUNT_EMAIL_TAKEN: '这个登录账号（邮箱）已经存在，请换一个。',
   ACCESS_ACCOUNT_EMAIL_INVALID: '登录账号需要是有效邮箱。',
+  ACCESS_ACCOUNT_FEISHU_EMAIL_RESERVED: '这是飞书登录专用的地址，请换一个邮箱。',
   ACCESS_ACCOUNT_PASSWORD_INVALID: '密码不符合要求，请重新填写。',
   ACCESS_ACCOUNT_PASSWORD_UNAVAILABLE: '当前认证服务无法修改密码，请稍后重试。',
+  ACCESS_ACCOUNT_FEISHU_PASSWORD_UNAVAILABLE: '飞书账号通过飞书登录，无法在 ICEOS 重置密码。',
   ACCESS_ADMIN_ACCOUNT_IMMUTABLE: '管理员账号由系统维护，不能在这里改角色、范围或停用。',
   CATALOG_FORBIDDEN: '当前账号没有权限执行这个操作。',
   '未登录或账户已停用': '登录状态已失效，请重新登录。',
@@ -51,9 +56,11 @@ function messageOf(error: unknown): string {
   return '操作没有完成，请刷新后重试；如果反复失败，请查看服务端日志。';
 }
 
-async function perform(fn: () => Promise<void>, mutation = true): Promise<AccessActionResult> {
+async function perform(fn: () => Promise<void>, mutation?: boolean): Promise<AccessActionResult>;
+async function perform(fn: () => Promise<SavedAccessRole>): Promise<AccessRoleSaveResult>;
+async function perform(fn: () => Promise<void | SavedAccessRole>, mutation = true): Promise<AccessActionResult | AccessRoleSaveResult> {
   try {
-    await fn();
+    const data = await fn();
     if (mutation) {
       try {
         revalidatePath('/dashboard/permissions', 'layout');
@@ -61,7 +68,7 @@ async function perform(fn: () => Promise<void>, mutation = true): Promise<Access
         /* 已提交的写入不因缓存刷新失败而判失败 */
       }
     }
-    return { success: true };
+    return data === undefined ? { success: true } : { success: true, data };
   } catch (error) {
     return { success: false, error: messageOf(error) };
   }
@@ -114,7 +121,9 @@ export async function saveAccessRoleAction(input: {
   description: string;
   canViewInventory: boolean;
   canViewAmount: boolean;
-}): Promise<AccessActionResult> {
+  canSuggestInventoryMapping: boolean;
+  canViewShipmentValue: boolean;
+}): Promise<AccessRoleSaveResult> {
   return perform(async () => {
     const identity = await requireAccessAdmin();
     const roleId = uuidOrNull(input.roleId);
@@ -122,8 +131,20 @@ export async function saveAccessRoleAction(input: {
     const description = cleanText(input.description, 240);
     const canViewInventory = input.canViewInventory === true;
     const canViewAmount = canViewInventory && input.canViewAmount === true;
-    await callAppRpc(identity, 'catalog.save_access_role',
-      [roleId, name, description, canViewInventory, canViewAmount]);
+    const canSuggestInventoryMapping = canViewInventory && input.canSuggestInventoryMapping === true;
+    const canViewShipmentValue = input.canViewShipmentValue === true;
+    const { role } = await callAppRpc<{ role: SavedAccessRole }>(identity, 'catalog.save_access_role',
+      [roleId, name, description, canViewInventory, canViewAmount, canSuggestInventoryMapping, canViewShipmentValue]);
+    return role;
+  });
+}
+
+export async function deleteAccessRoleAction(roleId: string): Promise<AccessActionResult> {
+  return perform(async () => {
+    const identity = await requireAccessAdmin();
+    const role = uuidOrNull(roleId);
+    if (!role) throw new Error('ACCESS_ROLE_NOT_FOUND');
+    await callAppRpc(identity, 'catalog.delete_access_role', [role]);
   });
 }
 
@@ -146,6 +167,7 @@ export async function createAccessAccountAction(input: {
     const markets = marketKeys(input.marketKeys);
     if (!displayName) throw new Error('ACCESS_ACCOUNT_NAME_REQUIRED');
     if (!EMAIL_RE.test(email)) throw new Error('ACCESS_ACCOUNT_EMAIL_INVALID');
+    if (isFeishuAccountEmail(email)) throw new Error('ACCESS_ACCOUNT_FEISHU_EMAIL_RESERVED');
     if (password.length < 8) throw new Error('ACCESS_ACCOUNT_PASSWORD_INVALID');
     if (!roleId) throw new Error('ACCESS_ROLE_NOT_FOUND');
     const { authUserId } = await provisionAuthAccount({ email, password, name: displayName });
@@ -210,12 +232,13 @@ export async function resetAccessPasswordAction(input: {
     // 拒绝管理员账号（页面虽已禁用编辑，服务端仍必须以现有标志为准）。
     const target = await withAppDb(identity, async (client) => {
       const result = await client.query<{
-        result: { authUserId?: string | null; isSystemAdmin?: boolean } | null;
+        result: { authUserId?: string | null; isSystemAdmin?: boolean; email?: string | null } | null;
       }>('SELECT catalog.read_access_account($1) AS result', [profileId]);
       return result.rows[0]?.result ?? null;
     });
     if (!target?.authUserId) throw new Error('ACCESS_ACCOUNT_NOT_FOUND');
     if (target.isSystemAdmin === true) throw new Error('ACCESS_ADMIN_ACCOUNT_IMMUTABLE');
+    if (isFeishuAccountEmail(target.email)) throw new Error('ACCESS_ACCOUNT_FEISHU_PASSWORD_UNAVAILABLE');
     await setAuthAccountPassword(target.authUserId, password);
     // 成功改密后留痕：操作者由 audit.actor_id 记录，detail 只有目标与动作，不含密码/哈希。
     await callAppRpc(identity, 'catalog.record_access_password_reset', [profileId]);

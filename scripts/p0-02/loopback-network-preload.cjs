@@ -6,6 +6,7 @@ const dns = require('node:dns');
 const tls = require('node:tls');
 
 const allowedHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+const feishuEnabled = process.env.P0_02_NETWORK_ALLOW_FEISHU === 'true';
 const allowedPorts = new Set(
   (process.env.P0_02_ALLOWED_PORTS ?? '5432')
     .split(',')
@@ -19,8 +20,12 @@ function deny(message) {
   throw error;
 }
 
-function checkHostPort(host, port) {
+function checkHostPort(host, port, allowFeishu = false) {
   const normalizedHost = host || 'localhost';
+  if (feishuEnabled && allowFeishu && normalizedHost === 'open.feishu.cn' &&
+      (port === undefined || Number(port) === 443)) {
+    return;
+  }
   if (!allowedHosts.has(normalizedHost)) {
     deny(`P0_02 网络阻断: 主机 ${normalizedHost}`);
   }
@@ -49,26 +54,26 @@ net.Socket.prototype.connect = function patchedConnect(...args) {
   if (options.path) {
     deny('P0_02 网络阻断: Unix socket');
   }
-  checkHostPort(options.host, options.port);
+  checkHostPort(options.host, options.port, this instanceof tls.TLSSocket);
   return originalConnect.apply(this, args);
 };
 
 const originalTlsConnect = tls.connect;
 tls.connect = function patchedTlsConnect(...args) {
   const options = connectOptions(args);
-  checkHostPort(options.host, options.port);
+  checkHostPort(options.host, options.port, true);
   return originalTlsConnect.apply(this, args);
 };
 
 const originalLookup = dns.lookup;
 dns.lookup = function patchedLookup(hostname, ...rest) {
-  checkHostPort(hostname, undefined);
+  checkHostPort(hostname, undefined, true);
   return originalLookup.call(this, hostname, ...rest);
 };
 
 const originalPromiseLookup = dns.promises.lookup;
 dns.promises.lookup = function patchedPromiseLookup(hostname, ...rest) {
-  checkHostPort(hostname, undefined);
+  checkHostPort(hostname, undefined, true);
   return originalPromiseLookup.call(this, hostname, ...rest);
 };
 
@@ -80,7 +85,7 @@ globalThis.fetch = async function patchedFetch(input, init) {
     : url.protocol === 'https:'
       ? 443
       : 80;
-  checkHostPort(url.hostname, port);
+  checkHostPort(url.hostname, port, url.protocol === 'https:');
   return originalFetch(input, { ...init, redirect: 'error' });
 };
 

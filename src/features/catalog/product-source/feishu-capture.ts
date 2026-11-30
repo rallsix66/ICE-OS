@@ -8,7 +8,7 @@
  * 定时读取状态（`reader-status.json`）。
  *
  * 关键约束：
- * - 只读：只调用 wiki +node-get / sheets +info / sheets +read，不写飞书、不应用批次、不连数据库；
+ * - 只读：只调用 sheets +info / sheets +read，不写飞书、不应用批次、不连数据库；
  * - 失败不抛（除磁盘不可恢复错误）：返回 `{status:'failed', errorCode, errorMessage}`，
  *   不写快照、不回退旧数据，由服务层把 errorCode 映射成中文提示；
  * - 价格列（成本价格/运营价格/单品运费）只作受限来源证据保存在快照 cells 与 .local
@@ -34,6 +34,7 @@ import {
   type SourceSnapshotCollection,
 } from './contract';
 import { resolveHeaderMapping } from './headers';
+import { FEISHU_PRODUCT_SOURCE } from './feishu-source-location';
 import { buildRowFields } from './normalize';
 import { computeRowSha256, computeSnapshotKey, sha256Hex } from './reader';
 import {
@@ -41,10 +42,7 @@ import {
   type ProductSourceReaderCounts,
 } from './reader-status';
 
-/** ICE产品库 wiki 节点（用户确认事实；真实读取只读该节点指向的电子表格）。 */
-export const FEISHU_PRODUCT_SOURCE_URL =
-  'https://ygr1tb7cyf.feishu.cn/wiki/TC2AwLgRniqWKhkg9D2cEx79n0b';
-export const FEISHU_PRODUCT_SOURCE_HOST = 'ygr1tb7cyf.feishu.cn';
+export const FEISHU_PRODUCT_SOURCE_URL = FEISHU_PRODUCT_SOURCE.url;
 /** 每条 lark-cli 命令的超时（毫秒）。 */
 export const FEISHU_CAPTURE_CLI_TIMEOUT_MS = 120_000;
 /** 快照文件名前缀（snapshotDir 内）。 */
@@ -72,7 +70,7 @@ export interface FeishuCaptureResult {
   snapshotFile: string | null;
   /** 本次读取开始时间（ISO）。 */
   capturedAt: string;
-  /** wiki 节点的最新修改时间（obj_edit_time 的 ISO 形式，缺失时为原始值）。 */
+  /** 来源文档报告的修改时间。 */
   documentModifiedLabel: string | null;
   counts: ProductSourceReaderCounts | null;
   errorCode: FeishuCaptureErrorCode | null;
@@ -325,7 +323,6 @@ interface ParsedSheetRead {
   cellValues: unknown[][];
   rawEvidenceSha256: string;
   rawEvidenceBytes: number;
-  wikiNode: Record<string, unknown>;
   sheetInfo: Record<string, unknown>;
   requestedRange: string;
   observedRange: string;
@@ -341,22 +338,10 @@ interface ParsedSheetRead {
  * 拆成纯读取函数便于单测（fixture 注入由测试直接测 captureFeishuProductSource 的文件读取路径）。
  */
 function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
-  // 1) wiki 节点 -> spreadsheet token / 文档修改时间
-  const nodeRun = runLarkCliJson(runnerPath, ['wiki', '+node-get', '--token', FEISHU_PRODUCT_SOURCE_URL]);
-  const nodeData = nodeRun.payload.data;
-  if (!isRecord(nodeData)) {
-    throw new FeishuCaptureError('FEISHU_DOC_INVALID', 'wiki 节点响应缺少 data 对象');
-  }
-  const docToken = textOrNull(nodeData.obj_token);
-  if (!docToken) throw new FeishuCaptureError('FEISHU_DOC_INVALID', 'wiki 节点没有解析到 obj_token');
-  const objType = textOrNull(nodeData.obj_type);
-  if (objType !== 'sheet') {
-    throw new FeishuCaptureError('FEISHU_DOC_INVALID', `wiki 节点不是电子表格（obj_type=${String(objType)}）`);
-  }
-  const documentModifiedLabel = textOrNull(nodeData.updated_at) ?? textOrNull(nodeData.obj_edit_time);
-  const sheetUrl = `https://${FEISHU_PRODUCT_SOURCE_HOST}/sheets/${docToken}`;
+  const { sheetId, spreadsheetUrl: sheetUrl } = FEISHU_PRODUCT_SOURCE;
+  const documentModifiedLabel = null;
 
-  // 2) 工作表信息 -> sheet_id / 标题 / 网格
+  // 1) 按来源链接指定的工作表读取元数据。
   const infoRun = runLarkCliJson(runnerPath, ['sheets', '+info', '--url', sheetUrl]);
   const infoData = infoRun.payload.data;
   if (!isRecord(infoData)) throw new FeishuCaptureError('FEISHU_SHEET_MISSING', '工作表信息响应缺少 data');
@@ -365,13 +350,10 @@ function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
   if (!sheetEntries || sheetEntries.length === 0) {
     throw new FeishuCaptureError('FEISHU_SHEET_MISSING', '文档里没有工作表');
   }
-  const entryRecords = sheetEntries.map((entry, index) => {
-    if (!isRecord(entry)) throw new FeishuCaptureError('FEISHU_SHEET_MISSING', `工作表 #${index + 1} 不是对象`);
-    return entry;
-  });
-  const target = entryRecords[0];
-  const sheetId = textOrNull(target.sheet_id);
-  if (!sheetId) throw new FeishuCaptureError('FEISHU_SHEET_MISSING', '工作表缺少 sheet_id');
+  const target = sheetEntries.find((entry) => isRecord(entry) && textOrNull(entry.sheet_id) === sheetId);
+  if (!isRecord(target)) {
+    throw new FeishuCaptureError('FEISHU_SHEET_MISSING', `文档里找不到指定工作表 ${sheetId}`);
+  }
   const worksheetTitle = textOrNull(target.title) ?? sheetId;
   const grid = target.grid_properties;
   if (!isRecord(grid)) throw new FeishuCaptureError('FEISHU_GRID_INVALID', '工作表缺少 grid_properties');
@@ -384,7 +366,7 @@ function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
     throw new FeishuCaptureError('FEISHU_GRID_INVALID', `工作表列数异常：${String(gridColumns)}`);
   }
 
-  // 3) 读取整格（FormattedValue：展示值，与人工看到的一致）
+  // 2) 读取整格（FormattedValue：展示值，与人工看到的一致）
   const lastColumn = excelColumnName(gridColumns);
   const requestedRange = `${sheetId}!A1:${lastColumn}${gridRows}`;
   const readRun = runLarkCliJson(runnerPath, [
@@ -416,8 +398,11 @@ function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
   }
   if (cellValues.length < 2) throw new FeishuCaptureError('FEISHU_EMPTY_PAYLOAD', '工作表只有表头，没有数据行');
   const observedRange = textOrNull(valueRange.range) ?? requestedRange;
+  if (!observedRange.startsWith(`${sheetId}!`)) {
+    throw new FeishuCaptureError('FEISHU_GRID_INVALID', `飞书返回的范围不属于指定工作表 ${sheetId}`);
+  }
 
-  // 4) 表头契约（按精确标签匹配，列字母只作证据）
+  // 3) 表头契约（按精确标签匹配，列字母只作证据）
   const headers: Record<string, string> = {};
   const headerRow = cellValues[0];
   for (let columnIndex = 0; columnIndex < gridColumns; columnIndex += 1) {
@@ -433,7 +418,7 @@ function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
   if (!nameColumn) throw new FeishuCaptureError('FEISHU_HEADER_INVALID', '缺少中文产品名称列');
   const restrictedColumns = Object.values(resolution.restrictedColumns);
 
-  // 5) 行转换（与 build-snapshot.mjs 同一口径：所有数据行都保存，空行也保存）
+  // 4) 行转换（与 build-snapshot.mjs 同一口径：所有数据行都保存，空行也保存）
   const rows: SourceRow[] = [];
   let imageCells = 0;
   let priceCells = 0;
@@ -528,7 +513,6 @@ function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
     cellValues,
     rawEvidenceSha256: collection.rawEvidenceSha256 ?? '',
     rawEvidenceBytes: collection.rawEvidenceBytes ?? 0,
-    wikiNode: nodeData,
     sheetInfo: infoData,
     requestedRange,
     observedRange,
@@ -572,6 +556,7 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
     if (snapshotDir !== '') {
       try {
         writeReaderStatus(snapshotDir, {
+          sourceUrl: FEISHU_PRODUCT_SOURCE_URL,
           lastResult: 'failed',
           lastRunAt: startedAt,
           updatedAt: startedAt,
@@ -605,6 +590,7 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
     const baseName = `${FEISHU_SNAPSHOT_FILE_PREFIX}${utcStamp(new Date(parsed.snapshot.capturedAt))}-${snapshotKey.slice(0, 8)}`;
     if (existing) {
       writeReaderStatus(snapshotDir, {
+        sourceUrl: FEISHU_PRODUCT_SOURCE_URL,
         lastResult: 'unchanged',
         lastRunAt: parsed.snapshot.capturedAt,
         updatedAt: parsed.snapshot.capturedAt,
@@ -643,16 +629,14 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
         cliRunnerPath: runner.runnerPath,
         cliRunnerSource: runner.source,
         requests: {
-          wiki: ['wiki', '+node-get', '--token', FEISHU_PRODUCT_SOURCE_URL],
-          info: ['sheets', '+info', '--url', `https://${FEISHU_PRODUCT_SOURCE_HOST}/sheets/${textOrNull(parsed.wikiNode.obj_token) ?? ''}`],
+          info: ['sheets', '+info', '--url', FEISHU_PRODUCT_SOURCE.spreadsheetUrl],
           read: [
             'sheets', '+read',
-            '--url', `https://${FEISHU_PRODUCT_SOURCE_HOST}/sheets/${textOrNull(parsed.wikiNode.obj_token) ?? ''}`,
+            '--url', FEISHU_PRODUCT_SOURCE.spreadsheetUrl,
             '--range', parsed.requestedRange,
             '--value-render-option', 'FormattedValue',
           ],
         },
-        wikiNode: parsed.wikiNode,
         sheetInfo: parsed.sheetInfo,
         valueRange: {
           range: parsed.observedRange,
@@ -676,6 +660,7 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
         rawEvidenceBytes: parsed.rawEvidenceBytes,
       });
       writeReaderStatus(snapshotDir, {
+        sourceUrl: FEISHU_PRODUCT_SOURCE_URL,
         lastResult: 'captured',
         lastRunAt: parsed.snapshot.capturedAt,
         updatedAt: parsed.snapshot.capturedAt,

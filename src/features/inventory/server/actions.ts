@@ -16,8 +16,10 @@ import {
   disableMappingOutcomeMessage,
   isUuid,
   intentForActionPayload,
+  INVENTORY_SNAPSHOT_BATCH_PAGE_SIZE,
   manualSyncOutcomeMessage,
   normalizeIntervalInput,
+  normalizePageNumber,
   recheckOutcomeMessage,
   settingsOutcomeMessage,
   unlockFailedMessage,
@@ -29,6 +31,8 @@ import type {
   InventoryActionOutcome,
   InventoryReconcileOutcome,
   InventorySettlement,
+  InventorySnapshotBatchesDto,
+  InventorySnapshotCompareDto,
   InventoryTargetItemDto,
   ItemBindingsDto,
   SourceBindingDto,
@@ -40,10 +44,13 @@ import {
 } from '../settlement';
 import {
   getInventoryPendingActions,
+  getInventorySnapshotCompare,
+  getInventorySnapshotBatches,
   getInventorySyncOverview,
   getItemBindings,
   getSourceBinding,
   requireInventoryAdmin,
+  requireInventoryReader,
   searchInventoryTargetItems,
   searchWarehouseSourceItems,
 } from './reads';
@@ -1477,6 +1484,55 @@ export async function searchMappingTargetItemsAction(input: { search?: unknown }
 }
 
 const MAX_SEARCH_INPUT = 120;
+
+/* ------------------------------------------------------------------ *
+ * 历史快照 › 两次批次对比（048 只读）
+ * 读权限与快照页一致：管理员或被授予库存查看的成员；仓库范围由数据库再校验。
+ * ------------------------------------------------------------------ */
+
+export async function listSnapshotCompareBatchesAction(input: { warehouseId?: unknown; page?: unknown }): Promise<
+  { ok: true; data: InventorySnapshotBatchesDto } | { ok: false; message: string }
+> {
+  try {
+    const reader = await requireInventoryReader();
+    const warehouseId = readString(input?.warehouseId, 64);
+    if (!isUuid(warehouseId)) return { ok: false, message: '请先选择仓库。' };
+    const page = normalizePageNumber(typeof input?.page === 'number' ? input.page : 1);
+    const data = await getInventorySnapshotBatches(reader.identity, {
+      warehouseId,
+      page,
+      limit: INVENTORY_SNAPSHOT_BATCH_PAGE_SIZE,
+    });
+    return { ok: true, data };
+  } catch (error) {
+    const info = classifyActionError(error);
+    return { ok: false, message: info.message };
+  }
+}
+
+export async function compareInventorySnapshotsAction(input: {
+  warehouseId?: unknown;
+  code?: unknown;
+  batchA?: unknown;
+  batchB?: unknown;
+}): Promise<{ ok: boolean; data: InventorySnapshotCompareDto | null; message: string | null }> {
+  try {
+    const reader = await requireInventoryReader();
+    const warehouseId = readString(input?.warehouseId, 64);
+    const code = readString(input?.code, 40).toUpperCase();
+    const batchA = readString(input?.batchA, 64);
+    const batchB = readString(input?.batchB, 64);
+    if (!isUuid(warehouseId)) return { ok: false, data: null, message: '请先选择仓库。' };
+    if (!code) return { ok: false, data: null, message: '请输入 ICE 货号。' };
+    if (!isUuid(batchA) || !isUuid(batchB)) return { ok: false, data: null, message: '请选择两个已发布批次。' };
+    if (batchA === batchB) return { ok: false, data: null, message: '两次观测请选择不同的批次。' };
+    const data = await getInventorySnapshotCompare(reader.identity, { warehouseId, code, batchA, batchB });
+    return { ok: data.ok, data, message: data.ok ? null : (data.reasons[0] ?? '没有读到可对比的批次事实。') };
+  } catch (error) {
+    const info = classifyActionError(error);
+    return { ok: false, data: null, message: info.message };
+  }
+}
 
 /* ------------------------------------------------------------------ *
  * 详情内绑定编辑 v1（UI-1 / UI-2）

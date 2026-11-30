@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { SyncView } from '@/features/inventory/components/sync-view';
+import { PriceSourceCard } from '@/features/inventory/components/price-source-card';
 import { ShipmentSyncSource } from '@/features/shipment/components/shipment-sync-source';
 import { getShipmentGroupingReviews, getShipmentSourceStatus } from '@/features/shipment/server/reads';
 import {
@@ -14,6 +15,7 @@ import {
   requireInventoryAdmin,
 } from '@/features/inventory/server/reads';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
+import { isBigSellerLoginEnabled } from '@/features/inventory/server/bigseller-login';
 import { ProductLibraryUpdate } from '@/features/catalog/components/product-library-update';
 import { getProductSourcePanel } from '@/features/catalog/product-source/service';
 import type { ProductSourcePanelDto } from '@/features/catalog/product-source/panel-types';
@@ -123,6 +125,7 @@ export default async function SyncPage({
       warehouseStates={warehouseStates}
       warehouseStatesError={warehouseStatesError}
       domesticSnapshot={domesticSnapshot}
+      loginEnabled={isBigSellerLoginEnabled()}
       viewer={{ actorId: identity.profileUserId, accountId: overview.account.accountId ?? '' }}
       shipmentCard={(
         <ShipmentSyncSource
@@ -139,6 +142,7 @@ export default async function SyncPage({
           initialPanel={sp.panel === 'product-update'}
         />
       )}
+      priceCard={<PriceSourceCard />}
     />
   );
 }

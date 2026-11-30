@@ -6,7 +6,7 @@
  * - 数量 = 026 已算好的剩余在途：只有「剩余数量明确」的明细计入商品数量；
  *   已到货上架（剩余 0）仍计入（显示 0，不当作未知）；
  * - 数量待核（分批到货但来源没有逐商品累计到货量）不计入数量，也不计入金额；
- * - 货值 = 剩余在途数量 × 商品库已采用的进货价（不含运费口径；采用金额权限沿用商品库现有读取）；
+ * - 货值 = 每条剩余在途数量 × 该票发货时的单价（不含运费）；
  * - 缺单价：数量保留、金额不计入；未关联商品：商品与单价都确定不了；
  * - 未知值一律 null（页面显示「未计入/待核」），绝不写 0 冒充。
  */
@@ -16,6 +16,7 @@ import type {
   ShipmentAssociationSuggestionDto,
   ShipmentAssociationStatus,
   ShipmentDetailItemDto,
+  ShipmentItemPricingDto,
   ShipmentLinkedProductDto,
   ShipmentMarketSummaryDto,
   ShipmentReceiptBasis,
@@ -24,6 +25,7 @@ import type {
   ShipmentSummaryExclusion,
   ShipmentSummaryItemDto,
   ShipmentSummaryProductDto,
+  ShipmentSummaryUnitCost,
   ShipmentTicketValueDto,
   ShipmentValueMarketDetailDto,
   ShipmentValueMarketRowDto,
@@ -53,6 +55,12 @@ export interface ShipmentMarketSummarySourceItem {
   manualConflict: boolean;
   remainingQuantity: number | null;
   remainingState: ShipmentRemainingState;
+  /** 票级「发出时间」原文（来自飞书物流表；空 = 未提供）。 */
+  dispatchedText?: string | null;
+  /** 票首次进入系统的时间（判断旧票用）。 */
+  firstSeenAt?: string | null;
+  /** 发货时单价（读取层按价格历史解析后附加；缺省=未计算）。 */
+  pricing?: ShipmentItemPricingDto;
 }
 
 export interface ShipmentMarketSummarySource {
@@ -105,16 +113,20 @@ function exclusionOf(
 function summaryItem(
   item: ShipmentMarketSummarySourceItem,
   card: ShipmentLinkedProductDto | null,
-): { dto: ShipmentSummaryItemDto; valueScaled: bigint | null } {
+): { dto: ShipmentSummaryItemDto; valueScaled: bigint | null; unitPriceScaled: bigint | null } {
   // 冲突未解决前不计入数量/货值；数字保留在详情页的旧→新发货量说明里。
   const remaining = item.manualConflict ? null : knownRemaining(item);
-  const price = card ? priceScaled(card.unitCost.amountCny) : null;
+  // 货值统一用「发货时单价」：有 pricing 时以它为准；没附加价格（例如成员无货值权限）才退回卡片当前价口径。
+  const price = item.pricing
+    ? (item.pricing.state === 'priced' ? priceScaled(item.pricing.amountCny) : null)
+    : (card ? priceScaled(card.unitCost.amountCny) : null);
   const valueScaled = remaining !== null && price !== null
     ? multiplyMoneyByQuantity(price, BigInt(remaining))
     : null;
   const exclusion = exclusionOf(item, remaining, valueScaled);
   return {
     valueScaled,
+    unitPriceScaled: valueScaled === null ? null : price,
     dto: {
       itemId: item.itemId,
       shipmentId: item.shipmentId,
@@ -133,8 +145,13 @@ function summaryItem(
       remainingState: item.manualConflict ? 'pending' : item.remainingState,
       quantityIncluded: remaining !== null,
       valueCny: valueScaled === null ? null : formatMoney(valueScaled),
+      pricing: item.pricing,
       exclusion,
-      exclusionReason: exclusion === null ? null : SHIPMENT_SUMMARY_EXCLUSION_TEXT[exclusion],
+      exclusionReason: exclusion === null ? null : (
+        exclusion === 'price_missing' && item.pricing?.reason
+          ? item.pricing.reason
+          : SHIPMENT_SUMMARY_EXCLUSION_TEXT[exclusion]
+      ),
     },
   };
 }
@@ -149,6 +166,7 @@ interface ProductAccumulator {
   unpricedItemCount: number;
   valueScaled: bigint | null;
   items: ShipmentSummaryItemDto[];
+  unitPrices: Set<bigint>;
   ticketIds: Set<string>;
 }
 
@@ -163,7 +181,24 @@ function emptyProduct(card: ShipmentLinkedProductDto): ProductAccumulator {
     unpricedItemCount: 0,
     valueScaled: null,
     items: [],
+    unitPrices: new Set<bigint>(),
     ticketIds: new Set<string>(),
+  };
+}
+
+function summarizeUnitCost(prices: ReadonlySet<bigint>): ShipmentSummaryUnitCost {
+  if (prices.size > 1) {
+    return { state: 'mixed', amountCny: null, label: '多档发货价', reason: '各票分别使用发货单价' };
+  }
+  const price = prices.values().next().value;
+  if (price === undefined) {
+    return { state: 'missing', amountCny: null, label: '—', reason: '当前没有计入货值的明细' };
+  }
+  const amountCny = formatMoney(price);
+  return {
+    state: 'priced', amountCny,
+    label: `¥${Number(amountCny).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`,
+    reason: null,
   };
 }
 
@@ -202,7 +237,7 @@ export function buildShipmentMarketSummary(
 
   for (const item of source.items) {
     const card = item.productId === null ? null : cards.get(item.productId) ?? null;
-    const { dto, valueScaled } = summaryItem(item, card);
+    const { dto, valueScaled, unitPriceScaled } = summaryItem(item, card);
 
     if (dto.exclusion !== null) {
       excludedItems.push(dto);
@@ -238,6 +273,7 @@ export function buildShipmentMarketSummary(
     } else if (dto.quantityIncluded) {
       group.unpricedItemCount += 1;
     }
+    if (unitPriceScaled !== null) group.unitPrices.add(unitPriceScaled);
   }
 
   const productList: ShipmentSummaryProductDto[] = [...products.values()]
@@ -248,7 +284,7 @@ export function buildShipmentMarketSummary(
       specificationText: group.card.specificationText,
       specificationSource: group.card.specificationSource,
       unitText: group.card.unitText,
-      unitCost: group.card.unitCost,
+      unitCost: summarizeUnitCost(group.unitPrices),
       remainingQuantity: group.remainingQuantity,
       quantityKnownItemCount: group.quantityKnownItemCount,
       quantityPendingCount: group.quantityPendingCount,
@@ -560,7 +596,10 @@ export function buildShipmentTicketValue(
       ? Math.trunc(item.remainingQuantity)
       : null;
     if (remaining === null) continue;
-    const price = item.product ? priceScaled(item.product.unitCost.amountCny) : null;
+    // 货票详情与市场汇总共用同一条「发货时单价」；没有 pricing 时才退回商品卡片当前价。
+    const price = item.pricing
+      ? (item.pricing.state === 'priced' ? priceScaled(item.pricing.amountCny) : null)
+      : (item.product ? priceScaled(item.product.unitCost.amountCny) : null);
     if (price === null) continue;
     pricedItemCount += 1;
     totalScaled = (totalScaled ?? BigInt(0)) + multiplyMoneyByQuantity(price, BigInt(remaining));

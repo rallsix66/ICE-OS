@@ -67,6 +67,22 @@ export type ShipmentAssociationStatus = 'auto' | 'manual' | 'none';
 export type ShipmentRemainingState = 'known' | 'pending';
 
 /**
+ * 单条在途明细的「发货时单价」结论（2026-11-26）。
+ * - priced：amountCny 为选中价格；basis=dispatch 按发出时间选中，legacy 为首次接入历史价；
+ * - pending：成本待核（无发出时间且非旧票 / 无历史价格依据 / 未关联商品）。
+ * label 固定给页面展示（¥3.00 / 成本待核），不写 0。
+ */
+export interface ShipmentItemPricingDto {
+  state: 'priced' | 'pending';
+  amountCny: string | null;
+  label: string;
+  basis: 'dispatch' | 'legacy' | null;
+  dispatchAt: string | null;
+  effectiveAt: string | null;
+  reason: string | null;
+}
+
+/**
  * 票身份状态：
  * - confirmed：本次读取的编号/内容能唯一对上原记录（或确实是新票）
  * - pending：来源编号变化但无法唯一确认与原票的关系；明确标「身份待核」，不猜着合并
@@ -426,6 +442,8 @@ export interface ShipmentDetailItemDto {
   sourceSku: string | null;
   sourceNote: string | null;
   product: ShipmentLinkedProductDto | null;
+  /** 发货时单价（按票的发出时间选价；缺依据时 pending）。 */
+  pricing?: ShipmentItemPricingDto;
   associationStatus: ShipmentAssociationStatus;
   associationMethod: string | null;
   associatedAt: string | null;
@@ -592,6 +610,8 @@ export interface ShipmentSummaryItemDto {
   quantityIncluded: boolean;
   /** 该条估算货值（精确十进制字符串）；null = 金额未计入，不是 0。 */
   valueCny: string | null;
+  /** 发货时单价结论（与货票详情同一套选价；null/缺省=未计算）。 */
+  pricing?: ShipmentItemPricingDto;
   /** 未计入货值的原因；null = 已计入金额。 */
   exclusion: ShipmentSummaryExclusion | null;
   /** 原因短文案（数量待核 / 缺单价 / 未关联商品）。 */
@@ -599,6 +619,13 @@ export interface ShipmentSummaryItemDto {
 }
 
 /** 同一商品在当前市场下的在途汇总（数量按同一商品、同一计数单位合计）。 */
+export type ShipmentSummaryUnitCost = ShipmentLinkedProductDto['unitCost'] | {
+  state: 'mixed';
+  amountCny: null;
+  label: string;
+  reason: string;
+};
+
 export interface ShipmentSummaryProductDto {
   productId: string;
   iceCode: string | null;
@@ -607,7 +634,7 @@ export interface ShipmentSummaryProductDto {
   specificationSource: 'field' | 'name' | 'none';
   /** 商品库计数单位；未标注为 null（页面显示「单位待确认」，不混加不同商品）。 */
   unitText: string | null;
-  unitCost: ShipmentLinkedProductDto['unitCost'];
+  unitCost: ShipmentSummaryUnitCost;
   /** 已知剩余在途数量合计；只有数量明确的明细计入。 */
   remainingQuantity: number;
   /** 数量已计入的明细条数（含剩余为 0 的已上架明细）。 */
@@ -641,7 +668,7 @@ export interface ShipmentSummaryExcludedCountsDto {
  * 在途市场汇总（第七轮）：
  * - 范围 = 所选市场的全部当前明细（最近一次成功读取），与分页/状态筛选无关；
  * - 已从来源移除的明细不进入；整票已上架（剩余 0）仍计入，未知值不写 0；
- * - 货值 = 剩余在途数量 × 商品库已采用的进货价（不含运费，沿用现有金额权限）；
+ * - 货值 = 每条剩余在途数量 × 该票发货时的单价（不含运费）；
  * - 已能算出的货值与「还有多少条没算进去」一起返回。
  */
 export interface ShipmentMarketSummaryDto {
@@ -1128,7 +1155,7 @@ export interface ShipmentValueProductRowDto {
   nameCn: string | null;
   specificationText: string;
   unitText: string | null;
-  unitCost: ShipmentLinkedProductDto['unitCost'];
+  unitCost: ShipmentSummaryUnitCost;
   remainingQuantity: number;
   itemCount: number;
   ticketCount: number;

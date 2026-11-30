@@ -38,6 +38,7 @@ export type ProductSourceReaderLastResult = 'captured' | 'unchanged' | 'failed';
 
 export interface ProductSourceReaderStatus {
   method: 'feishu_api';
+  sourceUrl: string | null;
   updatedAt: string;
   intervalMinutes: number | null;
   nextRunAt: string | null;
@@ -62,6 +63,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function emptyStatus(nowIso: string): ProductSourceReaderStatus {
   return {
     method: 'feishu_api',
+    sourceUrl: null,
     updatedAt: nowIso,
     intervalMinutes: null,
     nextRunAt: null,
@@ -125,6 +127,9 @@ export function writeReaderStatus(
   const existing = readReaderStatus(snapshotDir);
   const base = existing ?? emptyStatus(new Date().toISOString());
   const merged = mergeStatus(base, {
+    ...(patch.sourceUrl && patch.sourceUrl !== base.sourceUrl
+      ? { snapshotKey: null, capturedAt: null, counts: null }
+      : {}),
     ...patch,
     updatedAt: patch.updatedAt ?? new Date().toISOString(),
   });

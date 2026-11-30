@@ -666,12 +666,6 @@
   font-size: 12px;
 }
 
-.returnLink {
-  color: #5266d7;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .pageTitleRow {
   display: flex;
   flex-wrap: wrap;
@@ -1268,7 +1262,7 @@
   outline-offset: 2px;
 }
 
-/* ---- 第十轮：关联货票页签 ---- */
+/* ---- 绗崄杞細鍏宠仈璐хエ椤电 ---- */
 
 .transitSummary {
   display: grid;
@@ -1333,7 +1327,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 900px 抽屉内不挤压：表格自身横向滚动，不改变外层布局。 */
+/* 900px 鎶藉眽鍐呬笉鎸ゅ帇锛氳〃鏍艰嚜韬í鍚戞粴鍔紝涓嶆敼鍙樺灞傚竷灞€銆?*/
 .transitTableWrap {
   min-width: 0;
   overflow: auto;
@@ -1411,3 +1405,162 @@
   white-space: nowrap;
 }
 
+
+/* ------------------------------------------------------------------ *
+ * 飞书产品图片 + 成本价格历史（049）
+ * ------------------------------------------------------------------ */
+.overviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.itemImage {
+  flex: 0 0 120px;
+  width: 120px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid #e4e9f0;
+  border-radius: 8px;
+  background: #fbfcfe;
+}
+
+.itemImageImg {
+  display: block;
+  width: 100%;
+  height: 96px;
+  object-fit: contain;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.itemImageFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 96px;
+  border-radius: 5px;
+  background: #f1f4f8;
+  color: #8995a6;
+  font-size: 12px;
+}
+
+.itemImageCaption {
+  margin-top: 4px;
+  color: #98a3b3;
+  font-size: 10px;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.priceHistory {
+  margin-top: 14px;
+  border: 1px solid #e4e9f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.priceHistory > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  padding: 9px 11px;
+  color: #344154;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.priceSummaryMeta {
+  color: #8a96a6;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.priceHistoryBody {
+  padding: 0 11px 11px;
+}
+
+.priceNote {
+  margin: 0 0 8px;
+  color: #7d8999;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.priceTableWrap {
+  overflow-x: auto;
+}
+
+.priceTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.priceTable th,
+.priceTable td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #eef1f5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.priceTable th {
+  color: #7d8999;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.priceSource {
+  color: #5b687b;
+}
+
+.priceEdit {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.priceEdit input {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid #d8dfe8;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.priceRefresh {
+  margin-top: 8px;
+}
+
+.priceHint {
+  margin: 2px 0;
+  color: #8a96a6;
+  font-size: 11px;
+}
+
+.priceError {
+  margin: 2px 0;
+  color: #b4544b;
+  font-size: 11px;
+}
+
+.priceNotice {
+  margin: 2px 0 6px;
+  color: #2f7d4f;
+  font-size: 11px;
+}
+
+.priceSpin {
+  vertical-align: -2px;
+  animation: priceSpin 0.9s linear infinite;
+}
+
+@keyframes priceSpin {
+  to { transform: rotate(360deg); }
+}

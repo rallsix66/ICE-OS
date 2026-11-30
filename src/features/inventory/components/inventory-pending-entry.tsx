@@ -6,6 +6,7 @@ import { PendingEntry } from '@/ui/ice-v4/pending-entry';
 import type { LocalViewerIdentity } from '../client-pending';
 import { getInventoryPendingBindingCountAction } from '../server/actions';
 import { PendingBindingsPanel } from './pending-bindings-panel';
+import { InventorySuggestionReview } from './inventory-suggestion-review';
 
 /**
  * 商品库存工具栏「待处理」入口（客户端）：
@@ -90,12 +91,15 @@ export function InventoryPendingEntry({
       emptyText="暂无待绑定商品的海外仓记录"
       failureText="读取失败"
       panel={({ close }) => (
-        <PendingBindingsPanel
-          viewer={viewer}
-          pendingLocked={pendingLocked}
-          onClose={close}
-          onSaved={(savedRows) => setRemovedCount((value) => value + savedRows)}
-        />
+        <>
+          <InventorySuggestionReview />
+          <PendingBindingsPanel
+            viewer={viewer}
+            pendingLocked={pendingLocked}
+            onClose={close}
+            onSaved={(savedRows) => setRemovedCount((value) => value + savedRows)}
+          />
+        </>
       )}
       onRetry={() => {
         setFailed(false);

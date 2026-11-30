@@ -8,6 +8,18 @@ type AuthError = { message: string };
 export function createClient() {
   return {
     auth: {
+      async signInWithFeishu() {
+        const response = await fetch('/api/auth/sign-in/social', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ provider: 'feishu', callbackURL: '/dashboard', disableRedirect: true }),
+        });
+        if (!response.ok) throw new Error('飞书登录请求失败');
+        const body: { url?: unknown } = await response.json();
+        if (typeof body.url !== 'string') throw new Error('飞书登录地址缺失');
+        return body.url;
+      },
       async signInWithPassword(credentials: { email: string; password: string }) {
         const response = await fetch('/api/auth/sign-in/email', {
           method: 'POST',

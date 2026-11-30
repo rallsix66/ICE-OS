@@ -39,6 +39,7 @@ import { buildRowFields, normalizeCellText, normalizeIdentityName } from './norm
 import { buildPlan, toPlanPayload, buildBatchPayload } from './plan';
 import { createLocalSnapshotReader } from './local-reader';
 import { captureFeishuProductSource } from './feishu-capture';
+import { FEISHU_PRODUCT_SOURCE } from './feishu-source-location';
 import { readReaderStatus } from './reader-status';
 import type { ProductSourceReader } from './reader';
 import { productSourceRepository, PRODUCT_SOURCE_APPLY_ACTION, sourceIntent } from './repository';
@@ -79,12 +80,12 @@ import type { CatalogFormulaErrorGroup, CatalogFormulaErrorRow } from '../issues
 /** 文件来源固定身份：用户确认的文档/工作表事实 + 真实飞书开放接口只读采集。 */
 export const SOURCE_PROFILE: SourceProfileInput = {
   profileKey: SOURCE_PROFILE_KEY,
-  documentKey: 'wiki:TC2AwLgRniqWKhkg9D2cEx79n0b',
-  spreadsheetToken: 'EMZGs2eIhh0YQ1tPIqMcR8SPnQh',
-  sheetId: '33bab4',
-  sheetName: 'Sheet1',
+  documentKey: FEISHU_PRODUCT_SOURCE.documentKey,
+  spreadsheetToken: FEISHU_PRODUCT_SOURCE.spreadsheetToken,
+  sheetId: FEISHU_PRODUCT_SOURCE.sheetId,
+  sheetName: FEISHU_PRODUCT_SOURCE.sheetName,
   displayName: 'ICE产品库',
-  sourceUrl: 'https://ygr1tb7cyf.feishu.cn/wiki/TC2AwLgRniqWKhkg9D2cEx79n0b',
+  sourceUrl: FEISHU_PRODUCT_SOURCE.url,
   acquisitionMode: 'feishu_api',
 };
 
@@ -254,6 +255,10 @@ async function loadPlanInputs(identity: { profileUserId: string }): Promise<Plan
 
 function reader(): ProductSourceReader {
   return createLocalSnapshotReader();
+}
+
+async function currentSourceSnapshots(localReader: ProductSourceReader) {
+  return (await localReader.listSnapshots()).filter((snapshot) => snapshot.sourceUrl === SOURCE_PROFILE.sourceUrl);
 }
 
 function sourceRoot(): string {
@@ -755,7 +760,7 @@ export interface PendingSourceCodeCandidate {
  */
 async function loadPendingSnapshotPlan(): Promise<PendingSnapshotPlan | null> {
   const localReader = reader();
-  const snapshots = await localReader.listSnapshots();
+  const snapshots = await currentSourceSnapshots(localReader);
   if (!snapshots.length) return null;
   const overview = await overviewRaw();
   const applied = new Set((overview?.batches ?? [])
@@ -974,7 +979,7 @@ export type FactoryFormulaErrorReadState =
 export async function readFactoryFormulaErrorState(): Promise<FactoryFormulaErrorReadState> {
   try {
     const localReader = reader();
-    const summaries = await localReader.listSnapshots();
+    const summaries = await currentSourceSnapshots(localReader);
     const latest = [...summaries]
       .reverse()
       .find((summary) => summary.complete !== false);
@@ -1045,7 +1050,12 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
   } catch (error) {
     pendingError = error instanceof Error ? error.message : '读取失败';
   }
-  const latestCollection = latest?.collection as { headers?: Record<string, string>; businessRowCount?: number } | undefined;
+  const latestCollection = latest?.collection as {
+    url?: string;
+    headers?: Record<string, string>;
+    businessRowCount?: number;
+  } | undefined;
+  const latestForCurrentSource = latestCollection?.url === SOURCE_PROFILE.sourceUrl ? latest : null;
   const latestCaptureSummary = latest && latestCollection
     ? `表头校验通过（${Object.values(latestCollection.headers ?? {}).filter((value) => value.trim().length > 0).length} 列） · 有效业务行 ${latestCollection.businessRowCount ?? 0} 行 · 来源编号 ${overview.bindingCount} 个`
     : null;
@@ -1064,6 +1074,7 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
       return null;
     }
   })();
+  const currentReaderStatus = readerStatus?.sourceUrl === SOURCE_PROFILE.sourceUrl ? readerStatus : null;
   return {
     source: {
       profileKey: overview.source.profileKey,
@@ -1076,13 +1087,13 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
     },
     schedule: readerStatus
       ? {
-        running: readerStatus.worker?.running === true,
-        runningLabel: readerStatus.worker?.running === true ? '定时读取运行中' : '定时读取未运行',
+        running: currentReaderStatus?.worker?.running === true,
+        runningLabel: currentReaderStatus?.worker?.running === true ? '定时读取运行中' : '定时读取未运行',
         intervalMinutes: readerStatus.intervalMinutes,
-        lastResultLabel: readerResultLabel(readerStatus.lastResult),
-        lastRunAtDisplay: readerStatus.lastRunAt ? formatRecordedAtDisplay(readerStatus.lastRunAt) : null,
-        nextRunAtDisplay: readerStatus.nextRunAt ? formatRecordedAtDisplay(readerStatus.nextRunAt) : null,
-        errorLabel: readerStatus.errorCode ? captureErrorLabel(readerStatus.errorCode) : null,
+        lastResultLabel: readerResultLabel(currentReaderStatus?.lastResult ?? null),
+        lastRunAtDisplay: currentReaderStatus?.lastRunAt ? formatRecordedAtDisplay(currentReaderStatus.lastRunAt) : null,
+        nextRunAtDisplay: currentReaderStatus?.nextRunAt ? formatRecordedAtDisplay(currentReaderStatus.nextRunAt) : null,
+        errorLabel: currentReaderStatus?.errorCode ? captureErrorLabel(currentReaderStatus.errorCode) : null,
       }
       : null,
     latest: latest
@@ -1112,7 +1123,9 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
     actions: {
       canApply: Boolean(pending),
       // 只有真正存在 failed 项才提供“补做失败商品”；partial 仅因待核对时不应给出会报“没有可补做”的按钮。
-      canRetry: Boolean(latest && (latest.status === 'failed' || (latest.status === 'partial' && latest.counts.failed > 0))),
+      canRetry: Boolean(latestForCurrentSource
+        && (latestForCurrentSource.status === 'failed'
+          || (latestForCurrentSource.status === 'partial' && latestForCurrentSource.counts.failed > 0))),
       canResolveIssues: openIssues.length > 0,
       canRead: true,
       disabledReason: pending
@@ -1123,12 +1136,12 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
     },
     pending,
     read: {
-      lastReadAtDisplay: readerStatus?.lastRunAt
-        ? formatRecordedAtDisplay(readerStatus.lastRunAt)
-        : latest
-          ? formatRecordedAtDisplay(latest.capturedAt)
+      lastReadAtDisplay: currentReaderStatus?.lastRunAt
+        ? formatRecordedAtDisplay(currentReaderStatus.lastRunAt)
+        : latestForCurrentSource
+          ? formatRecordedAtDisplay(latestForCurrentSource.capturedAt)
           : null,
-      lastResultLabel: readerResultLabel(readerStatus?.lastResult ?? null),
+      lastResultLabel: readerResultLabel(currentReaderStatus?.lastResult ?? null),
       pendingAtDisplay: pending?.capturedAtDisplay ?? null,
     },
     applied: appliedBatch
@@ -1152,6 +1165,7 @@ async function loadSnapshotByKey(snapshotKey: string): Promise<PreparedSnapshot>
   const summaries = await localReader.listSnapshots();
   const summary = summaries.find((entry) => entry.snapshotKey === snapshotKey);
   if (!summary) throw new Error('PRODUCT_SOURCE_SNAPSHOT_NOT_FOUND');
+  if (summary.sourceUrl !== SOURCE_PROFILE.sourceUrl) throw new Error('CATALOG_PRODUCT_SOURCE_CHANGED');
   const snapshot = await localReader.readSnapshot(summary.snapshotKey);
   return { snapshot, fileName: summary.fileName };
 }
@@ -1268,10 +1282,11 @@ async function replayPreservedRequest(
   snapshotKey: string,
 ): Promise<ApplyProductSourceSnapshotResult | null> {
   const stored = await productSourceRepository.readIntent(identity, requestId);
-  if (stored) {
-    if (stored.action !== PRODUCT_SOURCE_APPLY_ACTION || stored.snapshotKey !== snapshotKey) {
-      throw new Error('CATALOG_REQUEST_CONFLICT');
-    }
+  if (stored && (stored.action !== PRODUCT_SOURCE_APPLY_ACTION || stored.snapshotKey !== snapshotKey)) {
+    throw new Error('CATALOG_REQUEST_CONFLICT');
+  }
+  if (stored?.payload.profile.documentKey === SOURCE_PROFILE.documentKey
+    && stored.payload.profile.sheetId === SOURCE_PROFILE.sheetId) {
     const receipt = await productSourceRepository.applyWithIntent(
       identity,
       requestId,
@@ -1292,6 +1307,7 @@ async function replayPreservedRequest(
     }
     return receiptResult(receipt, 'reconciled', '已核对到原请求回执；未重复修订。');
   }
+  if (stored) throw new Error('CATALOG_PRODUCT_SOURCE_CHANGED');
   return null;
 }
 
@@ -1472,7 +1488,7 @@ export async function refreshProductSourceSnapshot(input: unknown): Promise<{ me
   const parsed = applyProductSourceSchema.pick({ requestId: true }).parse(input);
   void parsed;
   const localReader = reader();
-  const summaries = await localReader.listSnapshots();
+  const summaries = await currentSourceSnapshots(localReader);
   if (!summaries.length) return { message: '当前还没有已保存的来源快照；请先点“立即读取飞书来源”。' };
   const overview = await overviewRaw();
   const applied = new Set((overview?.batches ?? []).filter((batch) => batch.status === 'applied' || batch.status === 'partial').map((batch) => batch.snapshotKey));

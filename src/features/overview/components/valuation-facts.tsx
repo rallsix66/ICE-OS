@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { formatHomeQuantity } from '../model';
 import type { HomePageData } from '../server/reads';
 import styles from './business-overview.module.css';
@@ -57,9 +57,9 @@ export function ValuationFacts({ data }: { data: HomePageData }) {
           <ul>
             {aggregate.valuation.missingCostProducts.slice(0, 8).map((item) => (
               <li key={item.itemId}>
-                <Link href={`/dashboard/inventory?view=product&item=${item.itemId}`}>
+                <ActionLink href={`/dashboard/inventory?view=product&item=${item.itemId}`}>
                   {item.iceCode ?? '缺货号'} · {item.nameCn ?? '未命名'}
-                </Link>
+                </ActionLink>
                 <span>{formatHomeQuantity(item.quantity)} 件</span>
               </li>
             ))}
@@ -67,7 +67,7 @@ export function ValuationFacts({ data }: { data: HomePageData }) {
           {aggregate.valuation.missingCostProducts.length > 8 ? (
             <p>另有 {aggregate.valuation.missingCostProducts.length - 8} 款未列出，可在商品库按货号查看。</p>
           ) : null}
-          <Link className={styles.gapMore} href="/dashboard/catalog">到商品库补充采用进货价</Link>
+          <ActionLink className={styles.gapMore} href="/dashboard/catalog">到商品库补充采用进货价</ActionLink>
         </div>
       ) : null}
       {aggregate.valuation.pendingTotalItems.length > 0 ? (
@@ -76,16 +76,16 @@ export function ValuationFacts({ data }: { data: HomePageData }) {
           <ul>
             {aggregate.valuation.pendingTotalItems.slice(0, 8).map((item) => (
               <li key={item.itemId}>
-                <Link href={`/dashboard/inventory?view=product&item=${item.itemId}`}>
+                <ActionLink href={`/dashboard/inventory?view=product&item=${item.itemId}`}>
                   {item.iceCode ?? '缺货号'} · {item.nameCn ?? '未命名'}
-                </Link>
+                </ActionLink>
                 <span>已知小计 {formatHomeQuantity(item.quantity)} 件</span>
               </li>
             ))}
           </ul>
-          <Link className={styles.gapMore} href="/dashboard/inventory?view=product&source=overseas">
+          <ActionLink className={styles.gapMore} href="/dashboard/inventory?view=product&source=overseas">
             到商品库存查看市场格与待核原因
-          </Link>
+          </ActionLink>
         </div>
       ) : null}
       <p className={styles.valuationFoot}>

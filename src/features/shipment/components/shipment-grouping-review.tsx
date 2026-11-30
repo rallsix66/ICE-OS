@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
+import { actionButtonClassName } from '@/ui/ice-v4/action-link';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import syncStyles from '@/features/inventory/components/sync-view.module.css';
 import { useDialogFocusTrap } from '@/features/catalog/components/use-dialog-focus-trap';
@@ -371,13 +372,11 @@ export function ShipmentGroupingReviewEntry({
                           </div>
                         </div>
                         <div className={styles.reviewActions}>
-                          {decisions.map((entry, index) => (
+                          {decisions.map((entry) => (
                             <button
                               key={entry.key}
                               type="button"
-                              className={index === 0
-                                ? `${surface.button} ${surface.buttonSmall}`
-                                : `${surface.buttonGhost} ${surface.buttonSmall}`}
+                              className={actionButtonClassName}
                               onClick={() => void decide(review, entry.key)}
                               disabled={busyId === review.id || savedIds.includes(review.id)}
                               data-testid={`shipment-review-decide-${entry.key}`}
@@ -421,7 +420,7 @@ export function ShipmentGroupingReviewEntry({
                             </div>
                             <button
                               type="button"
-                              className={`${surface.buttonGhost} ${surface.buttonSmall}`}
+                              className={actionButtonClassName}
                               onClick={() => void restore(override.reviewId)}
                               disabled={busyId === override.reviewId}
                               data-testid="shipment-review-restore"

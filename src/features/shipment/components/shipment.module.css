@@ -1514,21 +1514,6 @@
   font-size: 12px;
 }
 
-.inlineLink {
-  color: #2f5f9e;
-  text-decoration: underline;
-}
-
-.inlineLinkButton {
-  padding: 0;
-  border: none;
-  background: none;
-  color: #2f5f9e;
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .valueWrap {
   display: flex;
   flex: 1 1 auto;
@@ -2062,29 +2047,11 @@
   outline-offset: 1px;
 }
 
-.valueMarketToggle {
-  display: flex;
+.valueTable .valueMarketToggle {
   flex-direction: column;
   gap: 2px;
   align-items: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
   text-align: left;
-  cursor: pointer;
-}
-
-.valueMarketToggle:hover .valueMarketName {
-  color: #3b5bdb;
-  text-decoration: underline;
-}
-
-.valueMarketToggle:focus-visible {
-  outline: 2px solid #5266d7;
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 .valueMarketName {

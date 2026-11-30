@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { getCatalogOverview } from '@/features/catalog/service';
 import { classifyCatalogReadFailure } from '@/features/catalog/issues/entry-state';
 import { CatalogAdminPanel } from '@/features/catalog/components/catalog-admin-panel';
@@ -38,7 +38,7 @@ export default async function CatalogAdminPage() {
     return <main className="p-6 space-y-3">
       <h1 className="text-xl font-semibold">{copy.title}</h1>
       <p role="alert" data-testid="catalog-admin-unavailable">{copy.body}</p>
-      <p className="text-sm"><Link className="underline" href="/dashboard/catalog">返回商品资料浏览</Link></p>
+      <p className="text-sm"><ActionLink href="/dashboard/catalog">返回商品资料浏览</ActionLink></p>
       {copy.retry && <p className="text-sm"><DetailRetryButton label="重试读取管理资料" /></p>}
     </main>;
   }
