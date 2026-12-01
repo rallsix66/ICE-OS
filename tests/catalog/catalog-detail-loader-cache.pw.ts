@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 /**
  * 详情 loader 缓存负向与 R4 刷新语义（UI 补修包 v2 / repair-matrix §4）。
@@ -12,9 +13,8 @@ const WM0072 = 'WM0072';
 
 async function login(page: Page) {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(await signInWithFixturePassword(page, 'admin@catalog.test', 'CatalogAdmin123!')).toBeOK();
+  await page.goto('/dashboard/catalog');
   await page.waitForURL(/\/dashboard\/catalog/);
   await page.getByTestId('catalog-counts').waitFor();
 }

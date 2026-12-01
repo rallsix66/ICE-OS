@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 /**
  * 商品库 UX 回归（v3 / repair-matrix V3-01/02/03/05；主套件固定 7 条，覆盖不减）。
@@ -12,9 +13,8 @@ import { expect, test, type Page } from '@playwright/test';
  */
 async function login(page: Page) {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(await signInWithFixturePassword(page, 'admin@catalog.test', 'CatalogAdmin123!')).toBeOK();
+  await page.goto('/dashboard/catalog');
   await page.waitForURL(/\/dashboard\/catalog/);
   await page.getByTestId('catalog-counts').waitFor();
 }

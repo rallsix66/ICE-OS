@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { signInWithFixturePassword } from '../test-support/fixture-password-login.mjs';
+
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function readArg(flag) {
@@ -19,9 +21,9 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   await page.goto(`${baseUrl}/auth/login`);
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  const authRes = await signInWithFixturePassword(page, 'admin@catalog.test', 'CatalogAdmin123!');
+  if (!authRes.ok()) throw new Error(`截图夹具登录失败（HTTP ${authRes.status()}）`);
+  await page.goto(`${baseUrl}/dashboard/catalog`);
   await page.waitForURL(/\/dashboard\/catalog/);
   for (const [name, width] of [['real-catalog-wide-1440', 1440], ['real-catalog-narrow-635', 635]]) {
     await page.setViewportSize({ width, height: 900 });

@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page, type Route } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 import { patchCatalogActionFailure, type CatalogActionProbe } from './catalog-detail-action-probe.pw';
 
 /**
@@ -16,9 +17,8 @@ const AUDIT_FAILURE_MESSAGE = '审计区读取失败（隔离探针）';
 
 async function login(page: Page) {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(await signInWithFixturePassword(page, 'admin@catalog.test', 'CatalogAdmin123!')).toBeOK();
+  await page.goto('/dashboard/catalog');
   await page.waitForURL(/\/dashboard\/catalog/);
   await page.getByTestId('catalog-counts').waitFor();
 }

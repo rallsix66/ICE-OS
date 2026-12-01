@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 /**
  * 真实页面承接 / 新品同 UUID / 补码旧版本 / 修订重导 / 金额显式读取。
@@ -35,9 +36,8 @@ async function guard(context: BrowserContext) {
 }
 async function login(page: Page, email: string, password: string) {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill(email);
-  await page.getByLabel('密码', { exact: true }).fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(await signInWithFixturePassword(page, email, password)).toBeOK();
+  await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/dashboard/);
 }
 async function oldRows() {

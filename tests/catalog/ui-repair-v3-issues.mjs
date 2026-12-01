@@ -13,6 +13,7 @@
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { login } from './ui-repair-v3-lib.mjs';
 
 function arg(flag, fallback) { const i = process.argv.indexOf(flag); return i < 0 ? fallback : process.argv[i + 1]; }
 const lane = arg('--lane', 'zero');
@@ -50,11 +51,7 @@ async function readIndex(label) {
   return data;
 }
 try {
-  await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.waitForURL(/\/dashboard/, { timeout: 90_000 });
+  await login(page);
   const index = await readIndex('issues');
   const zeroCounts = /0 项 \/ 0 款/.test(index.counts ?? '');
   if (lane === 'zero') {

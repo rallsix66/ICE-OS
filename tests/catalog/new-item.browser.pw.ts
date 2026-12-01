@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 const runRoot = process.env.CATALOG_RUN_ROOT!, evidence = process.env.CATALOG_TEST_EVIDENCE_DIR!;
 const instance = JSON.parse(fs.readFileSync(path.join(runRoot, 'instance/catalog-instance.json'), 'utf8'));
@@ -137,8 +138,10 @@ async function guard(context: BrowserContext) {
   });
 }
 async function login(page: Page, email = 'admin@catalog.test', password = 'CatalogAdmin123!') {
-  await page.goto('/auth/login'); await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click(); await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto('/auth/login');
+  await expect(await signInWithFixturePassword(page, email, password)).toBeOK();
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/dashboard/);
 }
 async function publicRows() {
   const result: Record<string, unknown> = {};
