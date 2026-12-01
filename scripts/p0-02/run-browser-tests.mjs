@@ -1,5 +1,5 @@
 /**
- * P0-02 A3：Playwright 真实浏览器登录、导航、表单交互；采集网络与 PG 只读对照。
+ * P0-02 A3：Playwright 真实浏览器会话、导航、表单交互；采集网络与 PG 只读对照。
  */
 import fs from 'node:fs';
 import net from 'node:net';
@@ -8,6 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 import pg from 'pg';
 
+import { signInWithFixturePassword } from '../test-support/fixture-password-login.mjs';
 import {
   DEFAULT_RUN_ID,
   REPO_ROOT,
@@ -455,13 +456,8 @@ async function main() {
     });
 
     await page.goto('/auth/login', { waitUntil: 'domcontentloaded' });
-    await page.fill('#email', ADMIN_EMAIL);
-    await page.fill('#password', ADMIN_PASSWORD);
-    const signInResponse = page.waitForResponse(
-      (r) => r.url().includes('/api/auth/sign-in/email') && r.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: '登录' }).click();
-    const authRes = await signInResponse;
+    const authRes = await signInWithFixturePassword(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    networkLog.push({ url: authRes.url(), status: authRes.status(), method: 'POST' });
     results.push({
       name: 'playwright-sign-in-api',
       pass: authRes.status() === 200,

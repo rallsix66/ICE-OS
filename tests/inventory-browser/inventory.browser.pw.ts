@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 /**
  * inventory-sync-v1 修复包 v2 定向浏览器检查（真实隔离实例，真实同步数据；不写外部服务）。
@@ -13,10 +14,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function login(page: Page) {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.waitForURL(/\/dashboard/);
+  const response = await signInWithFixturePassword(page, 'admin@catalog.test', 'CatalogAdmin123!');
+  expect(response.ok()).toBe(true);
+  await page.goto('/dashboard');
+  await page.waitForURL((url) => url.pathname.startsWith('/dashboard'));
 }
 
 function warehouseCheckboxes(page: Page) {
@@ -236,7 +237,8 @@ test('7. 匿名访问被服务端拒绝（库存与同步页都要登录）', as
     const response = await page.goto(path);
     expect(response?.status() ?? 200).toBeLessThan(500);
     await expect(page).toHaveURL(/auth\/login/);
-    await expect(page.getByLabel('邮箱', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('邮箱', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('密码', { exact: true })).toHaveCount(0);
   }
   await context.close();
 });

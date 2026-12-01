@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 import {
   consumeDropped,
   setDropMode,
@@ -120,12 +121,11 @@ test.afterAll(async () => {
 
 async function login(page: Page, email = 'admin@catalog.test', password = 'CatalogAdmin123!'): Promise<void> {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill(email);
-  await page.getByLabel('密码', { exact: true }).fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.waitForURL(/\/dashboard/);
-  // Better Auth 成功后可能跳转到配置的绝对地址；强制回到代理 origin，确保后续 POST 都走代理。
+  const response = await signInWithFixturePassword(page, email, password);
+  expect(response.ok()).toBe(true);
+  // 保持在代理 origin，确保后续 POST 都走代理。
   await page.goto(`${CONFIGURED_BASE}/dashboard`);
+  await page.waitForURL((url) => url.pathname.startsWith('/dashboard'));
   await page.waitForLoadState('networkidle');
 }
 

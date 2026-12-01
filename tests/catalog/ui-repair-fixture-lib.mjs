@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 /** Locate the repository root by walking up to package.json (works from tests/ and from .local/). */
 function findRepoRoot(start) {
@@ -107,11 +108,9 @@ export function baseUrl(port) { return `http://127.0.0.1:${port}`; }
 
 export async function login(page, { email = 'admin@catalog.test', password = 'CatalogAdmin123!', expectCatalog = true } = {}) {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill(email);
-  await page.getByLabel('密码', { exact: true }).fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  // Every fixture account lands on /dashboard after a successful sign-in; waiting here also
-  // prevents the lane from racing the login POST with the first navigation.
+  const response = await signInWithFixturePassword(page, email, password);
+  if (!response.ok()) throw new Error(`Fixture sign-in failed (${response.status()})`);
+  await page.goto('/dashboard', { timeout: 90_000 });
   await page.waitForURL(/\/dashboard/, { timeout: 90_000 });
   void expectCatalog;
   return page;

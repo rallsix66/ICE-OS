@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 import { Client } from 'pg';
 import { assertConnectedTarget } from '../../scripts/inventory/test-target-guard.mjs';
 import { consumeDropped, setDropMode, startProxy, stopProxy } from './repair-v4-proxy';
@@ -118,11 +119,10 @@ test.afterAll(async () => {
 
 async function login(page: Page): Promise<void> {
   await page.goto('/auth/login');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@catalog.test');
-  await page.getByLabel('密码', { exact: true }).fill('CatalogAdmin123!');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.waitForURL(/\/dashboard/);
+  const response = await signInWithFixturePassword(page, 'admin@catalog.test', 'CatalogAdmin123!');
+  expect(response.ok()).toBe(true);
   await page.goto(`${CONFIGURED_BASE}/dashboard`);
+  await page.waitForURL((url) => url.pathname.startsWith('/dashboard'));
   await page.waitForLoadState('networkidle');
 }
 
