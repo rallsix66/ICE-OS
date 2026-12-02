@@ -21,15 +21,22 @@ function inside(root: string, candidate: string): boolean {
 export function privateEvidenceRoot(): string {
   const runId = process.env.CATALOG_RUN_ID;
   if (!runId || !/^run-\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(runId)) throw new Error('CATALOG_ISOLATED_RUN_REQUIRED');
-  const runRoot = path.resolve(catalogSourceRoot(), '.local', 'catalog', runId);
+  const runRoot = process.env.CATALOG_RUN_ROOT
+    ? path.resolve(process.env.CATALOG_RUN_ROOT)
+    : path.resolve(catalogSourceRoot(), '.local', 'catalog', runId);
   const evidenceRoot = path.join(runRoot, 'private-evidence');
-  if ((process.env.CATALOG_RUN_ROOT && path.resolve(process.env.CATALOG_RUN_ROOT) !== runRoot)
-    || (process.env.CATALOG_EVIDENCE_ROOT && path.resolve(process.env.CATALOG_EVIDENCE_ROOT) !== evidenceRoot)) throw new Error('CATALOG_EVIDENCE_ROOT_MISMATCH');
+  if (process.env.CATALOG_EVIDENCE_ROOT && path.resolve(process.env.CATALOG_EVIDENCE_ROOT) !== evidenceRoot) {
+    throw new Error('CATALOG_EVIDENCE_ROOT_MISMATCH');
+  }
   return evidenceRoot;
 }
 
-async function rejectLinks(root: string, target: string): Promise<void> {
-  if (!inside(root, target)) throw new Error('EVIDENCE_PATH_DENIED');
+async function rejectLinks(evidenceRoot: string, target: string): Promise<void> {
+  if (!inside(evidenceRoot, target)) throw new Error('EVIDENCE_PATH_DENIED');
+  const runRoot = path.dirname(evidenceRoot);
+  const sourceRoot = catalogSourceRoot();
+  // In a local preview this also checks the intermediate .local/catalog directories.
+  const root = inside(sourceRoot, runRoot) ? sourceRoot : path.dirname(runRoot);
   let current = root;
   for (const segment of path.relative(root, target).split(path.sep)) {
     current = path.join(current, segment);
@@ -46,7 +53,7 @@ export async function storePrivateArtifact(logicalName: string, bytes: Uint8Arra
   const hash = sha256(bytes);
   const storageHandle = `${hash.slice(0, 2)}/${hash}`;
   const target = path.join(root, ...storageHandle.split('/'));
-  await rejectLinks(catalogSourceRoot(), target);
+  await rejectLinks(root, target);
   await fs.mkdir(path.dirname(target), { recursive: true });
   try { await fs.writeFile(target, bytes, { flag: 'wx', mode: 0o600 }); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
@@ -63,7 +70,7 @@ export async function readPrivateArtifact(artifact: Pick<ArtifactMetadata, 'sha2
   }
   const root = privateEvidenceRoot();
   const target = path.join(root, ...artifact.storageHandle.split('/'));
-  await rejectLinks(catalogSourceRoot(), target);
+  await rejectLinks(root, target);
   const bytes = await fs.readFile(target);
   if (bytes.length !== artifact.size || sha256(bytes) !== artifact.sha256) throw new Error('EVIDENCE_HASH_MISMATCH');
   return bytes;
