@@ -7,7 +7,7 @@ describe('safeCatalogReturnHref（V4-06 规范化后校验）', () => {
     ['/dashboard/catalog?q=WM0072&warehouse=DEE&page=2', '/dashboard/catalog?q=WM0072&warehouse=DEE&page=2'],
     ['/dashboard/catalog/issues?page=2', '/dashboard/catalog/issues?page=2'],
     ['/dashboard/catalog/admin?tab=records', '/dashboard/catalog/admin?tab=records'],
-    ['/dashboard/catalog?detail=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa&revision=2&evidence=1&q=WM', '/dashboard/catalog?q=WM'],
+    ['/dashboard/catalog?detail=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa&detailWarehouse=DEE&revision=2&evidence=1&q=WM', '/dashboard/catalog?q=WM'],
   ])('accepts internal catalog path %s', (input, expected) => {
     expect(safeCatalogReturnHref(input)).toBe(expected);
   });

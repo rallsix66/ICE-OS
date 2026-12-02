@@ -7,6 +7,8 @@ export type CatalogUrlState = {
   page: number;
   sort: SortState;
   detail: string;
+  /** 弹窗仓库，空值沿用列表仓库。 */
+  detailWarehouse: string;
   /** 0 = 当前采用资料；>=1 = 在弹窗内查看的历史版本（只读）。 */
   revision: number;
   /** 版本参数存在但不是合法版本；显示明确错误，不静默当作当前资料。 */
@@ -23,6 +25,7 @@ export const DEFAULT_CATALOG_URL_STATE: CatalogUrlState = {
   page: 1,
   sort: null,
   detail: '',
+  detailWarehouse: '',
   revision: 0,
   revisionInvalid: false,
   evidence: false,
@@ -74,6 +77,7 @@ export function parseCatalogSearchParams(params: URLSearchParams): CatalogUrlSta
     sort: sortKey && SORT_COLUMNS.has(sortKey) && (sortDir === 'asc' || sortDir === 'desc')
       ? { key: sortKey, dir: sortDir } : null,
     detail,
+    detailWarehouse: detail ? params.get('detailWarehouse')?.trim() ?? '' : '',
     revision,
     revisionInvalid,
     evidence,
@@ -98,6 +102,9 @@ export function buildCatalogUrl(state: CatalogUrlState): string {
   }
   if (state.detail) {
     params.set('detail', state.detail);
+    if (state.detailWarehouse && state.detailWarehouse !== state.warehouse) {
+      params.set('detailWarehouse', state.detailWarehouse);
+    }
     if (state.revision > 0) params.set('revision', String(state.revision));
     else if (state.revisionInvalid) params.set('revision', 'invalid');
     if (state.evidence) params.set('evidence', '1');

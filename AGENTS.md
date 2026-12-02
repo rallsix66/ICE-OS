@@ -16,6 +16,8 @@ Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js
 
 ## 入口与状态
 
+- **商品详情和手动同步（2026-12-02）**：详情切仓与列表筛选独立，Web 手动检查商品库需要对实例的 `source-snapshots` 有写权限。见[验证与部署要求](docs/tasks/current-task.md#商品详情和手动同步2026-12-02)。
+
 - **飞书成本价格与图片（2026-12-02）**：Web 实例配置 `PRODUCT_SOURCE_LARK_CLI_RUNNER`，与商品和物流后台各自的配置分别核对。见[手动读取任务记录](docs/tasks/current-task.md#飞书成本价格与图片手动读取2026-12-02)。
 
 - **商品库更新与人工补货号（2026-12-02）**：凭据按实例目录归档，补货号修复使用增量 058。见[任务记录](docs/tasks/current-task.md#商品库更新与人工补货号2026-12-02)。

@@ -331,7 +331,9 @@ function captureCountsText(counts: { businessRows: number; uniqueCodes: number; 
 function captureErrorLabel(code: string | null): string {
   switch (code) {
     case 'FEISHU_CLI_MISSING':
-      return '本机未找到可用的 lark-cli（需已安装并授权）';
+      return '服务器的飞书读取工具未就绪，请联系管理员';
+    case 'FEISHU_CAPTURE_WRITE_FAILED':
+      return '读取结果无法保存，请联系管理员检查商品来源快照目录';
     case 'FEISHU_CLI_TIMEOUT':
       return '飞书读取超时（网络或接口响应慢）';
     case 'FEISHU_CLI_BAD_JSON':
@@ -349,7 +351,7 @@ function captureErrorLabel(code: string | null): string {
     case 'FEISHU_EMPTY_PAYLOAD':
       return '来源没有有效业务行';
     default:
-      return '飞书来源读取失败';
+      return '读取程序异常，请联系管理员';
   }
 }
 
@@ -1523,7 +1525,7 @@ export async function readProductSourceNow(): Promise<{
     return {
       status: 'failed',
       capturedAt: result.capturedAt,
-      message: `飞书读取失败：${captureErrorLabel(result.errorCode)}；本次没有生成新快照，也没有改动商品资料，仍保留上次成功数据。`,
+      message: `飞书检查失败。${captureErrorLabel(result.errorCode)}。商品资料未改动。`,
     };
   }
   if (result.status === 'unchanged') {
@@ -1540,9 +1542,9 @@ export async function readProductSourceNow(): Promise<{
   const validation = validateSnapshot(prepared.snapshot);
   if (!validation.ok) {
     return {
-      status: 'captured',
+      status: 'failed',
       capturedAt: result.capturedAt,
-      message: `飞书读取完成，但快照校验未通过：${validation.issues.map((issue) => issue.code).join('、')}；本批不会应用。`,
+      message: `飞书已读取，但快照校验未通过（${validation.issues.map((issue) => issue.code).join('、')}）。商品资料未改动。`,
     };
   }
   const inputs = await loadPlanInputs(identity);

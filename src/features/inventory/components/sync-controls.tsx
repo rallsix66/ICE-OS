@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Globe2, RefreshCw, Settings, X } from 'lucide-react';
 import { Checkbox, SelectMenu } from '@/ui/ice-v4/data-surface';
@@ -96,6 +96,7 @@ export function SyncControls({
   const [selected, setSelected] = useState<string[]>(selectedWarehouseIds);
   const [clearConfirm, setClearConfirm] = useState(false);
   const [busy, setBusy] = useState<null | 'save' | 'manual'>(null);
+  const [syncStatusRefreshing, startSyncStatusRefresh] = useTransition();
   const [message, setMessage] = useState<{ text: string; tone: MessageTone } | null>(null);
   /** 设置弹窗：明确空范围时自动打开方便恢复；用户关闭后不再自动打开。 */
   const [settingsOpen, setSettingsOpen] = useState(scope.empty);
@@ -119,6 +120,16 @@ export function SyncControls({
   const scopeChange = resolveScopeChange({ savedWarehouseIds: selectedWarehouseIds, draftWarehouseIds: selected });
   /** R15：库存同步程序未运行时，2026-10-29 遗留的旧计划不能再显示成“下次同步”。 */
   const workerRunning = Boolean(overview.worker?.online);
+  const syncRunActive = workerRunning && Boolean(activeRun);
+  const syncBusy = busy === 'manual' || syncStatusRefreshing || syncRunActive;
+  // 海外库存请求只负责排队，继续更新按钮状态直到后台任务结案。
+  useEffect(() => {
+    if (!syncRunActive || syncStatusRefreshing) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') startSyncStatusRefresh(() => router.refresh());
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [router, syncRunActive, syncStatusRefreshing]);
   const scheduledEnabled = workerRunning && overview.settings.enabled;
   const nextRunText = !workerRunning
     ? '暂无执行计划'
@@ -377,7 +388,11 @@ export function SyncControls({
       // v4-final R2：确认结案（或成功解锁）才清本地记录；其余保留锁。
       if (settlementReleasesLock(result)) clearLocalUnknownRequest(manualRequestId);
       setMessage({ text: result.message, tone: TONE_BY_RESULT(result) });
-      router.refresh();
+      if (result.ok && result.runId && workerRunning) {
+        startSyncStatusRefresh(() => router.refresh());
+      } else {
+        router.refresh();
+      }
     } catch {
       setMessage({
         text: '同步提交结果未确认（连接中断）。刷新后核对原请求。',
@@ -471,12 +486,13 @@ export function SyncControls({
             type="button"
             className={styles.primaryButton}
             onClick={requestManualSync}
-            disabled={busy !== null || writeLocked || blockedReason !== null}
+            disabled={busy !== null || syncBusy || writeLocked || blockedReason !== null}
+            aria-busy={syncBusy}
             title={blockedShort ?? '按已保存范围立即同步'}
             data-testid="sync-manual-button"
           >
             <RefreshCw size={14} aria-hidden />
-            {busy === 'manual' ? '正在提交…' : '立即同步'}
+            {busy === 'manual' ? '正在提交…' : syncBusy ? '同步中…' : '立即同步'}
           </button>
           <span className={styles.actionWrap} data-testid="sync-settings-toggle">
             <button

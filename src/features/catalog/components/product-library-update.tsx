@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, NotebookTabs, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, NotebookTabs, RefreshCw, X } from 'lucide-react';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import syncStyles from '@/features/inventory/components/sync-view.module.css';
@@ -263,7 +263,7 @@ export function ProductLibraryUpdate({
   const previousFocus = useRef<HTMLElement | null>(null);
   const autoOpenedRef = useRef(false);
 
-  const status = statusOf(dto);
+  const status = checking ? { label: '检查中', tone: 'blue' as const } : statusOf(dto);
   const preview = dto?.preview ?? null;
   const changedCount = preview?.changed.length ?? 0;
   /** 已读到的候选货号优先，避免被同号事项挤到列表末尾。 */
@@ -320,16 +320,13 @@ export function ProductLibraryUpdate({
     startTransition(async () => {
       try {
         const result = await readProductSourceNowAction();
-        if (!result.success) {
+        if (!result.success || !result.data) {
           setCardMessage(result.error ?? '检查未完成；没有改动商品资料。');
           return;
         }
-        const statusValue = (result.data as { status?: string } | undefined)?.status;
-        setCardMessage(statusValue === 'unchanged'
+        setCardMessage(result.data.status === 'unchanged'
           ? '已检查，来源内容没有新变化。'
-          : statusValue === 'failed'
-            ? '检查失败；没有改动商品资料。'
-            : '已读取到最新来源资料。');
+          : result.data.message);
         router.refresh();
       } catch {
         setCardMessage('检查结果未确认；没有改动商品资料，请刷新后核对。');
@@ -460,8 +457,8 @@ export function ProductLibraryUpdate({
 
         <div className={syncStyles.cardActions}>
           <button type="button" className={syncStyles.primaryButton} onClick={checkNow}
-            disabled={!dto || checking} data-testid="sync-product-library-check">
-            {checking ? <Loader2 size={14} aria-hidden /> : <RefreshCw size={14} aria-hidden />}
+            disabled={!dto || checking} aria-busy={checking} data-testid="sync-product-library-check">
+            <RefreshCw size={14} aria-hidden />
             {checking ? '检查中…' : '检查更新'}
           </button>
           <button type="button" className={syncStyles.secondaryButton} onClick={() => openModal('changes')}

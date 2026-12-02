@@ -787,9 +787,10 @@ export function CatalogDetailDialog({
   url: UrlApi;
   cacheContext: CatalogDetailCacheContext;
 }) {
-  const { detail: detailId, warehouse, closeDetail, revision, revisionInvalid, evidence } = url;
+  const { detail: detailId, warehouse, detailWarehouse, closeDetail, revision, revisionInvalid, evidence } = url;
   const open = Boolean(detailId);
-  const warehouseFilter = warehouse !== 'all' ? warehouse : undefined;
+  const selectedWarehouse = detailWarehouse || warehouse;
+  const warehouseFilter = selectedWarehouse !== 'all' ? selectedWarehouse : undefined;
   const listRow: CatalogListClientRow | undefined = payload?.rows.find((row) => row.itemId === detailId);
 
   const closeGuardRef = useRef<() => void>(() => closeDetail());
@@ -798,11 +799,6 @@ export function CatalogDetailDialog({
     () => buildCatalogListPath({ q: url.q, warehouse: url.warehouse, page: url.page, sort: url.sort }),
     [url.q, url.warehouse, url.page, url.sort],
   );
-
-  /* F09：弹窗内切仓只改 warehouse（不关弹窗、不重置 page/detail），由 list-ui 的 URL 状态提供。 */
-  const switchWarehouseInDetail = (next: string) => {
-    url.setWarehouseInDetail(next);
-  };
 
   /* F01/F09：Tab/Shift+Tab 必须约束在当前弹层内（base-ui 的 focus guard 在宽屏下会漏回背景）。 */
   useDialogFocusTrap(open);
@@ -839,7 +835,7 @@ export function CatalogDetailDialog({
           closeGuardRef={closeGuardRef}
           listHref={listHref}
           warehouseOptions={payload?.warehouseOptions ?? []}
-          onWarehouseChange={switchWarehouseInDetail}
+          onWarehouseChange={url.setWarehouseInDetail}
           onSelectRevision={url.setRevision}
           onBackToCurrent={() => url.setRevision(0)}
           evidenceOpen={evidence}
