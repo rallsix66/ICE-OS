@@ -21,7 +21,8 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { safeEnv } from '../../scripts/catalog/prepare.mjs';
 import {
   FEISHU_PRODUCT_SOURCE_URL,
   captureFeishuProductSource,
@@ -149,6 +150,19 @@ const EXPECTED_COUNTS = {
   imageCells: 128,
   priceCells: 365,
 };
+
+it('passes the product source CLI path through the Web launch environment', () => {
+  const runnerPath = fileURLToPath(import.meta.url);
+  vi.stubEnv('PRODUCT_SOURCE_LARK_CLI_RUNNER', runnerPath);
+  try {
+    expect(resolveFeishuCliRunner({ env: safeEnv() })).toEqual({
+      runnerPath,
+      source: 'PRODUCT_SOURCE_LARK_CLI_RUNNER',
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 it('reads the specified tab of the new workbook and rejects a response for a different tab', async () => {
   const { sheetId, sheetName } = FEISHU_PRODUCT_SOURCE;
