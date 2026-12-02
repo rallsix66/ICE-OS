@@ -16,6 +16,7 @@ const LOCAL_SQL = [
   'db/catalog/015_product_source_sync.sql',
   'db/catalog/036_product_source_review_flow.sql',
   'db/catalog/037_product_source_interpretation.sql',
+  'db/catalog/058_product_source_code_adoption.sql',
 ];
 
 // 依赖 016-035 的表/函数的目录 SQL（先物流在途、再历史快照）。catalog-only 预览还没有这些表时跳过，

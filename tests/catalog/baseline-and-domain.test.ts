@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fieldObservationSchema, initialCodeSchema, nonPriceFieldsSchema, scopeValueSchema } from '../../src/features/catalog/schema';
 import { inspectIdentity, type IdentityInspectionInput } from '../../src/features/catalog/identity-contract';
 import { findCandidates, buildCandidates, buildDifferences } from '../../src/features/catalog/candidate-service';
 import { BASELINE_DIRECTORY, parseBaselineBytes, parseCsvRecords, prepareBaseline, HISTORY_COLLECTIONS } from '../../src/features/catalog/sources/baseline-adapter';
 import { FEISHU_SNAPSHOT_DIRECTORY, FEISHU_SNAPSHOT_NAME, parseFrozenFeishuBytes, loadFrozenFeishu } from '../../src/features/catalog/sources/frozen-feishu-adapter';
-import { payloadSha256, privateEvidenceRoot, readPrivateArtifact } from '../../src/features/catalog/evidence-store';
+import { payloadSha256, privateEvidenceRoot, readPrivateArtifact, storePrivateArtifact } from '../../src/features/catalog/evidence-store';
 import type { CatalogItemDto, FieldObservation, PreparedObservation } from '../../src/features/catalog/types';
 
 const actionMocks = vi.hoisted(() => ({ assign: vi.fn(), revalidate: vi.fn() }));
@@ -231,6 +232,25 @@ describe('identity inspection and independent candidate boundaries', () => {
     const prior = process.env.CATALOG_EVIDENCE_ROOT; process.env.CATALOG_EVIDENCE_ROOT = path.resolve('.local/foreign');
     try { expect(() => privateEvidenceRoot()).toThrow('CATALOG_EVIDENCE_ROOT_MISMATCH'); }
     finally { if (prior) process.env.CATALOG_EVIDENCE_ROOT = prior; else delete process.env.CATALOG_EVIDENCE_ROOT; }
+  });
+
+  it('stores and reads evidence when the deployed app and evidence directories are siblings', async () => {
+    const runRoot = await mkdtemp(path.join(os.tmpdir(), 'iceos-catalog-evidence-'));
+    const evidenceRoot = path.join(runRoot, 'private-evidence');
+    vi.stubEnv('CATALOG_RUN_ID', 'run-20261202T000000Z-0123abcd');
+    vi.stubEnv('CATALOG_SOURCE_ROOT', path.join(runRoot, 'app'));
+    vi.stubEnv('CATALOG_RUN_ROOT', runRoot);
+    vi.stubEnv('CATALOG_EVIDENCE_ROOT', evidenceRoot);
+    try {
+      expect(privateEvidenceRoot()).toBe(evidenceRoot);
+      const bytes = Buffer.from('{"source":"fixture"}');
+      const artifact = await storePrivateArtifact('product-source/fixture.json', bytes);
+      await expect(readFile(path.join(evidenceRoot, artifact.storageHandle))).resolves.toEqual(bytes);
+      await expect(readPrivateArtifact(artifact)).resolves.toEqual(bytes);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(runRoot, { recursive: true, force: true });
+    }
   });
 });
 

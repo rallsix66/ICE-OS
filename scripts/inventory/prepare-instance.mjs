@@ -177,6 +177,7 @@ async function ensureSchema(owner, evidence) {
   const catalogImageThumbnailsFile = 'db/catalog/055_catalog_image_thumbnails.sql';
   const accessPresetRoleDeleteFile = 'db/catalog/056_access_preset_role_delete.sql';
   const feishuLoginAccountsFile = 'db/catalog/057_feishu_login_accounts.sql';
+  const productSourceCodeAdoptionFile = 'db/catalog/058_product_source_code_adoption.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -248,6 +249,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, catalogImageThumbnailsFile));
   applied.push(await applySql(owner, accessPresetRoleDeleteFile));
   applied.push(await applySql(owner, feishuLoginAccountsFile));
+  applied.push(await applySql(owner, productSourceCodeAdoptionFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

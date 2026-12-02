@@ -662,7 +662,7 @@ describe.sequential('product source database increment 015', () => {
     expect(replay).toEqual(resolved);
   });
 
-  it('assigns a source code to an existing code-less item, keeps its UUID and refuses a second code', async () => {
+  it('assigns a source code from a saved row, keeps the existing UUID and refuses a second code', async () => {
     if (!owner) return; // owner-setup fixture requires the prepared instance marker
     const release = (await ownerQuery(
       `SELECT id FROM catalog.baseline_release WHERE release_key LIKE 'product-source:%' ORDER BY recorded_at DESC LIMIT 1`, [],
@@ -681,12 +681,30 @@ describe.sequential('product source database increment 015', () => {
       [codeLessItem, ADMIN],
     );
     await ownerQuery('INSERT INTO catalog.item_current(item_id,revision,financial_revision) VALUES($1,1,NULL)', [codeLessItem]);
+    const sourceBatch = (await ownerQuery(
+      `INSERT INTO catalog.product_source_batch(profile_id,snapshot_key,origin,captured_at,rows_sha256,status)
+       SELECT id,$2,'local_simulation',now(),$3,'applied' FROM catalog.product_source_profile WHERE profile_key=$1
+       RETURNING id`,
+      [DEFAULT_PROFILE_KEY, sha(`assign-source:${RUN}`), sha(`assign-rows:${RUN}`)],
+    )).rows[0];
+    await ownerQuery(
+      `INSERT INTO catalog.product_source_row(batch_id,row_number,ice_code_raw,fields) VALUES($1,2,$2,$3::jsonb)`,
+      [sourceBatch.id, CODE_ASSIGN, JSON.stringify({
+        iceCode: field(CODE_ASSIGN, 'G2'),
+        nameCn: field('测试待补号商品', 'B2'),
+      })],
+    );
     const requestId = randomUUID();
     const assigned = await tx(ADMIN, async (client) => (await client.query(
       'SELECT catalog.assign_product_source_code($1,$2,$3,$4,$5,$6,$7) AS result',
       [requestId, sha('assign'), codeLessItem, 1, CODE_ASSIGN, '人工补录来源货号', 'fixture:test-db'],
     )).rows[0].result as Json);
-    expect(assigned).toMatchObject({ itemId: codeLessItem, revision: 2, iceCode: CODE_ASSIGN });
+    expect(assigned).toMatchObject({ itemId: codeLessItem, revision: 2, iceCode: CODE_ASSIGN, batchId: sourceBatch.id });
+    const adoptions = (await ownerQuery(
+      'SELECT field_key,adopted_raw FROM catalog.product_source_adoption WHERE item_id=$1',
+      [codeLessItem],
+    )).rows;
+    expect(adoptions).toEqual([{ field_key: 'nameCn', adopted_raw: '测试待补号商品' }]);
     const code = (await ownerQuery('SELECT ice_code FROM catalog.catalog_item_code WHERE item_id=$1', [codeLessItem])).rows[0];
     expect(code.ice_code).toBe(CODE_ASSIGN);
     const history = (await ownerQuery('SELECT revision,previous_revision,ice_code_snapshot,reason FROM catalog.item_revision WHERE item_id=$1 ORDER BY revision', [codeLessItem])).rows;
