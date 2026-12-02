@@ -283,6 +283,23 @@ describe.skipIf(!HAS_FIXTURE)('feishu product-source capture (real 2026-11-10 re
     }
   }, 120_000);
 
+  it('reports a storage failure when unchanged data cannot update the reader status', async () => {
+    const caseValue = createCase();
+    try {
+      const first = await capture(caseValue, '2026-11-10T09:30:00.000Z');
+      expect(first.status).toBe('captured');
+      mkdirSync(path.join(caseValue.snapshotDir, `${READER_STATUS_FILE}.${process.pid}.tmp`));
+
+      const second = await capture(caseValue, '2026-11-10T10:45:00.000Z');
+
+      expect(second).toMatchObject({ status: 'failed', errorCode: 'FEISHU_CAPTURE_WRITE_FAILED' });
+      expect(snapshotFiles(caseValue.snapshotDir)).toEqual([first.snapshotFile]);
+      expect(readReaderStatus(caseValue.snapshotDir)).toMatchObject({ lastResult: 'captured', lastRunAt: first.capturedAt });
+    } finally {
+      caseValue.cleanup();
+    }
+  }, 120_000);
+
   it('fails with FEISHU_HEADER_INVALID and writes no snapshot when a known header is missing', async () => {
     const fixtures = realFixtures();
     const values = fixtures.values as { data: { valueRange: { values: unknown[][] } } };

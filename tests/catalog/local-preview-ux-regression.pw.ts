@@ -32,6 +32,7 @@ async function openSection(page: Page, section: 'material' | 'inventory' | 'hist
 
 async function openDetailFromList(page: Page, iceCode = 'WM0043') {
   await page.getByRole('searchbox').first().fill(iceCode);
+  await page.waitForURL((url) => url.searchParams.get('q') === iceCode);
   const target = page.getByTestId(`catalog-row-${iceCode}`);
   await expect(target).toBeVisible({ timeout: 30_000 });
   await target.getByRole('button', { name: /详情|查看/ }).first().click();
@@ -72,9 +73,17 @@ test.describe('catalog ux regression (v3)', () => {
     const chips = page.getByTestId('catalog-inventory-warehouse');
     await expect(chips).toBeVisible();
     const target = chips.getByRole('button', { name: '菲律宾-新创启辰自建仓', exact: true });
+    let listReads = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'GET' && new URL(request.url()).pathname === '/dashboard/catalog') listReads += 1;
+    });
     await target.click();
-    // V3-03：切完后仓名/数量/货值/明细同仓同范围；不出现“新仓名 + 旧数字”。
+    // 切完后仓名、数量、货值和明细同仓同范围，弹窗切仓期间列表无请求。
     await expect(page.getByTestId('catalog-detail-core-ready')).toHaveAttribute('data-warehouse', '菲律宾-新创启辰自建仓', { timeout: 60_000 });
+    expect(listReads).toBe(0);
+    const selected = new URL(page.url()).searchParams;
+    expect(selected.get('warehouse')).toBeNull();
+    expect(selected.get('detailWarehouse')).toBe('菲律宾-新创启辰自建仓');
     /* V4-03：库存分区优先展示实际明细；概览不再占据库存首屏，改为核同仓明细行与汇总。 */
     await expect(page.getByTestId('catalog-tab-inventory')).toHaveAttribute('aria-selected', 'true');
     const samplePanel = page.getByTestId('catalog-bs-sample-panel');
@@ -87,6 +96,15 @@ test.describe('catalog ux regression (v3)', () => {
     const box = await dialog(page).boundingBox();
     await expect(page.getByTestId('catalog-detail-body')).toBeVisible();
     expect(box, 'dialog frame must stay mounted across warehouse switch').not.toBeNull();
+
+    await page.reload();
+    await expect(page.getByTestId('catalog-detail-core-ready')).toHaveAttribute('data-warehouse', '菲律宾-新创启辰自建仓');
+    await closeDialog(page);
+    await expect(dialog(page)).toHaveCount(0);
+    const closed = new URL(page.url()).searchParams;
+    expect(closed.get('q')).toBe('WM0043');
+    expect(closed.get('warehouse')).toBeNull();
+    expect(closed.get('detailWarehouse')).toBeNull();
   });
 
   test('close detail returns to the filtered list and old direct URL opens the same dialog', async ({ page }) => {

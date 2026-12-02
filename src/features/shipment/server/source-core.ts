@@ -38,11 +38,15 @@ interface CliRunner {
 }
 
 /**
- * lark-cli 启动方式：优先直接跑包内 run.js（避免 .cmd/引号问题），可用环境变量覆盖。
- * 显式覆盖是权威配置：指到不存在的文件就直接失败（不静默回退到别的 CLI）。
+ * 物流可单独指定 lark-cli，也可以使用 Web 为商品来源配置的同一个读取工具。
+ * 显式配置指向不存在的文件时直接失败。
  */
+function configuredCliPath(): string | undefined {
+  return process.env.SHIPMENT_LARK_CLI_RUNNER?.trim() || process.env.PRODUCT_SOURCE_LARK_CLI_RUNNER?.trim();
+}
+
 function resolveCliRunner(): CliRunner | null {
-  const override = process.env.SHIPMENT_LARK_CLI_RUNNER?.trim();
+  const override = configuredCliPath();
   if (override) {
     return existsSync(override) ? { command: process.execPath, prefixArgs: [override] } : null;
   }
@@ -168,10 +172,10 @@ export function shipmentSourceConfig(): ShipmentSourceConfigState {
 export async function readShipmentSource(): Promise<RawShipmentSourceRead> {
   const runner = resolveCliRunner();
   if (!runner) {
-    const override = process.env.SHIPMENT_LARK_CLI_RUNNER?.trim();
+    const override = configuredCliPath();
     const detail = override
-      ? `SHIPMENT_LARK_CLI_RUNNER 指向的文件不存在：${override}`
-      : '未找到 lark-cli（可设置 SHIPMENT_LARK_CLI_RUNNER 指定 run.js 路径）';
+      ? '配置的飞书读取工具文件不存在'
+      : '未找到 lark-cli（可设置 SHIPMENT_LARK_CLI_RUNNER 或 PRODUCT_SOURCE_LARK_CLI_RUNNER 指定 run.js 路径）';
     throw new ShipmentSourceError('SOURCE_CLI_MISSING', detail);
   }
   const url = shipmentSourceUrl();

@@ -67,6 +67,8 @@ function warehouseScopeForList(
   warehouse: string,
 ): WarehouseScopeView & { confirmedOnHandTotal: string | null } {
   const wh = normalizeDetailWarehouse(warehouse);
+  const scoped = row.inventory.warehouseScopes[wh];
+  if (scoped) return scoped;
   if (wh === 'all') {
     return {
       confirmedOnHandTotal: row.inventory.knownSubtotal,
@@ -79,8 +81,7 @@ function warehouseScopeForList(
       lastObservedAt: row.inventory.lastObservedAt,
     };
   }
-  const scoped = row.inventory.warehouseScopes[wh];
-  return scoped ?? {
+  return {
     confirmedOnHandTotal: null,
     estimatedValueCny: null,
     valuationState: 'not_computed',

@@ -134,4 +134,14 @@ describe('catalog detail cache with unified inventory', () => {
     const fromList = buildListProjectionToken(listRow(), 'all', true);
     expect(fromView).toBe(fromList);
   });
+
+  it('uses all-warehouse totals for detail even when the list is filtered to one warehouse', () => {
+    const inventory = inventoryView();
+    const scopedList = listRow(inventoryView({
+      knownSubtotal: '4',
+      warehouseScopes: { ...inventory.warehouseScopes, all: inventory.warehouseScopes[VN] },
+    }));
+    expect(buildListProjectionToken(scopedList, 'all', true))
+      .toBe(buildListProjectionTokenFromView(detailView(), 'all', true));
+  });
 });

@@ -138,10 +138,11 @@ export function ShipmentSyncSource({
           className={syncStyles.primaryButton}
           onClick={() => void onRefresh()}
           disabled={pending}
+          aria-busy={pending}
           data-testid="sync-shipment-refresh"
         >
           <RefreshCw size={14} aria-hidden />
-          {pending ? '正在读取' : '立即同步'}
+          {pending ? '正在读取…' : '立即同步'}
         </button>
         <Link className={syncStyles.secondaryButton} href="/dashboard/in-transit" data-testid="sync-shipment-open">
           <ArrowRight size={14} aria-hidden />

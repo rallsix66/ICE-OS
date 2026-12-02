@@ -2,10 +2,10 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { BadgeDollarSign, Loader2, RefreshCw } from 'lucide-react';
+import { BadgeDollarSign, RefreshCw } from 'lucide-react';
 import styles from './sync-view.module.css';
 import { StatusPill } from './display';
-import { formatTimestamp } from '../model';
+import { formatTimestamp, type Tone } from '../model';
 import {
   getItemPriceSourceStateAction,
   importFeishuPricesAction,
@@ -38,8 +38,9 @@ export function PriceSourceCard() {
   function runImport() {
     setMessage(null);
     setResult(null);
-    startPending(() => {
-      void importFeishuPricesAction().then((response) => {
+    startPending(async () => {
+      try {
+        const response = await importFeishuPricesAction();
         setResult(response);
         setMessage(response.message);
         if (response.ok) {
@@ -48,19 +49,22 @@ export function PriceSourceCard() {
             if (next.ok && next.data) setState(next.data);
           });
         }
-      });
+      } catch {
+        setMessage('读取结果暂未确认，请刷新页面后核对。');
+      }
     });
   }
 
-  const counts = result?.counts ?? state?.lastCounts ?? null;
+  const counts = (result?.ok ? result.counts : null) ?? state?.lastCounts ?? null;
+  const lastReadAt = (result?.ok ? result.lastReadAt : null) ?? state?.lastReadAt ?? null;
   const inserted = Number(counts?.inserted ?? 0);
   const legacySeeded = Number(counts?.legacySeeded ?? 0);
   const imageCount = Number(counts?.images ?? 0);
-  const status = state?.lastStatus === 'success' || result?.ok
-    ? { label: '已读取', tone: 'green' as const }
-    : state?.lastStatus === 'failed'
-      ? { label: '读取失败', tone: 'red' as const }
-      : { label: '未读取', tone: 'amber' as const };
+  const lastStatus = result ? (result.ok ? 'success' : 'failed') : state?.lastStatus;
+  let status: { label: string; tone: Tone } = { label: '未读取', tone: 'amber' };
+  if (pending) status = { label: '读取中', tone: 'blue' };
+  else if (lastStatus === 'success') status = { label: '已读取', tone: 'green' };
+  else if (lastStatus === 'failed') status = { label: '读取失败', tone: 'red' };
 
   return (
     <section
@@ -82,9 +86,9 @@ export function PriceSourceCard() {
       </header>
       <dl className={styles.cardFacts}>
         <div>
-          <dt>最近读取</dt>
+          <dt>最近成功读取</dt>
           <dd data-testid="sync-source-prices-last-read">
-            {loading ? '读取中…' : state?.lastReadAt ? (formatTimestamp(state.lastReadAt) || '时间未提供') : '尚未读取'}
+            {lastReadAt ? (formatTimestamp(lastReadAt) || '时间未提供') : loading ? '读取中…' : '尚未读取'}
           </dd>
         </div>
         <div>
@@ -105,9 +109,10 @@ export function PriceSourceCard() {
           className={styles.primaryButton}
           onClick={runImport}
           disabled={pending}
+          aria-busy={pending}
           data-testid="sync-price-import-button"
         >
-          {pending ? <Loader2 size={14} className={styles.spin ?? ''} aria-hidden /> : <RefreshCw size={14} aria-hidden />}
+          <RefreshCw size={14} aria-hidden />
           {pending ? '正在读取…' : '读取飞书价格与图片'}
         </button>
       </div>

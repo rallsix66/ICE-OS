@@ -76,6 +76,7 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
         return;
       }
       const next = readFromLocation();
+      stateRef.current = next;
       syncUrlRef();
       setState(next);
       if (!next.detail && scrollY.current !== null) {
@@ -101,23 +102,22 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
   }, [state, syncUrlRef]);
 
   const apply = useCallback((patch: Partial<CatalogUrlState>, mode: 'push' | 'replace') => {
-    setState((prev) => {
-      const next = { ...prev, ...patch };
-      next.page = normalizePageNumber(next.page);
-      if (!next.detail) {
-        next.revision = 0;
-        next.revisionInvalid = false;
-        next.evidence = false;
-        next.from = '';
-      } else {
-        next.revision = normalizeRevisionParam(next.revision);
-        next.revisionInvalid = next.revision > 0 ? false : Boolean(next.revisionInvalid);
-        /* V4-06：任何写回 URL 的 from 都先规范化；非法/旧详情/嵌套来源直接丢弃，不产生循环。 */
-        next.from = safeCatalogReturnHref(next.from);
-      }
-      commit(next, mode);
-      return next;
-    });
+    const next = { ...stateRef.current, ...patch };
+    next.page = normalizePageNumber(next.page);
+    if (!next.detail) {
+      next.detailWarehouse = '';
+      next.revision = 0;
+      next.revisionInvalid = false;
+      next.evidence = false;
+      next.from = '';
+    } else {
+      next.revision = normalizeRevisionParam(next.revision);
+      next.revisionInvalid = next.revision > 0 ? false : Boolean(next.revisionInvalid);
+      /* V4-06：任何写回 URL 的 from 都先规范化；非法/旧详情/嵌套来源直接丢弃，不产生循环。 */
+      next.from = safeCatalogReturnHref(next.from);
+    }
+    commit(next, mode);
+    setState(next);
   }, [commit]);
 
   const navigateList = useCallback((patch: Partial<CatalogUrlState>) => {
@@ -134,17 +134,16 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
   }), [navigateList]);
 
   /**
-   * 详情弹窗内切仓：只替换 warehouse，不重置 page/detail/revision/evidence/from，
-   * 不新增历史记录。列表上下文（搜索/页码/编辑中的详情）保持不变。
+   * 详情弹窗内切仓只更新弹窗参数，让目标仓读取直接开始，复用当前列表及筛选条件。
    */
   const setWarehouseInDetail = useCallback((warehouse: string) => {
-    navigateList({ warehouse: warehouse.trim() || 'all' });
-  }, [navigateList]);
+    apply({ detailWarehouse: warehouse.trim() || 'all' }, 'replace');
+  }, [apply]);
 
   const openDetail = useCallback((detail: string, options: { from?: string } = {}) => {
     if (scrollY.current === null) scrollY.current = window.scrollY;
     detailPushed.current = true;
-    apply({ detail, revision: 0, revisionInvalid: false, evidence: false, from: options.from ?? '' }, 'push');
+    apply({ detail, detailWarehouse: '', revision: 0, revisionInvalid: false, evidence: false, from: options.from ?? '' }, 'push');
   }, [apply]);
 
   /**

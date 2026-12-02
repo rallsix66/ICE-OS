@@ -5,7 +5,7 @@
  * - 只接受 `/dashboard/catalog` 本身及其 `issues` / `admin` / `intake` / `sources` 子路径；
  * - 拒绝外站、协议相对、反斜杠、路径穿越、编码等价路径、控制字符；
  * - 拒绝旧 `/dashboard/catalog/<商品编号>` 详情 pathname，避免关闭后又被兼容路由打开；
- * - 去掉 detail/revision/evidence 与嵌套 from，避免无限返回链/循环。
+ * - 去掉弹窗参数，拒绝嵌套 from，避免无限返回链/循环。
  *
  * 该函数同时供服务端页面与客户端 URL 状态使用（纯函数，无副作用）。
  */
@@ -68,6 +68,7 @@ export function safeCatalogReturnHref(raw?: string | null): string {
   const params = new URLSearchParams(url.search);
   if (params.has('from')) return '';
   params.delete('detail');
+  params.delete('detailWarehouse');
   params.delete('revision');
   params.delete('evidence');
   const query = params.toString();

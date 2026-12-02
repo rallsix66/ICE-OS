@@ -355,6 +355,21 @@
   opacity: 0.55;
 }
 
+.primaryButton[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .primaryButton[aria-busy='true'] > svg {
+    animation: syncRotate 900ms linear infinite;
+  }
+}
+
+@keyframes syncRotate {
+  to { transform: rotate(360deg); }
+}
+
 .secondaryButton {
   display: inline-flex;
   min-height: 34px;

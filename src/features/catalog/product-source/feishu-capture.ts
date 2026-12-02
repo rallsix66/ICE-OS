@@ -587,33 +587,33 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
     const parsed = readSheet(runner.runnerPath, now);
     const snapshotKey = parsed.snapshot.snapshotKey;
     const existing = findExistingSnapshotFile(snapshotDir, snapshotKey);
-    const baseName = `${FEISHU_SNAPSHOT_FILE_PREFIX}${utcStamp(new Date(parsed.snapshot.capturedAt))}-${snapshotKey.slice(0, 8)}`;
-    if (existing) {
-      writeReaderStatus(snapshotDir, {
-        sourceUrl: FEISHU_PRODUCT_SOURCE_URL,
-        lastResult: 'unchanged',
-        lastRunAt: parsed.snapshot.capturedAt,
-        updatedAt: parsed.snapshot.capturedAt,
-        snapshotKey,
-        capturedAt: parsed.snapshot.capturedAt,
-        counts: parsed.counts,
-        errorCode: null,
-        errorMessage: null,
-      });
-      return {
-        status: 'unchanged',
-        snapshotKey,
-        snapshotFile: existing,
-        capturedAt: parsed.snapshot.capturedAt,
-        documentModifiedLabel: parsed.documentModifiedLabel,
-        counts: parsed.counts,
-        errorCode: null,
-        errorMessage: null,
-      };
-    }
-
-    // 落盘：快照 + 完整原始响应 + 取证元数据（都在 snapshotDir 内，真实读取只写 .local）。
     try {
+      if (existing) {
+        writeReaderStatus(snapshotDir, {
+          sourceUrl: FEISHU_PRODUCT_SOURCE_URL,
+          lastResult: 'unchanged',
+          lastRunAt: parsed.snapshot.capturedAt,
+          updatedAt: parsed.snapshot.capturedAt,
+          snapshotKey,
+          capturedAt: parsed.snapshot.capturedAt,
+          counts: parsed.counts,
+          errorCode: null,
+          errorMessage: null,
+        });
+        return {
+          status: 'unchanged',
+          snapshotKey,
+          snapshotFile: existing,
+          capturedAt: parsed.snapshot.capturedAt,
+          documentModifiedLabel: parsed.documentModifiedLabel,
+          counts: parsed.counts,
+          errorCode: null,
+          errorMessage: null,
+        };
+      }
+
+      // 快照、完整原始响应和取证元数据均保存在实例的快照目录。
+      const baseName = `${FEISHU_SNAPSHOT_FILE_PREFIX}${utcStamp(new Date(parsed.snapshot.capturedAt))}-${snapshotKey.slice(0, 8)}`;
       fs.mkdirSync(snapshotDir, { recursive: true });
       const snapshotFile = `${baseName}.json`;
       const snapshotPath = path.join(snapshotDir, snapshotFile);
