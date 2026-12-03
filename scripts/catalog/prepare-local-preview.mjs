@@ -182,6 +182,13 @@ const DEPENDENT_SQL = [
     path: 'db/catalog/057_feishu_login_accounts.sql',
     requires: ['p0_02_auth.account', 'p0_02_auth.user', 'p0_02_meta.ice_auth_user_map', 'catalog.account_access'],
   },
+  {
+    // 商品详情历史上一手数量（059）：必须晚于 016 的 read_inventory_item。
+    // 目录预览还没有库存函数时跳过；已安装旧函数时只替换历史查询。
+    path: 'db/catalog/059_inventory_item_history_previous.sql',
+    requires: [],
+    requiresFunctions: ['catalog.read_inventory_item(uuid,text,text,boolean)'],
+  },
 ];
 
 async function applyCatalogSql(run) {
