@@ -1912,6 +1912,17 @@ BEGIN
  v_summary:=catalog.inventory_item_summary_core(v_aid,p_item,v_scope_wh,v_ctx,v_identity);
  -- F2: previousOnHand is derived from the adjacent earlier observation (never the frozen current
  -- pointer); historical rows themselves are not rewritten.
+ -- history-limit-before-previous: select the latest 50 rows in the original order first,
+ -- then compute previous-batch quantity only for those 50 rows.
+ WITH recent AS MATERIALIZED (
+  SELECT br.batch_id,b.warehouse_name_snapshot AS warehouse_name,b.run_id,b.published_at,
+   b.observation_at,br.excel_row,br.external_sku,br.on_hand,br.unit,br.item_revision,br.status,
+   b.warehouse_id,br.item_id
+  FROM catalog.inventory_batch_row br
+  JOIN catalog.inventory_batch b ON b.id=br.batch_id
+  WHERE br.item_id=p_item AND b.warehouse_id=ANY(v_scope_wh)
+  ORDER BY b.observation_at DESC,b.published_at DESC,b.id DESC,br.excel_row
+  LIMIT 50)
  SELECT coalesce(jsonb_agg(jsonb_build_object(
    'batchId',t.batch_id,'warehouseName',t.warehouse_name,'runId',t.run_id,
    'publishedAt',t.published_at,'observationAt',t.observation_at,
@@ -1920,16 +1931,13 @@ BEGIN
    'unit',t.unit,'itemRevision',t.item_revision,'rowStatus',t.status)
    ORDER BY t.observation_at DESC,t.published_at DESC,t.batch_id DESC,t.excel_row),'[]'::jsonb)
  INTO v_history FROM (
-  SELECT br.batch_id,b.warehouse_name_snapshot AS warehouse_name,b.run_id,b.published_at,
-   b.observation_at,br.excel_row,br.external_sku,br.on_hand,pb.on_hand AS previous_on_hand,
-   br.unit,br.item_revision,br.status
-  FROM catalog.inventory_batch_row br
-  JOIN catalog.inventory_batch b ON b.id=br.batch_id
+  SELECT recent.batch_id,recent.warehouse_name,recent.run_id,recent.published_at,
+   recent.observation_at,recent.excel_row,recent.external_sku,recent.on_hand,
+   pb.on_hand AS previous_on_hand,recent.unit,recent.item_revision,recent.status
+  FROM recent
   LEFT JOIN LATERAL (
-   SELECT * FROM catalog.inventory_previous_batch_row(v_aid,b.warehouse_id,br.external_sku,
-    br.item_id,b.observation_at,b.published_at,b.id)) pb ON true
-  WHERE br.item_id=p_item AND b.warehouse_id=ANY(v_scope_wh)
-  ORDER BY b.observation_at DESC,b.published_at DESC,b.id DESC,br.excel_row LIMIT 50) t;
+   SELECT * FROM catalog.inventory_previous_batch_row(v_aid,recent.warehouse_id,recent.external_sku,
+    recent.item_id,recent.observation_at,recent.published_at,recent.batch_id)) pb ON true) t;
  SELECT coalesce(jsonb_agg(jsonb_build_object(
    'id',m.id,'externalSku',m.external_sku,'warehouseId',m.warehouse_id,
    'warehouseExternalId',w.external_warehouse_id,'warehouseName',w.external_name,

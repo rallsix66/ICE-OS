@@ -178,6 +178,9 @@ async function ensureSchema(owner, evidence) {
   const accessPresetRoleDeleteFile = 'db/catalog/056_access_preset_role_delete.sql';
   const feishuLoginAccountsFile = 'db/catalog/057_feishu_login_accounts.sql';
   const productSourceCodeAdoptionFile = 'db/catalog/058_product_source_code_adoption.sql';
+  // 商品详情历史上一手数量（059，幂等；必须晚于 016 函数重放，也晚于 043/044 对同一函数的文本补丁）：
+  // 先取原来的最近 50 条，再只对这 50 条算上一手。016 已带新查询时本文件直接跳过。
+  const inventoryItemHistoryPreviousFile = 'db/catalog/059_inventory_item_history_previous.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -250,6 +253,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, accessPresetRoleDeleteFile));
   applied.push(await applySql(owner, feishuLoginAccountsFile));
   applied.push(await applySql(owner, productSourceCodeAdoptionFile));
+  applied.push(await applySql(owner, inventoryItemHistoryPreviousFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(
