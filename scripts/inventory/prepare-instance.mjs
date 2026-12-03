@@ -12,8 +12,9 @@
  *        - always re-apply the idempotent 019 v4 / 020 v4-final / 021 v6 increments and the functions
  *          file (CREATE OR REPLACE) so the database code can never silently lag behind db/catalog/*.sql;
  *        - record schema version 6 + the applied v6 structure and functions sha256;
- *   3. seed: account, 8 warehouses (7 confirmed + 1 excluded, market evidence only from explicit
- *      warehouse-name tokens), scope v1, settings disabled/60, and the historical BS sample decisions
+ *   3. seed: account, 8 warehouses (7 confirmed + 1 excluded, markets based on explicit
+ *      warehouse-name tokens or confirmed warehouse assignments), scope v1, settings disabled/60,
+ *      and the historical BS sample decisions
  *      **as candidates only** (never confirmed);
  *   4. marker: package inventory-sync-v1, repair repair-v4, testWritable/validationInstance true,
  *      runId and database identity written to both instance and run-root markers so the F5.4 guard can
@@ -38,10 +39,17 @@ const V6_UPGRADE_FILE = 'db/catalog/021_inventory_live_intake.sql';
 const LEGACY_016_SHA256 = '7f12c313b68dedd4bb5ee727bbc772508ff5670e285ba469eb8d63286b08400e';
 
 // The original task's user-confirmed decision: exclude the account's self-declared abandoned warehouse.
-// Markets are only assigned when the warehouse name contains an explicit country / market token; the
-// remaining warehouse stays NULL ("待确认") instead of being guessed.
+// Use confirmed warehouse assignments and explicit country or market tokens as evidence.
 const BIGSELLER_WAREHOUSES = [
-  { externalId: '56673', name: 'DEE-龙仔厝（ICE专属）', status: 'confirmed', market: null, token: null },
+  {
+    externalId: '56673', name: 'DEE-龙仔厝（ICE专属）', status: 'confirmed', market: 'TH',
+    marketEvidence: {
+      source: 'user_confirmation',
+      method: 'confirmed_warehouse_assignment',
+      reference: 'P5-SY8D',
+      confirmedOn: '2026-12-03',
+    },
+  },
   { externalId: '52074', name: 'DEE泰国海外仓(曼谷仓）', status: 'confirmed', market: 'TH', token: '泰国' },
   { externalId: '54409', name: 'PH-彩妆日均万单简简单单仓', status: 'confirmed', market: 'PH', token: 'PH' },
   { externalId: '53252', name: '印尼-DEE仓库', status: 'confirmed', market: 'ID', token: '印尼' },
@@ -279,14 +287,14 @@ async function seedInventory(owner, evidence) {
 
   const warehouseIds = [];
   for (const warehouse of BIGSELLER_WAREHOUSES) {
-    const marketEvidence = warehouse.market
+    const marketEvidence = warehouse.marketEvidence ?? (warehouse.market
       ? {
         source: 'bigseller_warehouse_name',
         token: warehouse.token,
         method: 'exact_country_or_market_token',
         note: '市场只从仓库名称中明确出现的国家/市场词读取；未出现则保持待确认，不猜值',
       }
-      : {};
+      : {});
     const row = (await owner.query(
       `INSERT INTO catalog.inventory_warehouse (account_id, external_warehouse_id, external_name, normalized_name, status, evidence, market, market_evidence)
        VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8::jsonb)
