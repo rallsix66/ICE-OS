@@ -80,10 +80,12 @@ export interface InventoryReaderSession {
  * - 成员：必须有「库存查看」，可见仓与金额都由服务端 read_my_inventory_access 给出；
  *   数据库侧读函数同样按被授予的仓过滤（见 db/catalog/043_permissions_v1.sql）。
  */
-export async function requireInventoryReader(): Promise<InventoryReaderSession> {
+export async function requireInventoryReader(source: 'overseas' | 'either' = 'overseas'): Promise<InventoryReaderSession> {
   const actor = await requireActiveAuth();
   const access = await getMyInventoryAccess();
-  if (!access || !access.canViewInventory) throw new Error('CATALOG_FORBIDDEN');
+  if (!access || (!access.canViewInventory && (source !== 'either' || !access.canViewDomesticInventory))) {
+    throw new Error('CATALOG_FORBIDDEN');
+  }
   return {
     identity: { profileUserId: actor.id },
     access,
@@ -186,9 +188,10 @@ export async function getInventoryItem(
  */
 export async function getMemberItemAmounts(
   identity: DbIdentity,
+  source: 'overseas' | 'domestic' = 'overseas',
 ): Promise<Map<string, PreparedFinancial | null>> {
   const raw = await callReadRpc<Record<string, PreparedFinancial | null> | null>(
-    identity, 'catalog.read_member_item_amounts', []);
+    identity, source === 'overseas' ? 'catalog.read_member_item_amounts' : 'catalog.read_member_domestic_item_amounts', []);
   return new Map(Object.entries(raw ?? {}));
 }
 

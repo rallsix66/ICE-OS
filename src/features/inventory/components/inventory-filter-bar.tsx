@@ -14,8 +14,8 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 const SOURCE_OPTIONS = [
   { value: 'all', label: '全部' },
-  { value: 'overseas', label: 'BigSeller' },
-  { value: 'domestic', label: '聚水潭' },
+  { value: 'overseas', label: '海外库存（BigSeller）' },
+  { value: 'domestic', label: '国内库存（聚水潭）' },
 ];
 
 /**
@@ -30,12 +30,13 @@ export function InventoryFilterBar({
   total,
   pendingEntry,
   suggestEntry,
-  allowDomestic = true,
+  allowDomestic,
+  allowOverseas,
 }: {
   query: InventoryQueryState;
   warehouses: InventoryWarehouseDto[];
-  /** 是否允许切到国内（聚水潭）冻结快照：仅管理员可用，成员只看海外库存。 */
-  allowDomestic?: boolean;
+  allowDomestic: boolean;
+  allowOverseas: boolean;
   /** 当前视图的列定义与布局状态（显示列菜单与表格共用）。 */
   columns: TableColumn[];
   controls: TableControls;
@@ -59,6 +60,11 @@ export function InventoryFilterBar({
   }, [query.q]);
 
   const domesticScope = query.source === 'domestic';
+  const sourceOptions = SOURCE_OPTIONS.filter(({ value }) => {
+    if (value === 'domestic') return allowDomestic;
+    if (value === 'overseas') return allowOverseas;
+    return allowDomestic && allowOverseas;
+  });
   const warehouseOptions = [
     { value: 'all', label: '全部仓库' },
     ...warehouses
@@ -184,7 +190,8 @@ export function InventoryFilterBar({
         <SelectMenu
           value={query.source}
           onChange={onSourceChange}
-          options={allowDomestic ? SOURCE_OPTIONS : SOURCE_OPTIONS.filter((option) => option.value !== 'domestic')}
+          options={sourceOptions}
+          disabled={sourceOptions.length === 1}
           ariaLabel="来源范围"
           testId="inventory-source-scope"
         />

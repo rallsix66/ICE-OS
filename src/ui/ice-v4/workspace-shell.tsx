@@ -21,11 +21,10 @@ type NavItem = {
   label: string;
   icon: typeof Package;
   match?: (pathname: string) => boolean;
-  /** admin：只有管理员看得到；inventory：有库存查看权限（管理员或成员）即可；
-   *  shipment：有物流在途权限（管理员或至少获授一个物流市场）即可。
-   *  经营总览对全部启用账号可见：成员看到自己获授权范围的版本。 */
-  requires?: 'admin' | 'inventory' | 'shipment';
+  requires?: 'admin' | keyof MemberMenus;
 };
+
+type MemberMenus = Record<'inventory' | 'shipment' | 'catalog' | 'operations' | 'sync', boolean>;
 
 /**
  * 一级常驻导航：经营总览 → 商品库 → 商品库存 → 物流在途 → 操作记录 → 数据同步。
@@ -43,7 +42,7 @@ const NAV: NavItem[] = [
     href: '/dashboard/catalog',
     label: 'ICE 商品库',
     icon: Package,
-    requires: 'admin',
+    requires: 'catalog',
     match: (pathname) =>
       pathname === '/dashboard/catalog'
       || /^\/dashboard\/catalog\/[0-9a-f-]{36}$/i.test(pathname)
@@ -65,13 +64,13 @@ const NAV: NavItem[] = [
     href: '/dashboard/operations',
     label: '操作记录',
     icon: History,
-    requires: 'admin',
+    requires: 'operations',
   },
   {
     href: '/dashboard/sync',
     label: '数据同步',
     icon: RefreshCw,
-    requires: 'admin',
+    requires: 'sync',
   },
   {
     href: '/dashboard/permissions',
@@ -121,24 +120,17 @@ export function IceV4WorkspaceShell({
   displayName,
   roleName,
   isAdmin,
-  canViewInventory,
-  canViewShipment,
+  menus,
   children,
 }: {
   displayName: string;
   roleName: string;
   isAdmin: boolean;
-  canViewInventory: boolean;
-  canViewShipment: boolean;
+  menus: MemberMenus;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const items = NAV.filter((item) => {
-    if (item.requires === 'admin') return isAdmin;
-    if (item.requires === 'inventory') return isAdmin || canViewInventory;
-    if (item.requires === 'shipment') return isAdmin || canViewShipment;
-    return true;
-  });
+  const items = NAV.filter(({ requires }) => isAdmin || !requires || (requires !== 'admin' && menus[requires]));
   const currentRole = roleLabel(roleName);
   const active = resolveActive(pathname, items) ?? items[0];
   const currentPage = pageLabel(pathname, active?.label ?? '工作台');

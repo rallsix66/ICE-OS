@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { callAppRpc, withAppDb } from '@/lib/database/app-db';
 import { getAccessAccount, requireAccessAdmin } from './reads';
 import { deleteAuthAccount, provisionAuthAccount, setAuthAccountPassword } from './auth-accounts';
-import { isFeishuAccountEmail, type AccessAccountDetailDto, type AccessRoleDto } from '../types';
+import { isFeishuAccountEmail, type AccessAccountDetailDto, type AccessRoleDto, type RolePermissions } from '../types';
 
 /**
  * 权限设置 v1 的写入动作（角色 / 账号 / 范围 / 启停 / 重置密码）。
@@ -115,14 +115,10 @@ export async function getAccessAccountDetailAction(
   }
 }
 
-export async function saveAccessRoleAction(input: {
+export async function saveAccessRoleAction(input: RolePermissions & {
   roleId: string | null;
   name: string;
   description: string;
-  canViewInventory: boolean;
-  canViewAmount: boolean;
-  canSuggestInventoryMapping: boolean;
-  canViewShipmentValue: boolean;
 }): Promise<AccessRoleSaveResult> {
   return perform(async () => {
     const identity = await requireAccessAdmin();
@@ -132,9 +128,23 @@ export async function saveAccessRoleAction(input: {
     const canViewInventory = input.canViewInventory === true;
     const canViewAmount = canViewInventory && input.canViewAmount === true;
     const canSuggestInventoryMapping = canViewInventory && input.canSuggestInventoryMapping === true;
-    const canViewShipmentValue = input.canViewShipmentValue === true;
-    const { role } = await callAppRpc<{ role: SavedAccessRole }>(identity, 'catalog.save_access_role',
-      [roleId, name, description, canViewInventory, canViewAmount, canSuggestInventoryMapping, canViewShipmentValue]);
+    const canViewDomesticInventory = input.canViewDomesticInventory === true;
+    const canViewShipment = input.canViewShipment === true;
+    const { role } = await callAppRpc<{ role: SavedAccessRole }>(identity, 'catalog.save_access_role', [
+      roleId,
+      name,
+      description,
+      canViewInventory,
+      canViewAmount,
+      canSuggestInventoryMapping,
+      canViewShipment && input.canViewShipmentValue === true,
+      canViewDomesticInventory,
+      canViewDomesticInventory && input.canViewDomesticInventoryValue === true,
+      canViewShipment,
+      input.canViewCatalog === true,
+      input.canViewOperations === true,
+      input.canViewSync === true,
+    ]);
     return role;
   });
 }

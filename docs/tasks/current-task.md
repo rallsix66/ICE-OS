@@ -39,6 +39,14 @@
 
 真实联调使用 Cloudflare Quick Tunnel 指向隔离 Web `3126` 和空业务库。飞书已保存完整临时回调，应用所有者完成两次授权并返回 `/dashboard` 的「暂无业务授权」。隔离库回读只有 1 个飞书账号和 1 个启用的普通成员资料，业务角色、仓库、物流市场授权均为 0。飞书授权页仅请求用户身份标识，飞书令牌未持久保存。应用仍为待上线，现役 3011 仍用密码登录。临时隧道保持运行，重建时同步更新飞书回调和试点登录地址。
 
+### 首次登录管理员预授权
+
+预授权按 ICEOS 对应飞书应用的成员 `open_id` 配置。名单匹配的成员首次飞书登录时直接创建系统管理员账号，未匹配的成员仍以普通成员开户。现有账号的角色通过已有的后台维护流程处理。
+
+准备实例时会安装 [062 迁移](../../db/catalog/062_feishu_admin_preauthorizations.sql)。由实例维护人员将待生效的 `open_id` 写入私有 JSON 数组文件，然后执行 `node scripts/catalog/configure-feishu-admins.mjs --instance-dir <存放 catalog-instance.json 和 env.catalog.json 的目录> --open-ids-file <私有名单文件>`。名单文件替换所有待生效记录，传入 `[]` 清空待生效记录。已开通的系统管理员及其开通记录保留。每次配置回报待生效、已通过名单开通及已有账号需另行处理的人数。
+
+请用 ICEOS 实际登录的飞书应用查询 `open_id`。不同应用对同一个人返回的标识可以不同。 [飞书获取 Open ID 指引](https://open.feishu.cn/document/faq/trouble-shooting/how-to-obtain-openid)
+
 ## 先前任务记录
 
 > 2026-11-27 最新，四项功能补修及新版权限设置已切换本机现役 3011，BUILD **`izUR_f4P1wnTl3IsKwKCi`**。现役备份、三条验收对应撤回、124 条价格观察时间恢复及页面复测见 [四项功能 §7](four-features-20261126.md#7-2026-11-27-补修并切换现役)。按用户要求暂不启动数据同步。

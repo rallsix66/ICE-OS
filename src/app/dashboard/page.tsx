@@ -4,6 +4,7 @@ import { getCurrentActiveUser } from '@/lib/auth';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { classifyReadFailure } from '@/features/inventory/model';
+import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { BusinessOverviewPage } from '@/features/overview/components/business-overview-page';
 import { getBusinessOverviewData } from '@/features/overview/server/reads';
 import { MemberOverviewPage } from '@/features/member-overview/components/member-overview-page';
@@ -17,8 +18,7 @@ export const metadata: Metadata = { title: '经营总览' };
  * /dashboard 经营总览（登录后的默认首页）。
  *
  * - 管理员：查看三阶段库存与货值、海外市场分布和待处理事项；
- * - 成员：只渲染「成员经营总览 v1」——海外库存按获授仓库汇总、物流按获授市场汇总，
- *   两块分别读取、分别失败；只获授一类时只显示可用板块，两类都无授权显示空态；
+ * - 成员：国内库存按获授快照展示，海外库存按获授仓库汇总，物流按获授市场汇总；
  * - 成员不再被重定向到商品库存/物流页，登录后就在 /dashboard 看自己负责的货。
  */
 export default async function DashboardHomePage() {
@@ -42,7 +42,7 @@ export default async function DashboardHomePage() {
     }
     const canViewInventory = access.canViewInventory && access.warehouses.length > 0;
     const canViewShipment = access.canViewShipment && access.shipmentMarkets.length > 0;
-    if (!canViewInventory && !canViewShipment) {
+    if (!access.canViewDomesticInventory && !canViewInventory && !canViewShipment) {
       return (
         <MemberOverviewPage
           canViewInventory={false}
@@ -52,11 +52,15 @@ export default async function DashboardHomePage() {
         />
       );
     }
-    const sections = await getMemberOverviewSections({ ...access, canViewInventory, canViewShipment });
+    const [sections, domestic] = await Promise.all([
+      getMemberOverviewSections({ ...access, canViewInventory, canViewShipment }),
+      access.canViewDomesticInventory ? getInventoryDomesticSnapshot({ profileUserId: actor.id }) : null,
+    ]);
     return (
       <MemberOverviewPage
         canViewInventory={canViewInventory}
         canViewShipment={canViewShipment}
+        domestic={domestic}
         inventory={sections.inventory}
         shipment={sections.shipment}
       />

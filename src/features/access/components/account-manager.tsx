@@ -48,10 +48,16 @@ type DialogState =
   | null;
 
 const ROLE_CAPABILITIES = [
-  ['canViewInventory', '库存查看'],
-  ['canViewAmount', '库存金额查看'],
+  ['canViewDomesticInventory', '国内库存'],
+  ['canViewDomesticInventoryValue', '国内库存金额'],
+  ['canViewInventory', '海外库存'],
+  ['canViewAmount', '海外库存金额'],
   ['canSuggestInventoryMapping', '提交库存 SKU 对应建议'],
+  ['canViewShipment', '物流在途'],
   ['canViewShipmentValue', '查看在途货值'],
+  ['canViewCatalog', 'ICE 商品库'],
+  ['canViewOperations', '操作记录'],
+  ['canViewSync', '数据同步'],
 ] as const;
 
 /**
@@ -185,7 +191,7 @@ export function AccountManager({
               <tr>
                 <th>姓名 / 登录账号</th>
                 <th>角色</th>
-                <th>库存金额</th>
+                <th>海外库存金额</th>
                 <th>海外仓库</th>
                 <th>物流市场</th>
                 <th>状态</th>
@@ -502,13 +508,21 @@ function AccountDialog({
 
           <Tabs.Panel value="scope" className={accountStyles.tabPanel}>
             <section className={accountStyles.scopeSection}>
+              <h3 className={accountStyles.sectionTitle}><Warehouse size={16} aria-hidden="true" /> 国内库存</h3>
+              <p className={accountStyles.caption}>
+                {selectedRole?.canViewDomesticInventory
+                  ? '所选角色可查看整份聚水潭库存快照。'
+                  : '国内库存由所选角色的「国内库存」权限控制。'}
+              </p>
+            </section>
+            <section className={accountStyles.scopeSection}>
               <div className={accountStyles.sectionHeader}>
                 <div>
                   <h3 className={accountStyles.sectionTitle}><Warehouse size={16} aria-hidden="true" /> 海外仓库</h3>
                   <p className={accountStyles.caption}>
                     {selectedRole?.canViewInventory
                       ? '选择成员可以查看库存的仓库。'
-                      : '仓库授权在角色开启库存查看后生效。'}
+                      : '仓库授权在角色开启海外库存后生效。'}
                   </p>
                 </div>
                 <span className={accountStyles.selectionCount}>已选 {selected.length} 个仓</span>
@@ -549,7 +563,11 @@ function AccountDialog({
               <div className={accountStyles.sectionHeader}>
                 <div>
                   <h3 className={accountStyles.sectionTitle}><Truck size={16} aria-hidden="true" /> 物流市场</h3>
-                  <p className={accountStyles.caption} data-testid="account-logistics-hint">单独选择成员可以查看在途货票的市场。</p>
+                  <p className={accountStyles.caption} data-testid="account-logistics-hint">
+                    {selectedRole?.canViewShipment
+                      ? '单独选择成员可以查看在途货票的市场。'
+                      : '市场授权在角色开启物流在途后生效。'}
+                  </p>
                 </div>
                 <span className={accountStyles.selectionCount}>已选 {selectedMarkets.length} 个市场</span>
               </div>

@@ -28,6 +28,7 @@ import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domest
 import { requireCatalogAdmin } from '@/features/catalog/authorization';
 import { catalogRepository } from '@/features/catalog/repository';
 import { adoptedUnitCostFromFinancial } from '@/features/catalog/local-display/adopted-price';
+import type { PreparedFinancial } from '@/features/catalog/types';
 import type {
   InventoryDomesticSnapshotDto,
   InventoryItemDetailDto,
@@ -65,6 +66,19 @@ function shortFailure(error: unknown): string | null {
   return '网络或传输异常';
 }
 
+async function readInventoryCosts(readAmounts: () => Promise<ReadonlyMap<string, PreparedFinancial | null>>) {
+  const costs: Record<string, string> = {};
+  try {
+    for (const [itemId, financial] of await readAmounts()) {
+      const cost = adoptedUnitCostFromFinancial(financial);
+      if (cost.state === 'priced') costs[itemId] = cost.amountCny;
+    }
+  } catch {
+    // 金额权限仍有效，成本读取失败时行货值显示“—”。
+  }
+  return costs;
+}
+
 /**
  * 商品库存页：默认「仓库明细」，同一入口切「商品汇总」。
  *
@@ -83,71 +97,68 @@ export default async function InventoryPage({
 
   let reader;
   try {
-    reader = await requireInventoryReader();
+    reader = await requireInventoryReader('either');
   } catch (error) {
-    return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard/catalog" backLabel="返回 ICE 商品库" />;
+    return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard" backLabel="返回经营总览" />;
   }
   const identity = reader.identity;
   const isAdmin = reader.isAdmin;
+  const allowOverseas = isAdmin || reader.access.canViewInventory;
+  const allowDomestic = isAdmin || reader.access.canViewDomesticInventory;
   const parsed = parseInventorySearchParams(toUrlSearchParams(sp));
-  // 国内冻结快照本包仍只给管理员看：成员的来源范围固定为「仅海外」（不显示国内，也不请求国内数据）。
-  const query: InventoryQueryState = isAdmin
-    ? parsed
-    : { ...parsed, source: parsed.source === 'overseas' ? parsed.source : 'overseas' };
-
-  // 估算货值：管理员沿用 catalog 的 amount:read；成员只用角色里的「库存金额查看」，
-  // 由数据库按授权仓商品返回采用成本（不再借用管理员专用的全商品成本查询）。
-  // 成本只在服务端参与排序与当前页行货值计算；页面不接收单位成本表。
-  // 无金额权限时不读成本、不传该列（merge 不收到 costMap，行上也不出现货值字段）。
-  let amountAllowed = false;
-  if (isAdmin) {
-    try {
-      await requireCatalogAdmin('amount:read');
-      amountAllowed = true;
-    } catch {
-      amountAllowed = false;
-    }
-  } else {
-    amountAllowed = reader.canViewAmount;
+  if (parsed.snapshot && !allowOverseas) {
+    return <ReadFailurePanel kind="forbidden" backHref="/dashboard/inventory?source=domestic" backLabel="返回国内库存" />;
   }
-  const inventoryCostMap: Record<string, string> = {};
-  if (amountAllowed && !query.snapshot) {
-    try {
-      const batch = isAdmin
-        ? await catalogRepository.baselineAmountsMap(identity)
-        : await getMemberItemAmounts(identity);
-      for (const [itemId, financial] of batch) {
-        const cost = adoptedUnitCostFromFinancial(financial);
-        if (cost.state === 'priced') inventoryCostMap[itemId] = cost.amountCny;
-      }
-    } catch {
-      /* 成本读取失败：列保留，金额按缺成本显示“—”。 */
-    }
-  }
+  const query: InventoryQueryState = {
+    ...parsed,
+    source: allowDomestic && allowOverseas ? parsed.source : allowDomestic ? 'domestic' : 'overseas',
+  };
 
-  // 国内表格快照没有仓库/市场维度：选择「仅国内」时不再把海外仓/市场条件带进国内查询。
+  // 国内表格快照没有仓库/市场维度，只按商品筛选。
   const domesticScope = query.source === 'domestic';
   const warehouseFilter = domesticScope ? 'all' : query.warehouse;
   const marketFilter = domesticScope ? 'all' : query.market;
+  const includeOverseas = allowOverseas && !domesticScope && !query.snapshot;
+  const includeDomestic = allowDomestic && !query.snapshot
+    && domesticIncludedInScope({ source: query.source, warehouse: warehouseFilter, market: marketFilter });
+  const readDomesticAmount = includeDomestic && (query.view === 'warehouse' || domesticScope);
 
-  const [warehouseSettled, summarySettled, domesticSettled, overviewSettled] = await Promise.allSettled([
-    query.view === 'warehouse' && !query.snapshot
-      ? getInventoryWarehouseRows(identity, { q: query.q, warehouse: warehouseFilter, market: marketFilter })
-      : Promise.resolve(null),
-    query.view === 'product' && !query.snapshot
-      // 商品汇总在服务端按完整筛选范围计算；这里取全量后与国内快照合并，再统一切页。
-      ? getInventoryProductSummary(identity, {
-        q: query.q,
-        warehouse: warehouseFilter,
-        market: marketFilter,
-        limit: 200,
-        offset: 0,
-      })
-      : Promise.resolve(null),
-    // 历史快照只读已发布批次，不合并国内冻结快照，也不影响当前库存视图。
-    // 国内快照只对管理员读取；成员页面不请求、不显示国内数据。
-    query.snapshot || !isAdmin ? Promise.resolve(null) : getInventoryDomesticSnapshot(identity),
-    isAdmin ? getInventorySyncOverview(identity) : Promise.resolve(null),
+  // 预估货值只使用当前来源获授的成本，查询和排序都在服务端。
+  let adminAmountAllowed = false;
+  if (isAdmin && !query.snapshot) {
+    try {
+      await requireCatalogAdmin('amount:read');
+      adminAmountAllowed = true;
+    } catch {
+      // 数量仍可读。
+    }
+  }
+  const overseasAmountAllowed = includeOverseas && (isAdmin ? adminAmountAllowed : reader.canViewAmount);
+  const domesticAmountAllowed = readDomesticAmount && (isAdmin ? adminAmountAllowed : reader.access.canViewDomesticInventoryValue);
+  const adminCosts = isAdmin && (overseasAmountAllowed || domesticAmountAllowed)
+    ? readInventoryCosts(() => catalogRepository.baselineAmountsMap(identity))
+    : undefined;
+
+  const [[warehouseSettled, summarySettled, domesticSettled, overviewSettled], overseasCostMap, domesticCostMap] = await Promise.all([
+    Promise.allSettled([
+      query.view === 'warehouse' && includeOverseas
+        ? getInventoryWarehouseRows(identity, { q: query.q, warehouse: warehouseFilter, market: marketFilter })
+        : Promise.resolve(null),
+      query.view === 'product' && (includeOverseas || (isAdmin && includeDomestic))
+        // 取完整商品汇总与国内快照合并后统一切页，管理员的国内视图沿用商品汇总中的主档字段。
+        ? getInventoryProductSummary(identity, {
+          q: query.q,
+          warehouse: warehouseFilter,
+          market: marketFilter,
+          limit: 200,
+          offset: 0,
+        })
+        : Promise.resolve(null),
+      includeDomestic ? getInventoryDomesticSnapshot(identity) : Promise.resolve(null),
+      isAdmin ? getInventorySyncOverview(identity) : Promise.resolve(null),
+    ]),
+    overseasAmountAllowed ? adminCosts ?? readInventoryCosts(() => getMemberItemAmounts(identity)) : undefined,
+    domesticAmountAllowed ? adminCosts ?? readInventoryCosts(() => getMemberItemAmounts(identity, 'domestic')) : undefined,
   ]);
 
   const viewFailure = query.view === 'warehouse' ? warehouseSettled : summarySettled;
@@ -157,8 +168,8 @@ export default async function InventoryPage({
     return (
       <ReadFailurePanel
         kind={classifyReadFailure(viewFailure.reason)}
-        backHref="/dashboard/catalog"
-        backLabel="返回 ICE 商品库"
+        backHref={isAdmin ? '/dashboard/catalog' : '/dashboard'}
+        backLabel={isAdmin ? '返回 ICE 商品库' : '返回经营总览'}
         extra={(
           <p style={{ margin: '10px 0 0', color: '#8d98a8', fontSize: '12px' }}>
             {invalidFilter
@@ -175,14 +186,15 @@ export default async function InventoryPage({
   // 可见仓库：管理员取同步范围里的参与仓；成员取账号被授予的仓（服务端已按授权范围返回）。
   const warehouses: InventoryWarehouseDto[] = isAdmin
     ? (overview?.warehouses ?? [])
-    : reader.access.warehouses.map((warehouse) => ({
+    : (allowOverseas ? reader.access.warehouses : []).map((warehouse) => ({
       id: warehouse.id,
       externalId: warehouse.externalId,
       name: warehouse.name,
       status: 'confirmed',
       market: warehouse.market,
     }));
-  const scopeEmpty = isAdmin ? overview?.scope.empty === true : reader.access.scopeEmpty;
+  const scopeEmpty = allowOverseas && !domesticScope
+    && (isAdmin ? overview?.scope.empty === true : reader.access.scopeEmpty);
 
   // 历史快照：只读选定海外仓的已发布批次；默认该仓最新批次。
   // 明确 snapBatch 时独立读取这一批并核对所属仓，不依赖它是否落在当前批次列表页；
@@ -323,15 +335,16 @@ export default async function InventoryPage({
       query: { ...query, warehouse: warehouseFilter, market: marketFilter },
       overseas: overseasRows,
       domestic,
-      costMap: amountAllowed ? inventoryCostMap : undefined,
+      costMap: overseasCostMap,
+      domesticCostMap,
     })
     : null;
-  const mergedSummary = query.view === 'product' && productSummary
+  const mergedSummary = query.view === 'product'
     ? mergeProductSummary({
       query: { ...query, warehouse: warehouseFilter, market: marketFilter },
       summary: productSummary,
       domestic,
-      costMap: amountAllowed ? inventoryCostMap : undefined,
+      costMap: domesticScope ? domesticCostMap : overseasCostMap,
     })
     : null;
 
@@ -345,15 +358,13 @@ export default async function InventoryPage({
   // 国内详情只用国内冻结记录（原数量/编码/文件日期），不混入海外各仓，也不提供 BS 对应动作。
   // 取数与显示复用列表的有效范围：仅国内可以；全部来源只在未限定海外仓/市场时分区展示；
   // 仅海外、或任意明确的海外仓/市场（含未知市场）筛选时不带国内，与列表/列/计数同一判断。
-  const domesticDetailRows = query.item
-    && domestic
-    && domesticIncludedInScope({ source: query.source, warehouse: warehouseFilter, market: marketFilter })
+  const domesticDetailRows = query.item && domestic
     ? (domestic.rows ?? []).filter((row) => row.itemId === query.item)
     : [];
 
   // 仓库行详情直接用行内事实（数量/占用/来源时间/状态），不再多读一次；
   // 商品汇总行详情才需要按标准商品读取当前范围的各仓库存。旧式 ?item= 直链（不在当前页）也走这条。
-  const needsItemDetail = Boolean(query.item) && !detailRow && !domesticScope;
+  const needsItemDetail = Boolean(query.item) && !detailRow && includeOverseas;
   let itemDetail: InventoryItemDetailDto | null = null;
   let itemError: string | null = null;
   if (needsItemDetail) {
@@ -398,23 +409,24 @@ export default async function InventoryPage({
       effectiveFilters={{ warehouse: warehouseFilter, market: marketFilter }}
       warehouses={warehouses}
       scopeEmpty={scopeEmpty}
-      allowDomestic={isAdmin}
+      allowDomestic={allowDomestic}
+      allowOverseas={allowOverseas}
       warehouseRows={warehouseRows}
       productSummary={mergedSummary}
       warehouseStates={warehouseStates}
-      domestic={domestic}
+      domestic={domestic ? { available: domestic.available, reason: domestic.reason } : null}
       domesticDetailRows={domesticDetailRows}
       detailRow={detailRow}
       itemDetail={itemDetail}
       itemError={itemError}
       pending={overview?.pendingAction ?? null}
       pendingEntry={pendingEntry}
-      suggestEntry={!isAdmin && reader.access.canSuggestInventoryMapping ? <InventorySuggestionEntry /> : null}
+      suggestEntry={!isAdmin && includeOverseas && reader.access.canSuggestInventoryMapping ? <InventorySuggestionEntry /> : null}
       viewer={viewer}
       sourceBinding={sourceBinding}
       sourceBindingError={sourceBindingError}
       bindingReady={Boolean(bindingTarget)}
-      showValue={amountAllowed}
+      showValue={Boolean(overseasCostMap || domesticCostMap)}
       snapshot={{
         warehouseId: snapshotWarehouseId,
         warehouseSelectionLost: snapshotWarehouseSelectionLost,

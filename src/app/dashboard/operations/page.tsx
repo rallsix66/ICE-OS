@@ -1,4 +1,8 @@
 import type { Metadata } from 'next';
+import { getCurrentActiveUser } from '@/lib/auth';
+import { getMyInventoryAccess } from '@/features/access/server/reads';
+import { getMemberOperationRecords } from '@/features/access/server/member-menu-reads';
+import { MemberOperationsView } from '@/features/operations/components/member-operations-view';
 import {
   buildOperationHref,
   operationDateBounds,
@@ -47,6 +51,22 @@ export default async function OperationsPage({
   const sp = await searchParams;
   const query = parseOperationSearchParams(toUrlSearchParams(sp));
   const bounds = operationDateBounds(query);
+
+  const activeUser = await getCurrentActiveUser().catch(() => null);
+  if (!activeUser) return <OperationsUnavailable kind="forbidden" />;
+  if (activeUser.roleName !== 'admin') {
+    const access = await getMyInventoryAccess().catch(() => null);
+    if (access?.canViewOperations !== true) return <OperationsUnavailable kind="forbidden" />;
+    const ownQuery = { ...query, category: 'all' as const, actor: '' };
+    if (bounds.invalid) return <MemberOperationsView query={ownQuery} page={null} rangeInvalid readError={false} />;
+    let page;
+    try {
+      page = await getMemberOperationRecords({ profileUserId: activeUser.id }, { ...bounds, search: query.q, page: query.page });
+    } catch {
+      return <MemberOperationsView query={ownQuery} page={null} rangeInvalid={false} readError />;
+    }
+    return <MemberOperationsView query={ownQuery} page={page} rangeInvalid={false} readError={false} />;
+  }
 
   let identity;
   try {

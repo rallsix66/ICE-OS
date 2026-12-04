@@ -278,14 +278,14 @@ export function mergeWarehouseRowsPage(input: {
   overseas: InventoryWarehouseRowsDto | null;
   domestic: InventoryDomesticSnapshotDto | null;
   /**
-   * itemId → 当前采用单位成本；无金额权限时传 undefined。
+   * 海外商品 → 当前采用单位成本；无金额权限时传 undefined。
    * 成本只用于服务端排序和当前页行货值，不进入页面 props。
    */
   costMap?: InventoryCostMap;
+  domesticCostMap?: InventoryCostMap;
 }): WarehouseRowsPageResult {
-  const { query, overseas, domestic } = input;
-  const valueEnabled = input.costMap !== undefined;
-  const costMap = input.costMap ?? {};
+  const { query, overseas, domestic, costMap, domesticCostMap } = input;
+  const costsForRow = (row: InventoryWarehouseRowDto) => row.source === 'domestic' ? domesticCostMap : costMap;
   const overseasIncluded = query.source !== 'domestic';
   const domesticAvailable = Boolean(domestic?.available);
   // 国内快照没有仓库/市场维度：有仓/市场下钻时国内行不混入（避免与所选范围矛盾）。
@@ -312,8 +312,8 @@ export function mergeWarehouseRowsPage(input: {
   // URL 排序：先对合并后的全量行排序，再切页（空值最后、稳定）。
   if (query.sort === 'value') {
     merged.sort((a, b) => compareValueScaled(
-      estimateValueScaled(a.onHand, costMap[a.itemId ?? '']),
-      estimateValueScaled(b.onHand, costMap[b.itemId ?? '']),
+      estimateValueScaled(a.onHand, costsForRow(a)?.[a.itemId ?? '']),
+      estimateValueScaled(b.onHand, costsForRow(b)?.[b.itemId ?? '']),
       query.sortDir,
     ));
   } else if (query.sort) {
@@ -329,12 +329,10 @@ export function mergeWarehouseRowsPage(input: {
   const offset = (page - 1) * limit;
   // 先在全量行上排序，再切页；只为当前结果行附上显示文本（不把成本表交给客户端）。
   const pageRows = merged.slice(offset, offset + limit);
-  const rows = valueEnabled
-    ? pageRows.map((row) => ({
-      ...row,
-      estimatedValueText: estimatedValueText(row.onHand, costMap[row.itemId ?? '']),
-    }))
-    : pageRows;
+  const rows = pageRows.map((row) => {
+    const costs = costsForRow(row);
+    return costs ? { ...row, estimatedValueText: estimatedValueText(row.onHand, costs[row.itemId ?? '']) } : row;
+  });
   const domesticFileDates = [...new Set(domesticSourceRows.map((row) => row.fileDate ?? '').filter(Boolean))].sort();
 
   return {
@@ -448,7 +446,7 @@ export interface ProductSummaryMergeResult {
  */
 export function mergeProductSummary(input: {
   query: DualQueryInput;
-  summary: InventoryProductSummaryDto;
+  summary: InventoryProductSummaryDto | null;
   domestic: InventoryDomesticSnapshotDto | null;
   /**
    * itemId → 当前采用单位成本；无金额权限时传 undefined。
@@ -476,7 +474,8 @@ export function mergeProductSummary(input: {
     byItem.set(row.itemId, list);
   }
 
-  const summaryById = new Map(summary.rows.map((row) => [row.itemId, row]));
+  const overseasSummaryRows = summary?.rows ?? [];
+  const summaryById = new Map(overseasSummaryRows.map((row) => [row.itemId, row]));
   const search = (query.q ?? '').trim().toLowerCase();
   const matchesText = (value: string | null | undefined): boolean =>
     !search || (typeof value === 'string' && value.toLowerCase().includes(search));
@@ -487,7 +486,7 @@ export function mergeProductSummary(input: {
   const rows: InventoryProductSummaryRowDto[] = [];
 
   if (!domesticOnlyScope) {
-    for (const base of summary.rows) {
+    for (const base of overseasSummaryRows) {
       rows.push({ ...base, domestic: domesticIncluded ? buildDomesticCell(byItem.get(base.itemId) ?? []) : null });
     }
   }
@@ -558,7 +557,7 @@ export function mergeProductSummary(input: {
     ? []
     : summaryMarketColumns({
       marketCells: rows.flatMap((row) => row.marketCells),
-      marketOptions: summary.marketOptions ?? [],
+      marketOptions: summary?.marketOptions ?? [],
       marketFilter: query.market,
     });
   const hasUnknownMarket = domesticOnlyScope
@@ -598,8 +597,8 @@ export function mergeProductSummary(input: {
     marketColumns,
     hasUnknownMarket,
     domesticItemCount,
-    overseasItemCount: domesticOnlyScope ? 0 : summary.rows.length,
-    unmappedOverseasRows: domesticOnlyScope ? 0 : summary.unmappedOverseasRows,
+    overseasItemCount: domesticOnlyScope ? 0 : overseasSummaryRows.length,
+    unmappedOverseasRows: domesticOnlyScope ? 0 : (summary?.unmappedOverseasRows ?? 0),
   };
 }
 

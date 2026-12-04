@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { getCurrentActiveUser } from '@/lib/auth';
+import { getMemberSyncStatus } from '@/features/access/server/member-menu-reads';
+import { MemberSyncView } from '@/features/inventory/components/member-sync-view';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { SyncView } from '@/features/inventory/components/sync-view';
 import { PriceSourceCard } from '@/features/inventory/components/price-source-card';
@@ -53,6 +56,17 @@ export default async function SyncPage({
 }) {
   const sp = await searchParams;
   const query = parseSyncSearchParams(toUrlSearchParams(sp));
+
+  const activeUser = await getCurrentActiveUser().catch(() => null);
+  if (activeUser && activeUser.roleName !== 'admin') {
+    let sources;
+    try {
+      sources = await getMemberSyncStatus({ profileUserId: activeUser.id });
+    } catch (error) {
+      return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard" backLabel="返回工作台" />;
+    }
+    return <MemberSyncView sources={sources} />;
+  }
 
   let identity;
   try {

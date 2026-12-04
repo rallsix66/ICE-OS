@@ -10,6 +10,7 @@ import type {
   AccessRoleDto,
   AccessWarehouseOptionDto,
   MyInventoryAccessDto,
+  RolePermissions,
 } from '../types';
 
 /**
@@ -58,6 +59,21 @@ function int(value: unknown): number {
   return 0;
 }
 
+function normalizeRolePermissions(row: Record<string, unknown>): RolePermissions {
+  return {
+    canViewInventory: bool(row.canViewInventory),
+    canViewAmount: bool(row.canViewAmount),
+    canViewDomesticInventory: bool(row.canViewDomesticInventory),
+    canViewDomesticInventoryValue: bool(row.canViewDomesticInventoryValue),
+    canSuggestInventoryMapping: bool(row.canSuggestInventoryMapping),
+    canViewShipment: bool(row.canViewShipment),
+    canViewShipmentValue: bool(row.canViewShipmentValue),
+    canViewCatalog: bool(row.canViewCatalog),
+    canViewOperations: bool(row.canViewOperations),
+    canViewSync: bool(row.canViewSync),
+  };
+}
+
 function normalizeRole(raw: unknown): AccessRoleDto | null {
   const row = asRecord(raw);
   const roleId = text(row.roleId);
@@ -66,10 +82,7 @@ function normalizeRole(raw: unknown): AccessRoleDto | null {
     roleId,
     name: text(row.name),
     description: textOrNull(row.description),
-    canViewInventory: bool(row.canViewInventory),
-    canViewAmount: bool(row.canViewAmount),
-    canSuggestInventoryMapping: bool(row.canSuggestInventoryMapping),
-    canViewShipmentValue: bool(row.canViewShipmentValue),
+    ...normalizeRolePermissions(row),
     presetKey: textOrNull(row.presetKey),
     accountCount: int(row.accountCount),
     updatedAt: textOrNull(row.updatedAt),
@@ -121,7 +134,7 @@ export async function requireAccessAdmin(): Promise<DbIdentity> {
   return { profileUserId: actor.id };
 }
 
-/** 当前会话的库存权限（成员导航/金额列/范围提示都用这一份）。 */
+/** 当前会话的菜单、金额与范围权限。 */
 export async function getMyInventoryAccess(): Promise<MyInventoryAccessDto | null> {
   const actor = await requireActiveAuth();
   const raw = await callReadRpc<unknown>({ profileUserId: actor.id }, 'catalog.read_my_inventory_access', []);
@@ -130,10 +143,7 @@ export async function getMyInventoryAccess(): Promise<MyInventoryAccessDto | nul
   return {
     signedIn: true,
     isAdmin: bool(row.isAdmin),
-    canViewInventory: bool(row.canViewInventory),
-    canViewAmount: bool(row.canViewAmount),
-    canSuggestInventoryMapping: bool(row.canSuggestInventoryMapping),
-    canViewShipmentValue: bool(row.canViewShipmentValue),
+    ...normalizeRolePermissions(row),
     roleName: textOrNull(row.roleName),
     warehouseCount: int(row.warehouseCount),
     scopeEmpty: bool(row.scopeEmpty),
@@ -146,7 +156,6 @@ export async function getMyInventoryAccess(): Promise<MyInventoryAccessDto | nul
         market: textOrNull(warehouse.market),
       };
     }).filter((warehouse) => warehouse.id.length > 0),
-    canViewShipment: bool(row.canViewShipment),
     shipmentMarkets: asArray(row.shipmentMarkets).map((entry) => text(entry)).filter(Boolean),
   };
 }

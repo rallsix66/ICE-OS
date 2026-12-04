@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { DetailRetryButton } from '@/features/catalog/components/detail-retry-button';
+import { MemberCatalogView } from '@/features/catalog/components/member-catalog-view';
+import { getMemberCatalogItems } from '@/features/access/server/member-menu-reads';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getCatalogListPage } from '@/features/catalog/service';
 import { getCatalogIssuePendingPreview } from '@/features/catalog/issues/service';
@@ -24,6 +26,7 @@ function classifyListFailure(error: unknown): ListFailureKind {
   const message = error instanceof Error ? error.message : '';
   if (message === 'CATALOG_UNAVAILABLE') return 'unavailable';
   if (message === 'CATALOG_FORBIDDEN') return 'forbidden';
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === '42501') return 'forbidden';
   if (message.includes('未登录') || message.includes('停用') || message.includes('无权限') || message.includes('权限')) return 'forbidden';
   return 'read_failed';
 }
@@ -78,25 +81,38 @@ export default async function CatalogPage({
 }) {
   const sp = await searchParams;
   const initialUrl: CatalogUrlState = parseCatalogSearchParams(searchParamsToUrlSearchParams(sp));
+  const activeUser = await getCurrentActiveUser().catch(() => null);
+  if (!activeUser) return <ListErrorState kind="forbidden" />;
+  if (activeUser.roleName !== 'admin') {
+    let page;
+    try {
+      page = await getMemberCatalogItems({ profileUserId: activeUser.id }, {
+        search: initialUrl.q.slice(0, 120),
+        page: initialUrl.page,
+        itemId: initialUrl.detail || undefined,
+      });
+    } catch (error) {
+      return <ListErrorState kind={classifyListFailure(error)} />;
+    }
+    return <MemberCatalogView query={initialUrl} page={page} />;
+  }
   // 经营总览「查看商品资料」直达：?pending=open 自动打开待处理弹窗一次；
   // 弹窗只是客户端 UI，不写入 URL，也不新增浏览器历史记录。
   const pendingParam = Array.isArray(sp.pending) ? sp.pending[0] : sp.pending;
   const autoOpenPending = pendingParam === 'open';
 
-  // 三个读取并行：主资料失败只进入明确错误页，不拖慢/吞掉其它读取；主资料成功时等它们完成再渲染。
-  const [listResult, activeUser, issuesPreview] = await Promise.all([
+  // 并行读取主资料与待处理预览；待处理读取失败不影响商品列表。
+  const [listResult, issuesPreview] = await Promise.all([
     getCatalogListPage(initialUrl).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     ),
-    // 只用于缓存上下文；读取失败不影响已经成功的主资料列表。
-    getCurrentActiveUser().catch(() => null),
     // 只读派生索引（不得抛错）：未启用/无权限/读取失败只影响工具栏入口提示，不影响列表本体。
     getCatalogIssuePendingPreview().catch(() => null),
   ]);
 
   const cacheContext = {
-    principalKey: activeUser?.id ?? 'anonymous',
+    principalKey: activeUser.id,
     amountAllowed: false,
     displayBasisSha256: '',
   };
@@ -129,7 +145,7 @@ export default async function CatalogPage({
   }
 
   const listCacheContext = {
-    principalKey: activeUser?.id ?? 'anonymous',
+    principalKey: activeUser.id,
     amountAllowed: list.amountAllowed,
     displayBasisSha256: list.payload?.basisDocumentSha256 ?? '',
   };

@@ -50,7 +50,8 @@ export function InventoryView({
   effectiveFilters,
   warehouses,
   scopeEmpty,
-  allowDomestic = true,
+  allowDomestic,
+  allowOverseas,
   warehouseRows,
   productSummary,
   warehouseStates,
@@ -75,12 +76,12 @@ export function InventoryView({
   warehouses: InventoryWarehouseDto[];
   /** 可见范围为 0 个仓（成员未分配范围时页面要明确说明，不显示 0 结论）。 */
   scopeEmpty: boolean;
-  /** 是否允许切到国内（聚水潭）冻结快照：仅管理员可用。 */
-  allowDomestic?: boolean;
+  allowDomestic: boolean;
+  allowOverseas: boolean;
   warehouseRows: WarehouseRowsPageResult | null;
   productSummary: ProductSummaryMergeResult | null;
   warehouseStates: InventoryWarehouseReadStateV2Dto[];
-  domestic: InventoryDomesticSnapshotDto | null;
+  domestic: Pick<InventoryDomesticSnapshotDto, 'available' | 'reason'> | null;
   domesticDetailRows: InventoryDomesticRowDto[];
   detailRow: InventoryWarehouseRowDto | null;
   itemDetail: InventoryItemDetailDto | null;
@@ -172,7 +173,7 @@ export function InventoryView({
   });
 
   // 详情里的国内分区与列表同一有效范围（明确的海外仓/市场下钻不带国内）。
-  const domesticDetailIncluded = domesticIncludedInScope({
+  const domesticDetailIncluded = allowDomestic && domesticIncludedInScope({
     source: query.source,
     warehouse: effectiveFilters.warehouse,
     market: effectiveFilters.market,
@@ -201,15 +202,17 @@ export function InventoryView({
         >
           商品汇总
         </Link>
-        <Link
-          className={`${styles.viewTab} ${query.snapshot ? styles.viewTabActive : ''}`}
-          role="tab"
-          aria-selected={query.snapshot}
-          href={snapshotHref}
-          data-testid="inventory-view-snapshot"
-        >
-          历史快照
-        </Link>
+        {allowOverseas ? (
+          <Link
+            className={`${styles.viewTab} ${query.snapshot ? styles.viewTabActive : ''}`}
+            role="tab"
+            aria-selected={query.snapshot}
+            href={snapshotHref}
+            data-testid="inventory-view-snapshot"
+          >
+            历史快照
+          </Link>
+        ) : null}
       </div>
 
       {query.snapshot ? (
@@ -238,12 +241,13 @@ export function InventoryView({
         pendingEntry={pendingEntry}
         suggestEntry={suggestEntry}
         allowDomestic={allowDomestic}
+        allowOverseas={allowOverseas}
       />
 
       {scopeEmpty || failedCount > 0 ? (
         <p className={styles.pageStatus} data-testid="inventory-status-line">
           {scopeEmpty
-            ? <span>{allowDomestic ? '参与仓库为空' : '暂无授权库存：请联系管理员分配市场与仓库'}</span>
+            ? <span>{viewer ? '参与仓库为空' : '暂无授权库存：请联系管理员分配市场与仓库'}</span>
             : null}
           {scopeEmpty && failedCount > 0 ? <span className={styles.statusSep}>·</span> : null}
           {failedCount > 0 ? <span>{failedCount} 个仓沿用上次成功数据</span> : null}
@@ -252,7 +256,7 @@ export function InventoryView({
 
       <PendingRecoveryPanel pending={pending} viewer={viewer} />
 
-      {query.view === 'warehouse' && !domestic?.available && query.source !== 'overseas' ? (
+      {query.view === 'warehouse' && domestic && !domestic.available ? (
         <p className={styles.inlineError} data-testid="inventory-domestic-failure">
           {DOMESTIC_SNAPSHOT_LABEL}未读取{domestic?.reason ? `：${domestic.reason}` : ''}
         </p>
