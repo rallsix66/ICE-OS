@@ -189,6 +189,25 @@ const DEPENDENT_SQL = [
     requires: [],
     requiresFunctions: ['catalog.read_inventory_item(uuid,text,text,boolean)'],
   },
+  {
+    path: 'db/catalog/060_role_menu_permissions.sql',
+    requires: ['catalog.access_role', 'catalog.account_access_market', 'catalog.domestic_review_decision'],
+    requiresFunctions: [
+      'catalog.read_member_item_amounts()',
+      'catalog.read_access_operation_records(uuid,timestamptz,timestamptz,text,integer,integer)',
+      'catalog.save_access_role(uuid,text,text,boolean,boolean,boolean,boolean)',
+    ],
+  },
+  {
+    path: 'db/catalog/061_member_menu_reads.sql',
+    requires: ['catalog.access_role'],
+    requiresFunctions: ['catalog.require_menu_read(text)'],
+  },
+  {
+    path: 'db/catalog/062_feishu_admin_preauthorizations.sql',
+    requires: ['p0_02_auth.account', 'p0_02_meta.ice_auth_user_map'],
+    requiresFunctions: ['p0_02_meta.provision_feishu_profile()'],
+  },
 ];
 
 async function applyCatalogSql(run) {

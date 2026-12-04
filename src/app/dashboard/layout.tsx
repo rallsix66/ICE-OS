@@ -32,8 +32,6 @@ export default async function DashboardLayout({
   // 读不到权限摘要时按系统角色兜底（管理员仍是管理员，成员不会因此多出入口）。
   const access = await getMyInventoryAccess().catch(() => null);
   const isAdmin = access?.isAdmin ?? activeUser.roleName === 'admin';
-  const canViewInventory = isAdmin || access?.canViewInventory === true;
-  const canViewShipment = isAdmin || access?.canViewShipment === true;
   const displayRole = access?.isAdmin === false && access.roleName
     ? access.roleName
     : activeUser.roleName;
@@ -43,8 +41,13 @@ export default async function DashboardLayout({
       displayName={activeUser.displayName}
       roleName={displayRole}
       isAdmin={isAdmin}
-      canViewInventory={canViewInventory}
-      canViewShipment={canViewShipment}
+      menus={{
+        inventory: access?.canViewInventory === true || access?.canViewDomesticInventory === true,
+        shipment: access?.canViewShipment === true,
+        catalog: access?.canViewCatalog === true,
+        operations: access?.canViewOperations === true,
+        sync: access?.canViewSync === true,
+      }}
     >
       <PageTransition>{children}</PageTransition>
     </IceV4WorkspaceShell>

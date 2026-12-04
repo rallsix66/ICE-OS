@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { genericOAuth } from 'better-auth/plugins/generic-oauth';
@@ -63,8 +64,11 @@ describe('飞书网页登录', () => {
     const first = await signIn();
     expect(first.headers.get('location')).toBe('/dashboard');
     expect(first.headers.getSetCookie().some((cookie) => cookie.includes('session_token='))).toBe(true);
-    expect(records.user).toEqual([expect.objectContaining({ name: '测试同事', email: expect.stringMatching(/^[a-f0-9]{64}@feishu\.invalid$/) })]);
-    expect(records.account).toEqual([expect.objectContaining({ providerId: 'feishu', accountId: expect.stringMatching(/^[a-f0-9]{64}$/) })]);
+    const accountId = createHash('sha256')
+      .update(JSON.stringify(['cli_test', 'company-tenant', 'ou_user_test']))
+      .digest('hex');
+    expect(records.user).toEqual([expect.objectContaining({ name: '测试同事', email: `${accountId}@feishu.invalid` })]);
+    expect(records.account).toEqual([expect.objectContaining({ providerId: 'feishu', accountId })]);
     expect(JSON.stringify(records.account)).not.toContain('test-user-token');
     expect(fetch).toHaveBeenNthCalledWith(1, 'https://open.feishu.cn/open-apis/authen/v2/oauth/token', expect.objectContaining({
       body: expect.stringContaining('code_verifier'),

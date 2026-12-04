@@ -189,6 +189,9 @@ async function ensureSchema(owner, evidence) {
   // 商品详情历史上一手数量（059，幂等；必须晚于 016 函数重放，也晚于 043/044 对同一函数的文本补丁）：
   // 先取原来的最近 50 条，再只对这 50 条算上一手。016 已带新查询时本文件直接跳过。
   const inventoryItemHistoryPreviousFile = 'db/catalog/059_inventory_item_history_previous.sql';
+  const roleMenuPermissionsFile = 'db/catalog/060_role_menu_permissions.sql';
+  const memberMenuReadsFile = 'db/catalog/061_member_menu_reads.sql';
+  const feishuAdminPreauthorizationsFile = 'db/catalog/062_feishu_admin_preauthorizations.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -262,6 +265,9 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, feishuLoginAccountsFile));
   applied.push(await applySql(owner, productSourceCodeAdoptionFile));
   applied.push(await applySql(owner, inventoryItemHistoryPreviousFile));
+  applied.push(await applySql(owner, roleMenuPermissionsFile));
+  applied.push(await applySql(owner, memberMenuReadsFile));
+  applied.push(await applySql(owner, feishuAdminPreauthorizationsFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

@@ -40,15 +40,21 @@ beforeEach(() => {
 });
 
 describe('saveAccessRoleAction', () => {
-  it('返回新角色以便保存后选中，并关闭依赖库存查看的权限', async () => {
+  it('独立保存菜单权限，并关闭没有对应菜单的金额与操作权限', async () => {
     const role = {
       roleId: '22222222-2222-4222-8222-222222222222',
       name: '物流角色',
       description: null,
       canViewInventory: false,
       canViewAmount: false,
+      canViewDomesticInventory: true,
+      canViewDomesticInventoryValue: true,
       canSuggestInventoryMapping: false,
-      canViewShipmentValue: true,
+      canViewShipment: false,
+      canViewShipmentValue: false,
+      canViewCatalog: true,
+      canViewOperations: false,
+      canViewSync: true,
       presetKey: null,
       updatedAt: '2026-11-27T02:41:00+00:00',
     };
@@ -60,15 +66,21 @@ describe('saveAccessRoleAction', () => {
       description: '',
       canViewInventory: false,
       canViewAmount: true,
+      canViewDomesticInventory: true,
+      canViewDomesticInventoryValue: true,
       canSuggestInventoryMapping: true,
+      canViewShipment: false,
       canViewShipmentValue: true,
+      canViewCatalog: true,
+      canViewOperations: false,
+      canViewSync: true,
     });
 
     expect(result).toEqual({ success: true, data: role });
     expect(callAppRpcMock).toHaveBeenCalledWith(
       { profileUserId: 'admin-profile' },
       'catalog.save_access_role',
-      [null, '物流角色', '', false, false, false, true],
+      [null, '物流角色', '', false, false, false, false, true, true, false, true, false, true],
     );
   });
 });

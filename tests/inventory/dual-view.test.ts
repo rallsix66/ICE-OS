@@ -564,6 +564,24 @@ describe('估算货值排序（sort=value）', () => {
     expect(page2.rows.map((row) => row.estimatedValueText)).toEqual(['¥10.00']);
   });
 
+  it('仓库明细：同款商品的国内和海外货值按来源独立授权与排序', () => {
+    const itemId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const inputs = {
+      query: query({ sort: 'value', sortDir: 'desc' }),
+      overseas: overseasRows([overseasRow({ itemId, onHand: 2 })]),
+      domestic: domesticSnapshot([domesticRow({ itemId, actualQty: 4 })]),
+    };
+    const overseasOnly = mergeWarehouseRowsPage({ ...inputs, costMap: { [itemId]: '3' } });
+    expect(overseasOnly.rows.map((row) => row.source)).toEqual(['bigseller', 'domestic']);
+    expect(overseasOnly.rows[0]?.estimatedValueText).toBe('¥6.00');
+    expect(overseasOnly.rows[1]).not.toHaveProperty('estimatedValueText');
+
+    const domesticOnly = mergeWarehouseRowsPage({ ...inputs, domesticCostMap: { [itemId]: '3' } });
+    expect(domesticOnly.rows.map((row) => row.source)).toEqual(['domestic', 'bigseller']);
+    expect(domesticOnly.rows[0]?.estimatedValueText).toBe('¥12.00');
+    expect(domesticOnly.rows[1]).not.toHaveProperty('estimatedValueText');
+  });
+
   it('商品汇总：全部范围用海外数量，仅国内用国内数量', () => {
     const rows = [
       summaryRow({ itemId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', iceCode: 'WM0001', overseasOnHand: 2 }),
@@ -588,7 +606,7 @@ describe('估算货值排序（sort=value）', () => {
     ]);
     const domesticOnly = mergeProductSummary({
       query: query({ source: 'domestic', sort: 'value', sortDir: 'desc' }),
-      summary: summaryDto(rows),
+      summary: null,
       domestic,
       costMap,
     });

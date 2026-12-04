@@ -14,7 +14,7 @@ export function AccessDeniedPanel({ message }: { message?: string }) {
             {message ?? '当前账号没有权限使用权限设置；请用管理员账号登录。'}
           </p>
           <p className={styles.muted} style={{ marginTop: 8 }}>
-            成员请从左侧「商品库存」查看被授权的海外库存。
+            成员可以从左侧菜单进入已授权的页面。
           </p>
           <div className={styles.actions} style={{ marginTop: 12 }}>
             <Link className={styles.secondaryButton} href="/dashboard">返回工作台</Link>

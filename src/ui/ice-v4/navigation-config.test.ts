@@ -12,6 +12,7 @@ import {
 
 const ROOT = path.resolve(__dirname, '../..');
 const WORKSPACE_SHELL = path.join(ROOT, 'ui/ice-v4/workspace-shell.tsx');
+const DASHBOARD_LAYOUT = path.join(ROOT, 'app/dashboard/layout.tsx');
 const DASHBOARD_HOME = path.join(ROOT, 'app/dashboard/page.tsx');
 const INTAKE_PAGE = path.join(ROOT, 'app/dashboard/catalog/intake/page.tsx');
 const SOURCES_PAGE = path.join(ROOT, 'app/dashboard/catalog/sources/page.tsx');
@@ -58,17 +59,24 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
       expect(ICE_V4_ACTIVE_NAV_HREFS).not.toContain(href);
     }
     // 成员经营总览 v1：/dashboard 对全部启用账号可见，由页面自身按授权渲染；
-    // 权限设置与其它管理页只有管理员看得到，商品库存/物流在途按各自授权出现。
+    // 权限设置是管理员入口，其它菜单按各自授权显示。
     const dashboardItem = navBlock.match(/\{\s*href: '\/dashboard',[\s\S]*?\n  \},/)?.[0] ?? '';
     expect(dashboardItem).toContain("label: '经营总览'");
     expect(dashboardItem).not.toContain("requires: 'admin'");
     expect(navBlock).toMatch(/href: '\/dashboard\/permissions',[\s\S]*?requires: 'admin'/);
     expect(navBlock).toMatch(/href: '\/dashboard\/inventory',[\s\S]*?requires: 'inventory'/);
-    // 物流在途按「物流市场授权」出现（管理员或至少一个市场），与库存仓库范围分开。
     expect(navBlock).toMatch(/href: '\/dashboard\/in-transit',[\s\S]*?requires: 'shipment'/);
-    expect(shellSrc).toContain("requires === 'admin'");
-    expect(shellSrc).toContain("requires === 'inventory'");
-    expect(shellSrc).toContain("requires === 'shipment'");
+    expect(navBlock).toMatch(/href: '\/dashboard\/catalog',[\s\S]*?requires: 'catalog'/);
+    expect(navBlock).toMatch(/href: '\/dashboard\/operations',[\s\S]*?requires: 'operations'/);
+    expect(navBlock).toMatch(/href: '\/dashboard\/sync',[\s\S]*?requires: 'sync'/);
+    expect(shellSrc).toContain("requires !== 'admin' && menus[requires]");
+
+    const layout = fs.readFileSync(DASHBOARD_LAYOUT, 'utf8');
+    expect(layout).toContain('inventory: access?.canViewInventory === true || access?.canViewDomesticInventory === true');
+    expect(layout).toContain('shipment: access?.canViewShipment === true');
+    expect(layout).toContain('catalog: access?.canViewCatalog === true');
+    expect(layout).toContain('operations: access?.canViewOperations === true');
+    expect(layout).toContain('sync: access?.canViewSync === true');
   });
 
   it('账户区不再出现数据维护等内部入口', () => {

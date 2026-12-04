@@ -267,6 +267,15 @@ function sourceRoot(): string {
   return path.join(runRoot, 'source-snapshots');
 }
 
+function readProductSourceStatusFile() {
+  return process.env.CATALOG_RUN_ROOT ? readReaderStatus(sourceRoot()) : null;
+}
+
+export function readCurrentProductSourceReaderStatus() {
+  const status = readProductSourceStatusFile();
+  return status?.sourceUrl === SOURCE_PROFILE.sourceUrl ? status : null;
+}
+
 interface SnapshotEvidenceArtifact {
   logicalName: string;
   sha256: string;
@@ -1068,14 +1077,7 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
   const simulation = Boolean(latest?.origin === 'local_simulation' || pending?.originLabel.includes('模拟'));
   /** 已采用 = 最近一次真正写入商品资料的批次（applied/partial）；与“已读取”分开。 */
   const appliedBatch = overview.batches.find((batch) => batch.status === 'applied' || batch.status === 'partial') ?? null;
-  const readerStatus = (() => {
-    try {
-      return readReaderStatus(sourceRoot());
-    } catch {
-      // 状态文件缺失/目录不可读不影响来源面板主体：明确返回 null，不补造“运行中”。
-      return null;
-    }
-  })();
+  const readerStatus = readProductSourceStatusFile();
   const currentReaderStatus = readerStatus?.sourceUrl === SOURCE_PROFILE.sourceUrl ? readerStatus : null;
   return {
     source: {

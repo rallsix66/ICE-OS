@@ -318,10 +318,16 @@ const FIELD_ACTION_LABELS: Record<string, string> = {
 };
 
 const ACCESS_PERMISSION_LABELS: Array<{ key: string; label: string }> = [
-  { key: 'canViewInventory', label: '库存查看' },
-  { key: 'canViewAmount', label: '库存金额查看' },
+  { key: 'canViewInventory', label: '海外库存' },
+  { key: 'canViewAmount', label: '海外库存金额' },
+  { key: 'canViewDomesticInventory', label: '国内库存' },
+  { key: 'canViewDomesticInventoryValue', label: '国内库存金额' },
   { key: 'canSuggestInventoryMapping', label: '提交库存 SKU 对应建议' },
+  { key: 'canViewShipment', label: '物流在途' },
   { key: 'canViewShipmentValue', label: '查看在途货值' },
+  { key: 'canViewCatalog', label: 'ICE 商品库' },
+  { key: 'canViewOperations', label: '操作记录' },
+  { key: 'canViewSync', label: '数据同步' },
 ];
 
 function accessPermissionState(raw: unknown): Record<string, boolean | null> {
@@ -332,6 +338,13 @@ function accessPermissionState(raw: unknown): Record<string, boolean | null> {
     result[entry.key] = typeof value === 'boolean' ? value : null;
   }
   return result;
+}
+
+function accessRolePermissionHistory(detail: Record<string, unknown>) {
+  return {
+    before: accessPermissionState({ ...asRecord(detail.before), ...asRecord(detail.permissionBefore) }),
+    after: accessPermissionState({ ...detail, ...asRecord(detail.permissionAfter) }),
+  };
 }
 
 function accessWarehouseList(detail: Record<string, unknown>, key: 'beforeWarehouses' | 'afterWarehouses'): string[] {
@@ -359,10 +372,9 @@ function accessResultText(record: OperationRecordDto): string {
     return `已删除角色「${target}」。`;
   }
   if (record.action === 'access_role_updated') {
-    const before = accessPermissionState(detail.permissionBefore);
-    const after = accessPermissionState(detail.permissionAfter);
+    const { before, after } = accessRolePermissionHistory(detail);
     const changed = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] !== null && before[entry.key] !== after[entry.key]);
-    const fresh = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] === null);
+    const fresh = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] === null && after[entry.key] !== null);
     if (changed.length === 0) return `已保存角色「${target}」；权限没有变化${fresh.length > 0 ? '（历史记录未保存变更前值）' : ''}。`;
     return `已保存角色「${target}」：${changed.map((entry) => `${entry.label} ${before[entry.key] ? '开' : '关'} → ${after[entry.key] ? '开' : '关'}`).join('；')}。`;
   }
@@ -719,8 +731,7 @@ function accessDetailView(record: OperationRecordDto): OperationDetailView {
   const changedAccountStatus = record.action === 'access_account_enabled' || record.action === 'access_account_disabled';
 
   if (kind === '角色') {
-    const before = accessPermissionState(detail.permissionBefore);
-    const after = accessPermissionState(detail.permissionAfter);
+    const { before, after } = accessRolePermissionHistory(detail);
     const deleted = record.action === 'access_role_deleted';
     for (const entry of ACCESS_PERMISSION_LABELS) {
       const beforeValue = before[entry.key];

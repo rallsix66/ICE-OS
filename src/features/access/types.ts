@@ -1,13 +1,23 @@
 /** 权限设置 v1（角色 / 账号 / 数据范围）DTO：页面只消费这些字段，不接触数据库行。 */
 
-export interface AccessRoleDto {
+export interface RolePermissions {
+  /** 海外库存查看和估算货值。 */
+  canViewInventory: boolean;
+  canViewAmount: boolean;
+  canViewDomesticInventory: boolean;
+  canViewDomesticInventoryValue: boolean;
+  canSuggestInventoryMapping: boolean;
+  canViewShipment: boolean;
+  canViewShipmentValue: boolean;
+  canViewCatalog: boolean;
+  canViewOperations: boolean;
+  canViewSync: boolean;
+}
+
+export interface AccessRoleDto extends RolePermissions {
   roleId: string;
   name: string;
   description: string | null;
-  canViewInventory: boolean;
-  canViewAmount: boolean;
-  canSuggestInventoryMapping: boolean;
-  canViewShipmentValue: boolean;
   presetKey: string | null;
   accountCount: number;
   updatedAt: string | null;
@@ -68,22 +78,14 @@ export interface AccessAccountsPageDto {
   accounts: AccessAccountDto[];
 }
 
-/** 当前会话的库存权限（成员导航与金额列都以此为准）。 */
-export interface MyInventoryAccessDto {
+/** 当前会话的有效权限。物流在途需要角色开启菜单且账号获授物流市场。 */
+export interface MyInventoryAccessDto extends RolePermissions {
   signedIn: boolean;
   isAdmin: boolean;
-  canViewInventory: boolean;
-  canViewAmount: boolean;
-  /** 可提交库存 SKU 对应建议（需同时有库存查看）。 */
-  canSuggestInventoryMapping: boolean;
-  /** 可查看已授权物流市场的在途货值（与库存金额分别配置）。 */
-  canViewShipmentValue: boolean;
   roleName: string | null;
   warehouseCount: number;
   scopeEmpty: boolean;
   warehouses: Array<{ id: string; externalId: string; name: string; market: string | null }>;
-  /** 物流在途读取权限：管理员或至少获授一个物流市场。 */
-  canViewShipment: boolean;
   /** 获授的物流市场（飞书来源国家原值，如「越南」）。 */
   shipmentMarkets: string[];
 }

@@ -4,6 +4,7 @@ import { ArrowRight, Boxes, Ship, Warehouse, ShieldAlert } from 'lucide-react';
 import { EmptyState, PageHeading } from '@/ui/ice-v4/data-surface';
 import { formatHomeQuantity } from '@/features/overview/model';
 import { formatTimestamp } from '@/features/inventory/model';
+import type { InventoryDomesticSnapshotDto } from '@/features/inventory/types';
 import { marketLabel } from '@/features/access/types';
 import type {
   MemberInventorySummaryDto,
@@ -374,17 +375,19 @@ function ShipmentSection({
 export function MemberOverviewPage({
   canViewInventory,
   canViewShipment,
+  domestic = null,
   inventory,
   shipment,
   accessError = null,
 }: {
   canViewInventory: boolean;
   canViewShipment: boolean;
+  domestic?: Pick<InventoryDomesticSnapshotDto, 'available' | 'reason' | 'linkedItemCount' | 'fileDates'> | null;
   inventory: MemberOverviewSection<MemberInventorySummaryDto>;
   shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
   accessError?: string | null;
 }) {
-  const hasAny = canViewInventory || canViewShipment;
+  const hasAny = domestic || canViewInventory || canViewShipment;
   return (
     <div className={styles.page} data-testid="member-overview-page">
       <PageHeading title="经营总览" />
@@ -396,11 +399,27 @@ export function MemberOverviewPage({
       ) : !hasAny ? (
         <section className={styles.emptyState} data-testid="member-overview-empty">
           <span className={styles.emptyIcon}><ShieldAlert size={24} aria-hidden /></span>
-          <h2>暂无业务授权</h2>
-          <p>当前账号还没有库存仓库或物流市场授权。请联系管理员在「权限设置 → 账号管理」中分配后再查看。</p>
+          <h2>暂无库存或物流授权</h2>
+          <p>请联系管理员分配国内库存、海外仓库或物流市场。</p>
         </section>
       ) : (
         <>
+          {domestic ? (
+            <section className={styles.section} data-testid="member-domestic-inventory-section" aria-label="我的国内库存">
+              <header className={styles.sectionHead}>
+                <span className={styles.sectionIcon}><Warehouse size={17} aria-hidden /></span>
+                <h2 className={styles.sectionTitle}>国内库存</h2>
+                <Link className={styles.sectionLink} href="/dashboard/inventory?source=domestic">
+                  查看国内库存 <ArrowRight size={14} aria-hidden />
+                </Link>
+              </header>
+              {domestic.available ? (
+                <span>聚水潭快照 · 已关联 {formatHomeQuantity(domestic.linkedItemCount)} 款商品 · 文件日期 {domestic.fileDates.map(({ fileDate }) => fileDate).join('、')}</span>
+              ) : (
+                <div className={styles.error} role="status">{domestic.reason ?? '国内库存快照读取失败'}</div>
+              )}
+            </section>
+          ) : null}
           {canViewInventory ? (
             <InventorySection data={inventory} error={inventory.error} />
           ) : (

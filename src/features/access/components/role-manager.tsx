@@ -12,8 +12,15 @@ import shared from './access.module.css';
 import styles from './role-manager.module.css';
 
 const TABS = [
+  { key: 'menus', label: '菜单权限' },
   { key: 'functions', label: '功能权限' },
   { key: 'data', label: '数据权限' },
+] as const;
+
+const READ_ONLY_MENUS = [
+  { key: 'canViewCatalog', id: 'role-can-view-catalog', title: 'ICE 商品库', hint: '查看商品的基本资料。' },
+  { key: 'canViewOperations', id: 'role-can-view-operations', title: '操作记录', hint: '查看自己提交的库存 SKU 对应建议及处理结果。' },
+  { key: 'canViewSync', id: 'role-can-view-sync', title: '数据同步', hint: '查看各数据来源的同步状态。' },
 ] as const;
 
 function roleSettings(role: AccessRoleDto | undefined) {
@@ -22,8 +29,14 @@ function roleSettings(role: AccessRoleDto | undefined) {
     description: role?.description ?? '',
     canViewInventory: role?.canViewInventory ?? true,
     canViewAmount: role?.canViewAmount ?? false,
+    canViewDomesticInventory: role?.canViewDomesticInventory ?? false,
+    canViewDomesticInventoryValue: role?.canViewDomesticInventoryValue ?? false,
     canSuggestInventoryMapping: role?.canSuggestInventoryMapping ?? false,
+    canViewShipment: role?.canViewShipment ?? false,
     canViewShipmentValue: role?.canViewShipmentValue ?? false,
+    canViewCatalog: role?.canViewCatalog ?? false,
+    canViewOperations: role?.canViewOperations ?? false,
+    canViewSync: role?.canViewSync ?? false,
   };
 }
 
@@ -36,7 +49,7 @@ export function RoleManager({
 }) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(roles[0]?.roleId ?? null);
-  const [tab, setTab] = useState<string>('functions');
+  const [tab, setTab] = useState<string>('menus');
   const [draft, setDraft] = useState<ReturnType<typeof roleSettings> | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [saving, startSave] = useTransition();
@@ -63,8 +76,12 @@ export function RoleManager({
     || values.description !== original.description
     || values.canViewInventory !== original.canViewInventory
     || values.canViewAmount !== original.canViewAmount
+    || values.canViewDomesticInventory !== original.canViewDomesticInventory
+    || values.canViewDomesticInventoryValue !== original.canViewDomesticInventoryValue
     || values.canSuggestInventoryMapping !== original.canSuggestInventoryMapping
-    || values.canViewShipmentValue !== original.canViewShipmentValue;
+    || values.canViewShipment !== original.canViewShipment
+    || values.canViewShipmentValue !== original.canViewShipmentValue
+    || READ_ONLY_MENUS.some(({ key }) => values[key] !== original[key]);
   const roleAccountsHref = selectedId ? `${accountsHref}?role=${encodeURIComponent(selectedId)}` : accountsHref;
 
   function canLeaveEditor() {
@@ -76,7 +93,7 @@ export function RoleManager({
     setSelectedId(roleId);
     setDraft(null);
     setNotice(null);
-    setTab('functions');
+    setTab('menus');
   }
 
   function updateSettings(next: ReturnType<typeof roleSettings>) {
@@ -121,7 +138,7 @@ export function RoleManager({
       if (savedRole?.roleId === selected.roleId) setSavedRole(null);
       setSelectedId(displayedRoles.find((role) => role.roleId !== selected.roleId)?.roleId ?? null);
       setDraft(null);
-      setTab('functions');
+      setTab('menus');
       setNotice({ tone: 'ok', text: `已删除角色「${selected.name}」。` });
       router.refresh();
     });
@@ -241,18 +258,30 @@ export function RoleManager({
         />
 
         <div
-          id="role-permission-panel-functions"
-          aria-labelledby="role-permission-tab-functions"
+          id="role-permission-panel-menus"
+          aria-labelledby="role-permission-tab-menus"
           role="tabpanel"
-          hidden={tab !== 'functions'}
+          hidden={tab !== 'menus'}
         >
           <div className={styles.tabContent}>
             <section className={styles.permissionGroup} aria-label="商品库存">
               <h3><Boxes size={18} aria-hidden="true" /> 商品库存</h3>
               <Permission
+                id="role-can-view-domestic-inventory"
+                title="国内库存"
+                hint="查看聚水潭国内库存快照。"
+                checked={values.canViewDomesticInventory}
+                disabled={pending}
+                onChange={(checked) => updateSettings({
+                  ...values,
+                  canViewDomesticInventory: checked,
+                  canViewDomesticInventoryValue: checked && values.canViewDomesticInventoryValue,
+                })}
+              />
+              <Permission
                 id="role-can-view-inventory"
-                title="库存查看"
-                hint="查看授权仓的库存明细、商品汇总和历史快照。"
+                title="海外库存"
+                hint="查看账号获授海外仓的库存明细、商品汇总和历史快照。"
                 checked={values.canViewInventory}
                 disabled={pending}
                 onChange={(checked) => updateSettings({
@@ -262,24 +291,54 @@ export function RoleManager({
                   canSuggestInventoryMapping: checked && values.canSuggestInventoryMapping,
                 })}
               />
+            </section>
+            <section className={styles.permissionGroup} aria-label="业务菜单">
+              <h3>业务菜单</h3>
+              <Permission
+                id="role-can-view-shipment"
+                title="物流在途"
+                hint="查看账号获授物流市场的货票。"
+                checked={values.canViewShipment}
+                disabled={pending}
+                onChange={(checked) => updateSettings({
+                  ...values,
+                  canViewShipment: checked,
+                  canViewShipmentValue: checked && values.canViewShipmentValue,
+                })}
+              />
+              {READ_ONLY_MENUS.map(({ key, id, title, hint }) => (
+                <Permission
+                  key={key}
+                  id={id}
+                  title={title}
+                  hint={hint}
+                  checked={values[key]}
+                  disabled={pending}
+                  onChange={(checked) => updateSettings({ ...values, [key]: checked })}
+                />
+              ))}
+            </section>
+            <p className={styles.permissionHint}>经营总览是默认首页。权限设置由系统管理员管理。</p>
+          </div>
+        </div>
+
+        <div
+          id="role-permission-panel-functions"
+          aria-labelledby="role-permission-tab-functions"
+          role="tabpanel"
+          hidden={tab !== 'functions'}
+        >
+          <div className={styles.tabContent}>
+            <section className={styles.permissionGroup} aria-label="海外库存操作">
+              <h3><Boxes size={18} aria-hidden="true" /> 海外库存</h3>
               <Permission
                 id="role-can-suggest-mapping"
                 title="提交库存 SKU 对应建议"
-                hint={values.canViewInventory ? '可向管理员提交授权仓内未对应 SKU 的商品建议。' : '请先开启库存查看。'}
+                hint={values.canViewInventory ? '可向管理员提交授权仓内未对应 SKU 的商品建议。' : '请先开启海外库存。'}
                 checked={values.canSuggestInventoryMapping}
                 disabled={pending || !values.canViewInventory}
                 onChange={(checked) => updateSettings({ ...values, canSuggestInventoryMapping: checked })}
               />
-            </section>
-            <section className={styles.permissionGroup} aria-label="物流在途">
-              <h3><Truck size={18} aria-hidden="true" /> 物流在途</h3>
-              <div className={styles.permissionRow}>
-                <div>
-                  <strong>货票列表与详情</strong>
-                  <p className={styles.permissionHint}>在账号管理分配物流市场后，成员即可查看该市场的货票。</p>
-                </div>
-                <span className={styles.scopeLabel}>按账号授权</span>
-              </div>
             </section>
           </div>
         </div>
@@ -294,9 +353,17 @@ export function RoleManager({
             <section className={styles.permissionGroup} aria-label="金额可见性">
               <h3>金额可见性</h3>
               <Permission
+                id="role-can-view-domestic-amount"
+                title="国内库存金额"
+                hint={values.canViewDomesticInventory ? '查看国内库存的估算货值。' : '请先开启国内库存。'}
+                checked={values.canViewDomesticInventoryValue}
+                disabled={pending || !values.canViewDomesticInventory}
+                onChange={(checked) => updateSettings({ ...values, canViewDomesticInventoryValue: checked })}
+              />
+              <Permission
                 id="role-can-view-amount"
-                title="库存金额查看"
-                hint={values.canViewInventory ? '显示授权仓库存的估算货值。' : '请先开启库存查看。'}
+                title="海外库存金额"
+                hint={values.canViewInventory ? '查看授权海外仓库存的估算货值。' : '请先开启海外库存。'}
                 checked={values.canViewAmount}
                 disabled={pending || !values.canViewInventory}
                 onChange={(checked) => updateSettings({ ...values, canViewAmount: checked })}
@@ -304,9 +371,9 @@ export function RoleManager({
               <Permission
                 id="role-can-view-shipment-value"
                 title="查看在途货值"
-                hint="显示授权物流市场的发货单价与在途货值。"
+                hint={values.canViewShipment ? '显示授权物流市场的发货单价与在途货值。' : '请先开启物流在途。'}
                 checked={values.canViewShipmentValue}
-                disabled={pending}
+                disabled={pending || !values.canViewShipment}
                 onChange={(checked) => updateSettings({ ...values, canViewShipmentValue: checked })}
               />
             </section>

@@ -68,6 +68,25 @@ const batchRecord = record({
   },
 });
 
+it('从角色审计原始字段显示新增菜单的变更', () => {
+  const change = record({
+    category: 'access',
+    action: 'access_role_updated',
+    detail: {
+      targetKind: 'role',
+      targetName: '仓库运营',
+      before: { canViewSync: false },
+      canViewSync: true,
+      permissionBefore: { canViewInventory: true },
+      permissionAfter: { canViewInventory: true },
+    },
+  });
+  expect(operationResultText(change)).toContain('数据同步 关 → 开');
+  expect(operationDetailView(change).changes).toContainEqual({
+    field: '数据同步', before: '关', after: '开', kind: 'modified',
+  });
+});
+
 const rebindRecord = record({
   category: 'inventory',
   action: 'inventory_rebind',

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireActiveAdmin } from '@/lib/auth';
+import { requireActiveAuth } from '@/lib/auth';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import type { InventoryDomesticSnapshotDto } from '../types';
 import {
@@ -15,10 +15,9 @@ import {
  * 国内聚水潭冻结表格快照的服务端只读读取入口（任务包 UI-04）。
  *
  * 调用链（与 `server/reads.ts` 一致）：
- * 1. 入口先做服务端鉴权：页面调用 `requireInventoryAdmin()` 取得 `DbIdentity`；本函数另外再校验一次
- *    当前会话仍是启用管理员且与传入 identity 一致（React `cache` 去重，不重复查库），不能只靠浏览器藏列。
- * 2. 数据库关联走普通 app 角色的只读事务（`withReadOnlyAppDb`）+ 023 只读函数
- *    `catalog.read_inventory_domestic_links()`；该函数内部还有 `catalog.require_admin()` 兜底。
+ * 1. 校验当前启用会话与读取身份一致。
+ * 2. 数据库关联走普通 app 角色的只读事务（`withReadOnlyAppDb`）；只读函数
+ *    `catalog.read_inventory_domestic_links()` 校验国内库存权限，通过后再读取本地文件。
  * 3. 数量与文件日期来自冻结文件（SHA 校验），文件失败/DB 失败都返回 `available=false` + 中文原因，
  *    不转 0、不伪造空成功。
  */
@@ -55,11 +54,11 @@ function domesticFailureReason(error: unknown): string {
 
 export async function getInventoryDomesticSnapshot(identity: DbIdentity): Promise<InventoryDomesticSnapshotDto> {
   try {
-    const actor = await requireActiveAdmin();
+    const actor = await requireActiveAuth();
     if (actor.id !== identity.profileUserId) return unavailableDomesticSnapshot('当前登录身份与读取身份不一致，未读取国内表格快照');
+    const rawLinks = await callReadRpc<unknown>(identity, 'catalog.read_inventory_domestic_links', []);
     const cached = isDomesticSourceCached();
     const source = await loadDomesticSource();
-    const rawLinks = await callReadRpc<unknown>(identity, 'catalog.read_inventory_domestic_links', []);
     return buildDomesticSnapshot({
       records: source.records,
       links: normalizeDomesticLinks(rawLinks),
