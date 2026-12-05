@@ -2,8 +2,10 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { actionButtonClassName } from '@/ui/ice-v4/action-link';
+import { PendingGroup, PendingItem } from '@/ui/ice-v4/pending-entry';
 import surface from '@/ui/ice-v4/data-surface.module.css';
+import styles from './inventory.module.css';
 import { formatTimestamp } from '../model';
 import type { InventoryPendingSuggestionDto } from '../types';
 import {
@@ -16,7 +18,6 @@ export function InventorySuggestionReview({ onDecided }: { onDecided?: () => voi
   const router = useRouter();
   const [rows, setRows] = useState<InventoryPendingSuggestionDto[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [pending, startPending] = useTransition();
 
@@ -24,7 +25,6 @@ export function InventorySuggestionReview({ onDecided }: { onDecided?: () => voi
     let cancelled = false;
     void getPendingInventorySuggestionsAction().then((result) => {
       if (cancelled) return;
-      setLoading(false);
       if (result.ok) setRows(result.suggestions);
       else setMessage(result.message ?? '建议读取失败');
     });
@@ -48,47 +48,47 @@ export function InventorySuggestionReview({ onDecided }: { onDecided?: () => voi
     });
   }
 
+  if (rows.length === 0 && !message) return null;
+
   return (
-    <section style={{ marginBottom: 14 }} data-testid="inventory-suggestion-review">
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <strong style={{ fontSize: 13, color: '#344154' }}>成员 SKU 对应建议 {loading ? '' : rows.length}</strong>
-        <span style={{ fontSize: 11, color: '#8a96a6' }}>同意后调用现有对应流程正式生效</span>
-      </div>
-      {message ? <p style={{ margin: '6px 0', fontSize: 12, color: '#7a5a1f' }} data-testid="inventory-suggestion-review-message">{message}</p> : null}
-      {loading ? (
-        <p style={{ fontSize: 12, color: '#7c8899' }}><Loader2 size={13} aria-hidden /> 正在读取建议…</p>
-      ) : rows.length === 0 ? (
-        <p style={{ margin: '6px 0', fontSize: 12, color: '#8a96a6' }} data-testid="inventory-suggestion-review-empty">暂无成员建议。</p>
-      ) : (
-        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+    <div className={styles.pendingPanel} data-testid="inventory-suggestion-review">
+      {message ? <p className={styles.pendingMessage} role="status" data-testid="inventory-suggestion-review-message">{message}</p> : null}
+      {rows.length > 0 ? (
+        <PendingGroup title="成员建议待审核">
           {rows.map((row) => (
-            <li key={row.suggestionId} style={{ border: '1px solid #e6ebf2', borderRadius: 8, padding: 9 }} data-testid="inventory-suggestion-review-row">
-              <div style={{ fontSize: 12, color: '#344154' }}>
-                <strong>{row.memberName}</strong> 建议把 <strong>{row.warehouseName}</strong> 的 <strong>{row.externalSku}</strong>
-                {' '}对应到 <strong>{row.iceCode ?? '待补货号'} · {row.nameCn ?? '名称未提供'}</strong>（单位 {row.unit}）
-              </div>
-              <div style={{ marginTop: 3, fontSize: 11, color: '#7c8899' }}>
-                理由：{row.reason} · {formatTimestamp(row.submittedAt) || '时间未提供'}
-              </div>
-              <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                <input
-                  value={notes[row.suggestionId] ?? ''}
-                  onChange={(event) => setNotes((current) => ({ ...current, [row.suggestionId]: event.target.value }))}
-                  placeholder="处理备注（可选）"
-                  aria-label="建议处理备注"
-                  style={{ flex: '1 1 220px', height: 30, border: '1px solid #d9e0e9', borderRadius: 6, padding: '0 8px', fontSize: 12 }}
-                />
-                <button type="button" className={`${surface.button} ${surface.buttonPrimary}`} disabled={pending} onClick={() => decide(row, 'approve')} data-testid="inventory-suggestion-approve">
-                  同意并建立对应
-                </button>
-                <button type="button" className={surface.button} disabled={pending} onClick={() => decide(row, 'reject')} data-testid="inventory-suggestion-reject">
-                  驳回
-                </button>
-              </div>
-            </li>
+            <PendingItem
+              key={row.suggestionId}
+              rowProps={{ 'data-testid': 'inventory-suggestion-review-row' }}
+              title={`${row.warehouseName}的 SKU ${row.externalSku} 待确认`}
+              detail={`建议绑定 ${row.iceCode ?? '待补货号'} · ${row.nameCn ?? '名称未提供'}（${row.unit}）`}
+              action={
+                <div className={styles.pendingActions}>
+                  <button type="button" className={`${actionButtonClassName} ${surface.buttonPrimary}`} disabled={pending} onClick={() => decide(row, 'approve')} data-testid="inventory-suggestion-approve">
+                    同意并绑定
+                  </button>
+                  <button type="button" className={actionButtonClassName} disabled={pending} onClick={() => decide(row, 'reject')} data-testid="inventory-suggestion-reject">
+                    驳回
+                  </button>
+                </div>
+              }
+            >
+              <details className={styles.pendingDetails}>
+                <summary>建议理由与处理备注</summary>
+                <p className={styles.pendingPanelHint}>{row.memberName} · {formatTimestamp(row.submittedAt) || '时间未提供'}</p>
+                <p className={styles.pendingPanelHint}>{row.reason}</p>
+                <div className={styles.intervalRow}>
+                  <input
+                    value={notes[row.suggestionId] ?? ''}
+                    onChange={(event) => setNotes((current) => ({ ...current, [row.suggestionId]: event.target.value }))}
+                    placeholder="处理备注（可选）"
+                    aria-label="建议处理备注"
+                  />
+                </div>
+              </details>
+            </PendingItem>
           ))}
-        </ul>
-      )}
-    </section>
+        </PendingGroup>
+      ) : null}
+    </div>
   );
 }

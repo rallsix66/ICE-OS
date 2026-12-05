@@ -1,7 +1,7 @@
 .tablePanel {
-  border: 1px solid #e2e7f2;
-  border-radius: 10px;
-  background-color: #fff;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: var(--ice-ui-radius);
+  background-color: var(--ice-ui-surface);
   overflow: auto;
 }
 
@@ -9,18 +9,19 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--ice-ui-table-size);
 }
 
 .table th,
 .table td {
-  padding: 10px 14px;
-  border-bottom: 1px solid #e9edf5;
+  padding: var(--ice-ui-table-cell-block) var(--ice-ui-table-cell-inline);
+  border-bottom: 1px solid var(--ice-ui-line);
 }
 
 .table th {
-  color: #52627a;
-  background-color: #f7f9fd;
+  color: var(--ice-ui-muted);
+  background-color: light-dark(#f4f6fa, var(--ice-ui-subtle));
+  font-size: var(--ice-ui-table-head-size);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -32,7 +33,7 @@
 .details {
   display: grid;
   gap: 10px;
-  padding: 16px;
+  padding: var(--ice-ui-panel-padding);
   margin: 0;
 }
 
@@ -43,7 +44,7 @@
 }
 
 .details dt {
-  color: #52627a;
+  color: var(--ice-ui-muted);
 }
 
 .details dd {

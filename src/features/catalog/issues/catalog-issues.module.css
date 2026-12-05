@@ -5,12 +5,12 @@
   max-width: 960px;
   padding-bottom: 8px;
   color: var(--ice-ui-text);
-  font-size: 13px;
+  font-size: var(--ice-ui-body-size);
   line-height: 1.6;
 }
 
 .page :where(button, a):focus-visible {
-  outline: 3px solid #8495ed;
+  outline: 3px solid light-dark(#8495ed, var(--ice-ui-accent));
   outline-offset: 3px;
 }
 
@@ -30,7 +30,7 @@
 .title {
   margin: 0;
   color: var(--ice-ui-text);
-  font-size: 20px;
+  font-size: var(--ice-ui-title-size);
   font-weight: 650;
   letter-spacing: -0.2px;
   line-height: 1.35;
@@ -46,13 +46,13 @@
 
 .count {
   color: var(--ice-ui-muted);
-  font-size: 13px;
+  font-size: var(--ice-ui-label-size);
   font-variant-numeric: tabular-nums;
 }
 
 .unlinked {
   color: var(--ice-ui-faint);
-  font-size: 12px;
+  font-size: var(--ice-ui-meta-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -66,23 +66,23 @@
 .backLink {
   display: inline-flex;
   flex: 0 0 auto;
-  min-height: 28px;
+  min-height: var(--ice-ui-control-small);
   align-items: center;
   justify-content: center;
   padding: 0 10px;
   border: 1px solid var(--ice-ui-line);
   border-radius: 7px;
-  background: #fff;
-  color: #4b5a70;
-  font-size: 12px;
+  background: var(--ice-ui-surface);
+  color: light-dark(#4b5a70, var(--ice-ui-muted));
+  font-size: var(--ice-ui-label-size);
   text-decoration: none;
   white-space: nowrap;
   transition: border-color 150ms var(--ice-ui-ease-out), background 150ms var(--ice-ui-ease-out), color 150ms var(--ice-ui-ease-out);
 }
 
 .backLink:hover {
-  border-color: #c9d0e0;
-  background: #f7f8fc;
+  border-color: light-dark(#c9d0e0, var(--ice-ui-line-strong));
+  background: light-dark(#f7f8fc, var(--ice-ui-hover));
   color: var(--ice-ui-accent);
 }
 
@@ -96,29 +96,29 @@
   padding: 16px;
   border: 1px solid var(--ice-ui-line);
   border-radius: var(--ice-ui-radius);
-  background: #fff;
+  background: var(--ice-ui-surface);
 }
 
 .stateCardAlert {
-  border-color: #f0ded8;
-  background: #fcf7f4;
+  border-color: light-dark(#f0ded8, #514334);
+  background: light-dark(#fcf7f4, var(--ice-ui-warning-soft));
 }
 
 .stateTitle {
   margin: 0;
   color: var(--ice-ui-text);
-  font-size: 14px;
+  font-size: var(--ice-ui-section-size);
   font-weight: 600;
 }
 
 .stateCardAlert .stateTitle {
-  color: #8a5a41;
+  color: light-dark(#8a5a41, var(--ice-ui-warning));
 }
 
 .stateText {
   margin: 0;
   color: var(--ice-ui-muted);
-  font-size: 12px;
+  font-size: var(--ice-ui-body-size);
   overflow-wrap: anywhere;
 }
 
@@ -131,23 +131,23 @@
 
 .retryButton {
   display: inline-flex;
-  height: 32px;
+  height: var(--ice-ui-control-small);
   align-items: center;
   justify-content: center;
   padding: 0 12px;
   border: 1px solid var(--ice-ui-line);
   border-radius: 8px;
-  background: #fff;
-  color: #5b687c;
-  font-size: 12px;
+  background: var(--ice-ui-surface);
+  color: light-dark(#5b687c, var(--ice-ui-muted));
+  font-size: var(--ice-ui-label-size);
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 150ms var(--ice-ui-ease-out), background 150ms var(--ice-ui-ease-out), color 150ms var(--ice-ui-ease-out);
 }
 
 .retryButton:hover {
-  border-color: #c9d0e0;
-  background: #f7f8fc;
+  border-color: light-dark(#c9d0e0, var(--ice-ui-line-strong));
+  background: light-dark(#f7f8fc, var(--ice-ui-hover));
   color: var(--ice-ui-accent);
 }
 
@@ -169,7 +169,7 @@
   padding: 14px 16px;
   border: 1px solid var(--ice-ui-line);
   border-radius: var(--ice-ui-radius);
-  background: #fff;
+  background: var(--ice-ui-surface);
   transition: border-color 150ms var(--ice-ui-ease-out);
 }
 
@@ -194,14 +194,14 @@
 .issueName {
   min-width: 0;
   color: var(--ice-ui-text);
-  font-size: 13px;
+  font-size: var(--ice-ui-subtitle-size);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .issueCode {
   color: var(--ice-ui-faint);
-  font-size: 11px;
+  font-size: var(--ice-ui-meta-size);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.2px;
 }
@@ -210,7 +210,7 @@
 .issueReason {
   margin: 0;
   color: var(--ice-ui-text);
-  font-size: 13px;
+  font-size: var(--ice-ui-body-size);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -227,10 +227,10 @@
 .issueDifference {
   margin: 0;
   padding: 3px 9px;
-  border-left: 2px solid #dbe1ea;
-  background: #f8f9fc;
-  color: #364152;
-  font-size: 13px;
+  border-left: 2px solid light-dark(#dbe1ea, var(--ice-ui-line));
+  background: light-dark(#f8f9fc, var(--ice-ui-subtle));
+  color: light-dark(#364152, var(--ice-ui-text));
+  font-size: var(--ice-ui-body-size);
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -251,7 +251,7 @@
   align-items: center;
   padding: 0 11px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: var(--ice-ui-meta-size);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -263,19 +263,20 @@
 }
 
 .issueAction:hover {
-  border-color: #d8dffa;
-  background: #e6eaff;
+  border-color: light-dark(#d8dffa, var(--ice-ui-accent));
+  background: light-dark(#e6eaff, var(--ice-ui-accent-soft));
 }
 
 .issueReference {
   border: 1px solid var(--ice-ui-line);
-  background: #fff;
-  color: #4b5a70;
+  background: var(--ice-ui-surface);
+  color: light-dark(#4b5a70, var(--ice-ui-muted));
+  min-height: var(--ice-ui-control-small);
 }
 
 .issueReference:hover {
-  border-color: #c9d0e0;
-  background: #f7f8fc;
+  border-color: light-dark(#c9d0e0, var(--ice-ui-line-strong));
+  background: light-dark(#f7f8fc, var(--ice-ui-hover));
   color: var(--ice-ui-accent);
 }
 
@@ -301,7 +302,7 @@
 
 .issueSourceSummary {
   color: var(--ice-ui-faint);
-  font-size: 12px;
+  font-size: var(--ice-ui-meta-size);
   list-style: none;
   cursor: pointer;
 }
@@ -326,7 +327,7 @@
 .issueSourceLine {
   margin: 4px 0 0;
   color: var(--ice-ui-muted);
-  font-size: 12px;
+  font-size: var(--ice-ui-body-size);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -340,22 +341,22 @@
 
 .issueLocateLink {
   display: inline-flex;
-  height: 26px;
+  height: var(--ice-ui-control-small);
   align-items: center;
   padding: 0 9px;
   border: 1px solid var(--ice-ui-line);
   border-radius: 7px;
-  background: #fff;
-  color: #4b5a70;
-  font-size: 12px;
+  background: var(--ice-ui-surface);
+  color: light-dark(#4b5a70, var(--ice-ui-muted));
+  font-size: var(--ice-ui-label-size);
   text-decoration: none;
   white-space: nowrap;
   transition: border-color 150ms var(--ice-ui-ease-out), background 150ms var(--ice-ui-ease-out), color 150ms var(--ice-ui-ease-out);
 }
 
 .issueLocateLink:hover {
-  border-color: #c9d0e0;
-  background: #f7f8fc;
+  border-color: light-dark(#c9d0e0, var(--ice-ui-line-strong));
+  background: light-dark(#f7f8fc, var(--ice-ui-hover));
   color: var(--ice-ui-accent);
 }
 
@@ -365,7 +366,7 @@
   margin-top: 14px;
   border: 1px solid var(--ice-ui-line);
   border-radius: var(--ice-ui-radius-sm);
-  background: #fbfcfd;
+  background: light-dark(#fbfcfd, var(--ice-ui-subtle));
 }
 
 .coverageSummary {
@@ -375,7 +376,7 @@
   gap: 2px 10px;
   padding: 9px 14px;
   color: var(--ice-ui-faint);
-  font-size: 12px;
+  font-size: var(--ice-ui-meta-size);
   line-height: 1.5;
   list-style: none;
   cursor: pointer;
@@ -424,8 +425,8 @@
   padding: 2px 8px 2px 2px;
   border: 1px solid var(--ice-ui-line);
   border-radius: 999px;
-  background: #fff;
-  font-size: 11px;
+  background: var(--ice-ui-surface);
+  font-size: var(--ice-ui-meta-size);
 }
 
 .coverageLabel {
@@ -438,29 +439,29 @@
 .coverageBadgeFailed {
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--ice-ui-meta-size);
   line-height: 1.6;
   white-space: nowrap;
 }
 
 .coverageBadgeOn {
-  background: #f0f6f1;
-  color: #5f8a70;
+  background: light-dark(#f0f6f1, var(--ice-ui-success-soft));
+  color: light-dark(#5f8a70, var(--ice-ui-success));
 }
 
 .coverageBadgeOff {
-  background: #fbf5e9;
-  color: #a37e45;
+  background: light-dark(#fbf5e9, var(--ice-ui-warning-soft));
+  color: light-dark(#a37e45, var(--ice-ui-warning));
 }
 
 .coverageBadgePartial {
-  background: #f5f2fb;
-  color: #6a5a90;
+  background: light-dark(#f5f2fb, var(--ice-ui-accent-soft));
+  color: light-dark(#6a5a90, var(--ice-ui-accent));
 }
 
 .coverageBadgeFailed {
-  background: #fdf3ef;
-  color: #9a5a41;
+  background: light-dark(#fdf3ef, var(--ice-ui-danger-soft));
+  color: light-dark(#9a5a41, var(--ice-ui-warning));
 }
 
 @media (max-width: 700px) {

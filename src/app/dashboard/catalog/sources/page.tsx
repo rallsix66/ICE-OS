@@ -1,4 +1,6 @@
 import { ActionLink } from '@/ui/ice-v4/action-link';
+import { PageHeading } from '@/ui/ice-v4/data-surface';
+import contentStyles from '@/features/catalog/components/catalog-content.module.css';
 import { getSourceIdentityWorkspace } from '@/features/catalog/source-identity/service';
 import { SourceIdentityWorkspace } from '@/features/catalog/components/source-identity-panel';
 import { ProductSourcePanel, ProductSourcePanelFallback } from '@/features/catalog/components/product-source-panel';
@@ -91,15 +93,14 @@ export default async function SourceIdentityPage({
     const locatedLink = recordId ? view.workspace?.links.find((entry) => entry.recordId === recordId) : undefined;
     const scopeName = view.workspace?.scope.displayName ?? '未选择来源范围';
     return (
-      <main className="p-6 space-y-5" data-testid="source-identity-page">
-        <ActionLink href={backHref}>{backLabel}</ActionLink>
-        <h1 className="text-2xl font-semibold">来源身份与观测</h1>
-        <p className="text-sm" data-testid="identity-context">
+      <div className={contentStyles.page} data-testid="source-identity-page">
+        <PageHeading title="来源身份与观测" actions={<ActionLink href={backHref}>{backLabel}</ActionLink>} />
+        <p className={contentStyles.lead} data-testid="identity-context">
           当前范围：{scopeName}
           {itemId ? ` · 关联商品：${itemLabel ?? '未读取到摘要'}` : ''}
         </p>
         {recordId && (
-          <p className="text-sm" data-testid="identity-record-locate">
+          <p className={contentStyles.lead} data-testid="identity-record-locate">
             {!view.workspace
               ? '当前没有可查看的授权来源范围，因此未定位原记录。'
               : locatedRecord
@@ -117,7 +118,7 @@ export default async function SourceIdentityPage({
           focusRecordId={recordId && (locatedRecord || locatedLink) ? recordId : undefined}
         />
         <FeishuProductSourceSection focusIssueId={focusIssueId} />
-      </main>
+      </div>
     );
   }
   const itemContext = state === 'disabled' && itemId ? await getLegacyEntryItemContext(itemId) : null;

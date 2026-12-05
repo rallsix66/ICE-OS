@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Lightbulb, Loader2, Search, X } from 'lucide-react';
 import surface from '@/ui/ice-v4/data-surface.module.css';
+import styles from './inventory.module.css';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
 import { formatTimestamp } from '../model';
 import type { InventorySuggestionProductDto, InventorySuggestionTargetDto, InventorySuggestionTargetsDto } from '../types';
@@ -107,7 +108,7 @@ export function InventorySuggestionEntry() {
       {open ? createPortal(
         <div
           role="presentation"
-          style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(20,30,45,0.38)' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'light-dark(rgba(20,30,45,0.38), rgb(8 12 21 / 64%))' }}
           onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
         >
           <section
@@ -115,6 +116,7 @@ export function InventorySuggestionEntry() {
             aria-modal="true"
             aria-label="提交库存 SKU 对应建议"
             data-testid="inventory-suggestion-dialog"
+            className={styles.suggestionDialog}
             style={{
               position: 'fixed',
               inset: '5vh 50% auto auto',
@@ -123,16 +125,16 @@ export function InventorySuggestionEntry() {
               maxHeight: '86vh',
               display: 'flex',
               flexDirection: 'column',
-              background: '#fff',
+              background: 'var(--ice-ui-surface)',
               borderRadius: 12,
-              boxShadow: '0 24px 70px rgba(18,32,52,0.28)',
+              boxShadow: '0 24px 70px light-dark(rgba(18,32,52,0.28), rgb(0 0 0 / 48%))',
               overflow: 'hidden',
             }}
           >
-            <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e7ebf1' }}>
+            <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid light-dark(#e7ebf1, var(--ice-ui-line))' }}>
               <div>
-                <strong style={{ fontSize: 15, color: '#243247' }}>提交 SKU 对应建议</strong>
-                <p style={{ margin: '4px 0 0', fontSize: 12, color: '#7c8899' }}>
+                <strong style={{ fontSize: 15, color: 'light-dark(#243247, var(--ice-ui-text))' }}>提交 SKU 对应建议</strong>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'light-dark(#7c8899, var(--ice-ui-muted))' }}>
                   只列授权仓最新批次里未对应的 SKU；提交后由管理员在待处理中确认，正式对应才生效。
                 </p>
               </div>
@@ -141,25 +143,25 @@ export function InventorySuggestionEntry() {
               </button>
             </header>
             <div style={{ padding: '12px 18px', overflow: 'auto' }}>
-              {message ? <p style={{ margin: '0 0 10px', fontSize: 12, color: '#7a5a1f' }} data-testid="inventory-suggestion-message">{message}</p> : null}
+              {message ? <p style={{ margin: '0 0 10px', fontSize: 12, color: 'light-dark(#7a5a1f, var(--ice-ui-warning))' }} data-testid="inventory-suggestion-message">{message}</p> : null}
               {loading ? (
-                <p style={{ fontSize: 12, color: '#7c8899' }}><Loader2 size={14} aria-hidden /> 正在读取未对应 SKU…</p>
+                <p style={{ fontSize: 12, color: 'light-dark(#7c8899, var(--ice-ui-muted))' }}><Loader2 size={14} aria-hidden /> 正在读取未对应 SKU…</p>
               ) : !targets || targets.rows.length === 0 ? (
-                <p style={{ fontSize: 12, color: '#7c8899' }} data-testid="inventory-suggestion-empty">当前授权仓没有未对应的 SKU。</p>
+                <p style={{ fontSize: 12, color: 'light-dark(#7c8899, var(--ice-ui-muted))' }} data-testid="inventory-suggestion-empty">当前授权仓没有未对应的 SKU。</p>
               ) : (
                 <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 8 }}>
                   {targets.rows.map((row) => {
                     const key = `${row.warehouseId}:${row.externalSku}`;
                     const active = activeKey === key;
                     return (
-                      <li key={key} style={{ border: '1px solid #e6ebf2', borderRadius: 8, padding: 10 }} data-testid="inventory-suggestion-row">
+                      <li key={key} style={{ border: '1px solid light-dark(#e6ebf2, var(--ice-ui-line))', borderRadius: 8, padding: 10 }} data-testid="inventory-suggestion-row">
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline', justifyContent: 'space-between' }}>
                           <div>
-                            <strong style={{ fontSize: 13, color: '#28364b' }}>{row.externalSku}</strong>
-                            <span style={{ marginLeft: 8, fontSize: 12, color: '#7c8899' }}>
+                            <strong style={{ fontSize: 13, color: 'light-dark(#28364b, var(--ice-ui-text))' }}>{row.externalSku}</strong>
+                            <span style={{ marginLeft: 8, fontSize: 12, color: 'light-dark(#7c8899, var(--ice-ui-muted))' }}>
                               {row.warehouseName} · 实物 {row.onHand ?? '未提供'} · 可售 {row.warehouseAvailable ?? '未提供'} · 单位 {row.unit ?? '未提供'}
                             </span>
-                            <div style={{ marginTop: 3, fontSize: 11, color: '#98a3b3' }}>
+                            <div style={{ marginTop: 3, fontSize: 11, color: 'light-dark(#98a3b3, var(--ice-ui-faint))' }}>
                               最近观测 {formatTimestamp(row.observationAt) || '时间未提供'}
                               {row.suggestion ? ` · 已有待确认建议：${row.suggestion.memberName ?? '成员'} → ${row.suggestion.reason}（${row.suggestion.own ? '本人' : '他人'}）` : ''}
                             </div>
@@ -184,7 +186,7 @@ export function InventorySuggestionEntry() {
                                 placeholder="搜索 ICE 货号或商品名称"
                                 aria-label="搜索建议商品"
                                 data-testid="inventory-suggestion-search"
-                                style={{ flex: 1, height: 32, border: '1px solid #d9e0e9', borderRadius: 6, padding: '0 8px', fontSize: 12 }}
+                                style={{ flex: 1, height: 32, borderRadius: 6, padding: '0 8px', fontSize: 12 }}
                               />
                               <button type="button" className={surface.button} onClick={runSearch} data-testid="inventory-suggestion-search-button">
                                 <Search size={14} aria-hidden /> 搜索
@@ -207,7 +209,7 @@ export function InventorySuggestionEntry() {
                               </div>
                             ) : null}
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                              <label style={{ fontSize: 12, color: '#667386' }}>
+                              <label style={{ fontSize: 12, color: 'light-dark(#667386, var(--ice-ui-muted))' }}>
                                 来源单位
                                 <input
                                   value={units[key] ?? row.unit ?? ''}
@@ -216,7 +218,7 @@ export function InventorySuggestionEntry() {
                                   aria-label="来源单位"
                                   data-testid="inventory-suggestion-unit"
                                   maxLength={20}
-                                  style={{ marginLeft: 6, width: 110, height: 28, border: '1px solid #d9e0e9', borderRadius: 6, padding: '0 6px', fontSize: 12 }}
+                                  style={{ marginLeft: 6, width: 110, height: 28, borderRadius: 6, padding: '0 6px', fontSize: 12 }}
                                 />
                               </label>
                             </div>
@@ -227,7 +229,7 @@ export function InventorySuggestionEntry() {
                               aria-label="建议理由"
                               maxLength={300}
                               data-testid="inventory-suggestion-reason"
-                              style={{ minHeight: 56, border: '1px solid #d9e0e9', borderRadius: 6, padding: 8, fontSize: 12 }}
+                              style={{ minHeight: 56, borderRadius: 6, padding: 8, fontSize: 12 }}
                             />
                             <div>
                               <button

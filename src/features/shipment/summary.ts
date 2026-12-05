@@ -90,8 +90,8 @@ function priceScaled(amountCny: string | null): bigint | null {
   }
 }
 
-function knownRemaining(item: ShipmentMarketSummarySourceItem): number | null {
-  if (item.remainingState !== 'known') return null;
+export function knownShipmentRemaining(item: ShipmentMarketSummarySourceItem): number | null {
+  if (item.manualConflict || item.remainingState !== 'known') return null;
   const value = item.remainingQuantity;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
   return Math.trunc(value);
@@ -115,7 +115,7 @@ function summaryItem(
   card: ShipmentLinkedProductDto | null,
 ): { dto: ShipmentSummaryItemDto; valueScaled: bigint | null; unitPriceScaled: bigint | null } {
   // 冲突未解决前不计入数量/货值；数字保留在详情页的旧→新发货量说明里。
-  const remaining = item.manualConflict ? null : knownRemaining(item);
+  const remaining = knownShipmentRemaining(item);
   // 货值统一用「发货时单价」：有 pricing 时以它为准；没附加价格（例如成员无货值权限）才退回卡片当前价口径。
   const price = item.pricing
     ? (item.pricing.state === 'priced' ? priceScaled(item.pricing.amountCny) : null)

@@ -90,16 +90,11 @@ export function CatalogPendingEntry({
         retrying={retrying}
         testId="catalog-pending-open"
         panelTitle="商品库待处理"
-        panelHint={count !== null ? `${count} 项 · 逐条确认后立即生效` : undefined}
         emptyText="本次处理已完成"
         renderPanelWhenEmpty
         suspended={detailOpen}
         panel={({ close }) => (
           <div className={styles.panelBody}>
-            <p className={styles.intro}>
-              共 {count ?? 0} 项；每条确认后立即保存，并从本清单与顶部数量中移除。
-              飞书商品资料的两条刷子历史只在对应商品详情查看，不计入这里。
-            </p>
             {resultText ? (
               <p className={styles.result} role="status" data-testid="catalog-pending-result">{resultText}</p>
             ) : null}

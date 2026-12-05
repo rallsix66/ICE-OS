@@ -208,6 +208,11 @@ const DEPENDENT_SQL = [
     requires: ['p0_02_auth.account', 'p0_02_meta.ice_auth_user_map'],
     requiresFunctions: ['p0_02_meta.provision_feishu_profile()'],
   },
+  {
+    path: 'db/catalog/063_inventory_sale_forecasts.sql',
+    requires: ['catalog.inventory_run_row'],
+    requiresFunctions: ['catalog.register_inventory_export(uuid,uuid,jsonb)', 'catalog.require_inventory_read()'],
+  },
 ];
 
 async function applyCatalogSql(run) {

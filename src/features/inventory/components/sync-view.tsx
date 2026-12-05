@@ -106,6 +106,7 @@ export function SyncView({
 
   const domesticCard = (
     <section
+      key="sync-domestic"
       className={`${styles.sourceCard} ${styles.cardDomestic}`}
       data-testid="sync-source-row-domestic"
       data-stagger="1"

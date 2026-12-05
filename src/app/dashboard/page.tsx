@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: '经营总览' };
 /**
  * /dashboard 经营总览（登录后的默认首页）。
  *
- * - 管理员：查看三阶段库存与货值、海外市场分布和待处理事项；
+ * - 管理员：查看三阶段库存与货值、库存风险、海外市场分布和待处理事项；
  * - 成员：国内库存按获授快照展示，海外库存按获授仓库汇总，物流按获授市场汇总；
  * - 成员不再被重定向到商品库存/物流页，登录后就在 /dashboard 看自己负责的货。
  */
@@ -63,13 +63,14 @@ export default async function DashboardHomePage() {
         domestic={domestic}
         inventory={sections.inventory}
         shipment={sections.shipment}
+        risks={sections.risks}
       />
     );
   }
 
   let data;
   try {
-    data = await getBusinessOverviewData();
+    data = await getBusinessOverviewData({ includeRisks: true });
   } catch (error) {
     return (
       <ReadFailurePanel

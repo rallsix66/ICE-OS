@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ComponentProps } from 'react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
+import { PendingItem } from '@/ui/ice-v4/pending-entry';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import type { HomeGapItem } from '../aggregate';
-import { formatHomeQuantity } from '../model';
+import { formatHomeQuantity, type HomePendingItem } from '../model';
 import styles from './business-overview.module.css';
 
 /**
@@ -14,26 +15,34 @@ import styles from './business-overview.module.css';
  * 「查看」进入既有商品库存详情；数量未知的商品不会出现在这里（不补 0）。
  */
 export function HomeMissingCost({
-  label,
+  item,
   items,
+  rowProps,
 }: {
-  label: string;
+  item: HomePendingItem;
   items: HomeGapItem[];
+  rowProps: ComponentProps<typeof PendingItem>['rowProps'];
 }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   return (
-    <>
-      <button
-        type="button"
-        className={`${surface.button} ${surface.buttonSmall}`}
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={() => setOpen((current) => !current)}
-        data-testid="home-missing-cost-toggle"
-      >
-        {label}
-      </button>
+    <PendingItem
+      title={item.title}
+      detail={item.detail}
+      rowProps={rowProps}
+      action={(
+        <button
+          type="button"
+          className={`${surface.button} ${surface.buttonSmall}`}
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => setOpen((current) => !current)}
+          data-testid="home-missing-cost-toggle"
+        >
+          {open ? '收起缺价商品' : item.actionLabel}
+        </button>
+      )}
+    >
       {open ? (
         <div className={styles.missingCostList} id={listId} data-testid="home-missing-cost-list">
           <ul>
@@ -43,7 +52,7 @@ export function HomeMissingCost({
                   {item.iceCode ?? '缺货号'} · {item.nameCn ?? '未命名商品'}
                 </span>
                 <span className={styles.missingCostQty}>
-                  已知数量 {formatHomeQuantity(item.quantity)} 件
+                  {formatHomeQuantity(item.quantity)} 件
                 </span>
                 <ActionLink href={`/dashboard/inventory?view=product&item=${item.itemId}`}>
                   查看
@@ -53,6 +62,6 @@ export function HomeMissingCost({
           </ul>
         </div>
       ) : null}
-    </>
+    </PendingItem>
   );
 }

@@ -689,6 +689,10 @@ export interface InventoryQueryState {
   page: number;
   limit: number;
   item: string;
+  /** 弹窗市场、仓库和来源 SKU 与列表筛选独立。 */
+  detailMarket?: string;
+  detailWarehouse?: string;
+  detailSku?: string;
   /** 跨视图定位目标（商品 UUID）：商品汇总 ↔ 仓库明细互相定位时高亮该商品，不参与服务端过滤。 */
   focus: string;
   /** 仓库明细展开的行键（来源+仓+SKU）；空 = 未展开。 */
@@ -807,6 +811,8 @@ export function parseInventorySearchParams(params: URLSearchParams): InventoryQu
     : (MARKET_TOKEN_PATTERN.test(rawMarket) ? rawMarket : 'all');
   const rawItem = (params.get('item') ?? '').trim();
   const item = isUuid(rawItem) ? rawItem : '';
+  const rawDetailMarket = (params.get('detailMarket') ?? '').trim();
+  const rawDetailWarehouse = (params.get('detailWarehouse') ?? '').trim();
   const rawFocus = (params.get('focus') ?? '').trim();
   const focus = isUuid(rawFocus) ? rawFocus : '';
   const rawRow = (params.get('row') ?? '').trim().slice(0, 220);
@@ -825,6 +831,9 @@ export function parseInventorySearchParams(params: URLSearchParams): InventoryQu
     page: normalizePageNumber(Number(params.get('page') ?? '1')),
     limit: INVENTORY_PAGE_SIZE,
     item,
+    ...(item && MARKET_TOKEN_PATTERN.test(rawDetailMarket) ? { detailMarket: rawDetailMarket } : {}),
+    ...(item && isUuid(rawDetailWarehouse) ? { detailWarehouse: rawDetailWarehouse } : {}),
+    ...(item && rawDetailWarehouse ? { detailSku: (params.get('detailSku') ?? '').trim().slice(0, 160) } : {}),
     focus,
     row,
     allWarehouses,
@@ -2676,7 +2685,7 @@ export function buildInventoryMappingHref(
 /** 库存列表行详情（弹层）URL：保留筛选/页码，带上行键与商品，供刷新/直接打开还原。 */
 export function buildInventoryRowDetailHref(
   state: InventoryQueryState,
-  target: { rowKey: string; itemId?: string | null },
+  target: { rowKey: string; itemId?: string | null; market?: string },
 ): string {
   const params = new URLSearchParams();
   if (state.q) params.set('q', state.q);
@@ -2686,8 +2695,13 @@ export function buildInventoryRowDetailHref(
   if (state.source !== 'all') params.set('source', state.source);
   if (state.focus) params.set('focus', state.focus);
   if (state.page > 1) params.set('page', String(state.page));
+  if (state.sort) {
+    params.set('sort', state.sort);
+    params.set('dir', state.sortDir);
+  }
   if (target.itemId && isUuid(target.itemId)) params.set('item', target.itemId);
   if (target.rowKey) params.set('row', target.rowKey);
+  if (target.market) params.set('detailMarket', target.market);
   return `/dashboard/inventory?${params.toString()}`;
 }
 

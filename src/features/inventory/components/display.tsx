@@ -126,8 +126,8 @@ export function ReadFailurePanel({
   return (
     <section className={styles.section} data-testid="inventory-read-failure" data-failure-kind={kind} role="alert">
       <div className={styles.sectionBody} style={{ paddingTop: '18px' }}>
-        <h1 style={{ margin: 0, fontSize: '20px', color: '#233044' }}>{text.title}</h1>
-        <p style={{ margin: '10px 0 0', color: '#667184', fontSize: '12px', lineHeight: 1.9 }}>{text.body}</p>
+        <h1 style={{ margin: 0, fontSize: '20px', color: 'light-dark(#233044, var(--ice-ui-text))' }}>{text.title}</h1>
+        <p style={{ margin: '10px 0 0', color: 'light-dark(#667184, var(--ice-ui-muted))', fontSize: '12px', lineHeight: 1.9 }}>{text.body}</p>
         {extra}
         <p style={{ marginTop: '16px' }}>
           <Link href={backHref} className={styles.headerLink}>

@@ -1,271 +1,200 @@
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Boxes,
-  Clock3,
-  Ship,
-  Warehouse,
-} from 'lucide-react';
+import { ArrowRight, Boxes, ChevronDown, Clock3, Ship, Warehouse } from 'lucide-react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
-import { EmptyState, PageHeading, StatusDot } from '@/ui/ice-v4/data-surface';
+import { PageHeading } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
-import { HomeMissingCost } from './home-missing-cost';
-import { HomePendingReview } from './home-pending-review';
+import { PendingItem } from '@/ui/ice-v4/pending-entry';
+import pendingStyles from '@/ui/ice-v4/pending-entry.module.css';
 import { formatTimestamp } from '@/features/inventory/model';
+import type { HomeStage } from '../aggregate';
 import { formatCnyAmount, formatHomeQuantity } from '../model';
 import type { HomePageData } from '../server/reads';
+import { HomeInfoPopover } from './home-info-popover';
+import { HomeInventoryRisks } from './home-inventory-risks';
+import { HomeMarketDistribution } from './home-market-distribution';
+import { HomeMissingCost } from './home-missing-cost';
+import { HomePendingReview } from './home-pending-review';
 import styles from './business-overview.module.css';
+import interactions from './home-interactions.module.css';
 
-function timeText(iso: string | null | undefined, fallback: string): string {
-  const text = formatTimestamp(iso);
-  return text || fallback;
-}
+const productSummaryHref = '/dashboard/inventory?view=product';
 
-function quantityText(value: number | null, fallback: string): string {
-  return value === null ? fallback : formatHomeQuantity(value);
+const stageInfo = {
+  domestic: { title: '国内库存', icon: Warehouse, href: '/dashboard/inventory?source=domestic' },
+  transit: { title: '已知在途', icon: Ship, href: '/dashboard/in-transit' },
+  overseas: { title: '海外库存', icon: Boxes, href: productSummaryHref },
+};
+
+function StageCard({
+  kind,
+  stage,
+  date,
+  dateTime,
+  available,
+  showAmounts,
+  amountStateText,
+  warning,
+}: {
+  kind: keyof typeof stageInfo;
+  stage: HomeStage;
+  date: string;
+  dateTime: string | null;
+  available: boolean;
+  showAmounts: boolean;
+  amountStateText: string;
+  warning?: string | null;
+}) {
+  const { title, icon: Icon, href } = stageInfo[kind];
+  const quantity = available ? stage.quantity : null;
+  const pending = kind === 'overseas' && stage.pendingTotalProducts > 0;
+  return (
+    <article className={styles.stage} data-stage={kind} data-testid={`home-stage-${kind}`}>
+      <header className={styles.stageHead}>
+        <span className={styles.stageIcon}><Icon size={18} aria-hidden /></span>
+        <h2>{title}</h2>
+      </header>
+      <div className={styles.stageValue}>
+        <strong data-testid={`home-stage-${kind}-quantity`}>{formatHomeQuantity(quantity)}</strong>
+        {quantity !== null ? <span>{kind === 'transit' ? '已知剩余' : '实物'}</span> : null}
+      </div>
+      <dl className={styles.stageFacts}>
+        <div>
+          <dt>已知估算货值</dt>
+          <dd data-testid={`home-stage-${kind}-value`}>
+            {!available ? '—' : showAmounts ? formatCnyAmount(stage.valueCny) : amountStateText}
+          </dd>
+        </div>
+      </dl>
+      {pending || warning ? (
+        <p className={styles.stageWarn} role="status" data-testid={kind === 'overseas' ? 'home-stage-overseas-pending' : undefined}>
+          {warning ?? `含 ${stage.pendingTotalProducts} 款已知小计，合计待核`}
+        </p>
+      ) : null}
+      <div className={styles.stageFoot}>
+        <span className={styles.stageTime} title={kind === 'domestic' ? '最近冻结文件日期' : '最近数据观测时间'}>
+          <Clock3 size={14} aria-hidden />
+          {dateTime ? <time dateTime={dateTime}>{date}</time> : date}
+        </span>
+        <ActionLink href={href} prefetch={false} aria-label={`查看${title}明细`}>
+          查看 <ArrowRight size={13} aria-hidden />
+        </ActionLink>
+      </div>
+    </article>
+  );
 }
 
 export function BusinessOverviewPage({ data }: { data: HomePageData }) {
   const { aggregate } = data;
-  // 金额权限与「进货价读取失败」分开：成本失败不是权限不足，也不是缺价 0。
-  const costFailed = data.costReadFailed;
-  const showAmounts = data.amountsVisible && !costFailed;
-  const amountStateText = costFailed ? '进货价读取失败' : '无金额权限';
-  const domestic = aggregate.stages.domestic;
-  const transit = aggregate.stages.transit;
-  const overseas = aggregate.stages.overseas;
-  const marketsWithStock = aggregate.markets.filter((row) => (row.onHand ?? 0) > 0 || row.transitTickets > 0);
-  const domesticTime = data.domesticFileDate
-    ? `冻结文件日期 ${data.domesticFileDate}`
-    : '国内冻结快照未读取';
-  const overseasTime = `最近成功 ${timeText(aggregate.times.overseas, '尚无记录')}`;
-  const transitTime = `最近成功 ${timeText(aggregate.times.transit, '尚无记录')}`;
+  const showAmounts = data.amountsVisible && !data.costReadFailed;
+  const amountStateText = data.costReadFailed ? '进货价读取失败' : '无金额权限';
 
   return (
     <div className={styles.page} data-testid="business-overview-page">
       <PageHeading
         title="经营总览"
         actions={(
-          <Link className={`${styles.headAction} ${styles.headActionTall}`} href="/dashboard/inventory">
-            查看商品库存 <ArrowRight size={15} aria-hidden />
-          </Link>
+          <>
+            <HomeInfoPopover title="数据说明">
+              <dl className={interactions.sourceRows}>
+                <div><dt>国内库存</dt><dd>聚水潭库存快照，以卡片上的文件日期为准。</dd></div>
+                <div><dt>海外库存</dt><dd>BigSeller 库存清单，含预测日销量和预计可售天数。</dd></div>
+                <div><dt>物流在途</dt><dd>飞书物流货票，统计可确认的剩余在途数量。</dd></div>
+              </dl>
+              <p className={interactions.valueNote}>
+                {showAmounts
+                  ? '库存按商品库采用进货价估值，在途按发货适用单价估值。缺价数量不计入货值，运费另计。'
+                  : `${amountStateText}，暂不显示估算货值。`}
+              </p>
+            </HomeInfoPopover>
+            <Link className={`${styles.headAction} ${styles.headActionTall}`} href={productSummaryHref}>
+              商品汇总 <ArrowRight size={15} aria-hidden />
+            </Link>
+          </>
         )}
       />
 
-      <div className={styles.timeBar} data-testid="home-data-times">
-        <span><Clock3 size={14} aria-hidden /> 国内：{domesticTime}</span>
-        <span>海外：{overseasTime}</span>
-        <span>在途：{transitTime}</span>
-      </div>
-
-      <section className={styles.statStrip} aria-label="经营概况指标">
-        <div className={styles.stat}>
-          <span className={styles.statLabel}><Boxes size={15} aria-hidden /> 商品覆盖</span>
-          <strong>{formatHomeQuantity(aggregate.productCount)}<small>款</small></strong>
-        </div>
-        <div className={styles.stat}>
-          <span className={styles.statLabel}><Warehouse size={15} aria-hidden /> 海外市场</span>
-          <strong>{formatHomeQuantity(marketsWithStock.length)}<small>个</small></strong>
-        </div>
-        <div className={styles.stat}>
-          <span className={styles.statLabel}><Ship size={15} aria-hidden /> 运输在途</span>
-          <strong>
-            {data.transitAvailable ? formatHomeQuantity(data.transitTicketCount) : '未读取'}
-            {data.transitAvailable ? <small>票</small> : null}
-          </strong>
-        </div>
+      <section className={styles.stages} aria-label="国内、在途与海外库存" data-testid="home-data-times">
+        <StageCard
+          kind="domestic"
+          stage={aggregate.stages.domestic}
+          date={data.domesticFileDate ?? '国内快照未读取'}
+          dateTime={data.domesticFileDate}
+          available={data.domesticAvailable}
+          showAmounts={showAmounts}
+          amountStateText={amountStateText}
+          warning={data.domesticReason}
+        />
+        <StageCard
+          kind="transit"
+          stage={aggregate.stages.transit}
+          date={formatTimestamp(aggregate.times.transit) || '暂无物流记录'}
+          dateTime={aggregate.times.transit}
+          available={data.transitAvailable}
+          showAmounts={showAmounts}
+          amountStateText={amountStateText}
+          warning={data.transitError}
+        />
+        <StageCard
+          kind="overseas"
+          stage={aggregate.stages.overseas}
+          date={formatTimestamp(aggregate.times.overseas) || '暂无成功记录'}
+          dateTime={aggregate.times.overseas}
+          available={aggregate.stages.overseas.quantity !== null}
+          showAmounts={showAmounts}
+          amountStateText={amountStateText}
+        />
       </section>
 
-      <section className={styles.stages} aria-label="国内、在途与海外库存">
-        <article className={styles.stage} data-testid="home-stage-domestic">
-          <header className={styles.stageHead}>
-            <span className={styles.stageIcon}><Warehouse size={16} aria-hidden /></span>
-            <h2>国内库存</h2>
-          </header>
-          <div className={styles.stageValue}>
-            <strong data-testid="home-stage-domestic-quantity">{data.domesticAvailable ? quantityText(domestic.quantity, '未读取') : '未读取'}</strong>
-            {data.domesticAvailable && domestic.quantity !== null ? <span>实物</span> : null}
-          </div>
-          <dl className={styles.stageFacts}>
-            <div><dt>已知估算货值</dt><dd data-testid="home-stage-domestic-value">{!data.domesticAvailable ? '未读取' : showAmounts ? formatCnyAmount(domestic.valueCny) : amountStateText}</dd></div>
-            <div><dt>已计价 / 缺价</dt><dd>{data.domesticAvailable && !costFailed ? `${formatHomeQuantity(domestic.pricedQuantity)} / ${formatHomeQuantity(domestic.unpricedQuantity)}` : '—'}</dd></div>
-            <div><dt>未计入</dt><dd>{data.domesticAvailable ? `${domestic.excludedItems} 条` : '—'}</dd></div>
-          </dl>
-          <div className={styles.stageFoot}>
-            <ActionLink href="/dashboard/inventory?source=domestic">查看国内明细 <ArrowRight size={14} aria-hidden /></ActionLink>
-          </div>
-          {!data.domesticAvailable ? (
-            <p className={styles.stageWarn} role="status">{data.domesticReason}</p>
-          ) : null}
-        </article>
+      <HomeInventoryRisks risks={data.risks} valuationAvailable={showAmounts} />
+      <HomeMarketDistribution markets={aggregate.markets} showAmounts={showAmounts} />
 
-        <article className={styles.stage} data-testid="home-stage-transit">
-          <header className={styles.stageHead}>
-            <span className={styles.stageIcon}><Ship size={16} aria-hidden /></span>
-            <h2>物流在途</h2>
-          </header>
-          <div className={styles.stageValue}>
-            <strong data-testid="home-stage-transit-quantity">{data.transitAvailable ? quantityText(transit.quantity, '无已知剩余') : '未读取'}</strong>
-            {data.transitAvailable && transit.quantity !== null ? <span>已知剩余</span> : null}
+      <section className={styles.panel} aria-label="待处理" id="home-pending" data-testid="home-pending-section">
+        {data.pending.length === 0 ? (
+          <div className={interactions.pendingEmpty}>
+            <h2 className={interactions.pendingTitle}>待处理</h2>
+            <span className={interactions.pendingToggleMeta}>暂无待处理事项</span>
           </div>
-          <dl className={styles.stageFacts}>
-            <div><dt>已知估算货值</dt><dd data-testid="home-stage-transit-value">{!data.transitAvailable ? '未读取' : showAmounts ? formatCnyAmount(transit.valueCny) : amountStateText}</dd></div>
-            <div><dt>已计价 / 缺价</dt><dd>{data.transitAvailable && !costFailed ? `${formatHomeQuantity(transit.pricedQuantity)} / ${formatHomeQuantity(transit.unpricedQuantity)}` : '—'}</dd></div>
-            <div><dt>未计入货值</dt><dd>{data.transitAvailable ? `${transit.excludedItems} 条` : '—'}</dd></div>
-          </dl>
-          <div className={styles.stageFoot}>
-            <ActionLink href="/dashboard/in-transit?view=value">查看在途汇总 <ArrowRight size={14} aria-hidden /></ActionLink>
-          </div>
-          {data.transitError ? <p className={styles.stageWarn} role="status">{data.transitError}</p> : null}
-        </article>
-
-        <article className={styles.stage} data-testid="home-stage-overseas">
-          <header className={styles.stageHead}>
-            <span className={styles.stageIcon}><Boxes size={16} aria-hidden /></span>
-            <h2>海外库存</h2>
-          </header>
-          <div className={styles.stageValue}>
-            <strong data-testid="home-stage-overseas-quantity">{quantityText(overseas.quantity, '未计入')}</strong>
-            {overseas.quantity !== null ? <span>实物</span> : null}
-          </div>
-          <dl className={styles.stageFacts}>
-            <div>
-              <dt>已知估算货值</dt>
-              <dd data-testid="home-stage-overseas-value">
-                {showAmounts ? formatCnyAmount(overseas.valueCny) : amountStateText}
-                {showAmounts && overseas.pendingTotalProducts > 0 ? (
-                  <small className={styles.cellSub} data-testid="home-stage-overseas-value-note">
-                    含 {overseas.pendingTotalProducts} 款已知小计、合计待核对
-                  </small>
-                ) : null}
-              </dd>
-            </div>
-            <div><dt>已计价 / 缺价</dt><dd>{!costFailed ? `${formatHomeQuantity(overseas.pricedQuantity)} / ${formatHomeQuantity(overseas.unpricedQuantity)}` : '—'}</dd></div>
-            <div>
-              <dt>数量待核</dt>
-              <dd data-testid="home-stage-overseas-pending">
-                {overseas.unknownItems} 款数量未知
-                {overseas.pendingTotalProducts > 0 ? ` · ${overseas.pendingTotalProducts} 款合计待核对` : ''}
-              </dd>
-            </div>
-          </dl>
-          <div className={styles.stageFoot}>
-            <ActionLink href="/dashboard/inventory?view=product&source=overseas">查看商品汇总 <ArrowRight size={14} aria-hidden /></ActionLink>
-          </div>
-        </article>
-      </section>
-
-      <div className={styles.twoColumns}>
-        <section className={styles.panel} aria-label="海外市场分布">
-          <header className={styles.panelHead}>
-            <h2>海外各市场分布</h2>
-          </header>
-          {aggregate.markets.length === 0 ? (
-            <EmptyState title="暂无海外市场数据" />
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table} data-testid="home-market-rows">
-                <thead>
-                  <tr>
-                    <th scope="col">市场</th>
-                    <th scope="col" className={styles.num}>海外实物</th>
-                    <th scope="col" className={styles.num}>库存估算货值</th>
-                    <th scope="col" className={styles.num}>在途剩余</th>
-                    <th scope="col" className={styles.num}>在途估算货值</th>
-                    <th scope="col">明细</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {aggregate.markets.map((row) => {
-                    const code = row.market ?? '__unknown__';
-                    const inventoryHref = row.market
-                      ? `/dashboard/inventory?view=product&market=${encodeURIComponent(row.market)}`
-                      : '/dashboard/inventory?view=product&market=__unknown__';
-                    const transitHref = row.label && row.label !== '市场待确认'
-                      ? `/dashboard/in-transit?market=${encodeURIComponent(row.label)}`
-                      : '/dashboard/in-transit?market=__unknown__';
-                    return (
-                      <tr key={code} data-testid="home-market-row" data-market={row.market ?? ''}>
-                        <td><span className={styles.marketName}>{row.label}</span></td>
-                        <td className={styles.num}>{quantityText(row.onHand, '—')}{row.unknownProducts > 0 ? <small className={styles.cellSub}>{row.unknownProducts} 款待核</small> : null}</td>
-                        <td className={styles.num}>{showAmounts ? formatCnyAmount(row.onHandValueCny) : '—'}</td>
-                        <td className={styles.num}>{quantityText(row.transitRemaining, '—')}</td>
-                        <td className={styles.num}>{showAmounts ? formatCnyAmount(row.transitValueCny) : '—'}</td>
-                        <td>
-                          <span className={styles.rowLinks}>
-                            <ActionLink href={inventoryHref}>库存</ActionLink>
-                            <ActionLink href={transitHref}>在途</ActionLink>
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <section className={styles.panel} aria-label="需要处理" id="home-pending" data-testid="home-pending-section">
-          <header className={styles.panelHead}>
-            <h2>需要处理</h2>
-          </header>
-          {data.pending.length === 0 ? (
-            <EmptyState title="暂无待处理事项" />
-          ) : (
-            <ul className={styles.pendingList} data-testid="home-pending-list">
-              {data.pending.map((item) => (
-                <li
-                  className={styles.pendingItem}
-                  key={item.key}
-                  data-testid="home-pending-item"
-                  data-key={item.key}
-                  data-category={item.category}
-                  data-action={item.action}
-                >
-                  <span className={styles.pendingDot} aria-hidden />
-                  <div className={styles.pendingInfo}>
-                    <span className={styles.pendingTags}>
-                      <span className={styles.pendingCategory}>{item.category}</span>
-                    </span>
-                    <h3>{item.title}</h3>
-                    {item.detail ? <p>{item.detail}</p> : null}
-                  </div>
-                  {item.action === 'review' ? (
-                    <HomePendingReview
-                      reviews={data.groupingReviews}
-                      error={data.groupingReviewsError}
-                      label={item.actionLabel}
-                    />
-                  ) : item.action === 'missing-cost' ? (
-                    <HomeMissingCost
-                      label={item.actionLabel}
-                      items={aggregate.valuation.missingCostProducts}
-                    />
-                  ) : (
-                    <Link
-                      className={`${surface.button} ${surface.buttonSmall}`}
-                      href={item.href}
-                      data-testid={`home-pending-action-${item.key}`}
-                    >
-                      {item.actionLabel}
-                    </Link>
-                  )}
-                </li>
-              ))}
+        ) : (
+          <details className={interactions.pendingDisclosure}>
+            <summary className={interactions.pendingToggle}>
+              <span className={interactions.pendingTitle}>待处理</span>
+              <span className={interactions.pendingToggleMeta}>
+                {formatHomeQuantity(data.pending.length)} 项
+                <span className={interactions.pendingExpand}>展开</span>
+                <span className={interactions.pendingCollapse}>收起</span>
+                <ChevronDown size={17} aria-hidden="true" />
+              </span>
+            </summary>
+            <ul className={pendingStyles.groupItems} data-testid="home-pending-list">
+              {data.pending.map((item) => {
+                const rowProps = {
+                  'data-testid': 'home-pending-item',
+                  'data-key': item.key,
+                  'data-category': item.category,
+                  'data-action': item.action,
+                };
+                return item.action === 'missing-cost' ? (
+                  <HomeMissingCost key={item.key} item={item} rowProps={rowProps} items={aggregate.valuation.missingCostProducts} />
+                ) : (
+                  <PendingItem
+                    key={item.key}
+                    rowProps={rowProps}
+                    title={item.title}
+                    detail={item.detail}
+                    action={item.action === 'review' ? (
+                      <HomePendingReview reviews={data.groupingReviews} error={data.groupingReviewsError} label={item.actionLabel} />
+                    ) : (
+                      <Link className={`${surface.button} ${surface.buttonSmall}`} href={item.href} data-testid={`home-pending-action-${item.key}`}>
+                        {item.actionLabel}
+                      </Link>
+                    )}
+                  />
+                );
+              })}
             </ul>
-          )}
-          <p className={styles.panelFoot}>
-            <StatusDot tone={data.inventoryStateLabel === '自动同步运行中' ? 'green' : 'amber'}>
-              {data.inventoryStateLabel}
-            </StatusDot>
-          </p>
-        </section>
-      </div>
-
-      <ActionLink className={styles.valuationLink} href="/dashboard/valuation">
-        估值口径与未计入说明
-      </ActionLink>
+          </details>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 'use client';
 
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
 import { CatalogDetailDialog } from '../components/catalog-detail-dialog';
 import type { CatalogDetailCacheContext } from './catalog-detail-cache';
 import { useCatalogUrlState } from './use-catalog-url-state';
 import type { CatalogUrlState } from './catalog-url-params';
+import styles from './catalog-list.module.css';
 
 type ListFailureKind = 'unavailable' | 'forbidden' | 'read_failed';
 
@@ -29,28 +30,24 @@ export function CatalogDirectShell({
 }) {
   const url = useCatalogUrlState(initialUrl);
   return (
-    <main className="mx-auto w-full max-w-[1200px] px-4 py-4" aria-label="商品库直链">
+    <div aria-label="商品库直链">
       <section
-        className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm leading-6 text-amber-900"
+        className={`${styles.notice} ${styles.noticeWarn}`}
         data-testid="catalog-list-error"
         data-error-kind={errorKind}
         role="status"
       >
-        <strong className="mr-2 font-semibold">{TITLES[errorKind]}。</strong>
-        {errorKind === 'read_failed'
-          ? '本次列表读取因网络或传输异常中断；这不等于资料不存在或无权限。已打开的商品详情仍可独立读取。'
-          : errorKind === 'forbidden'
-            ? '当前账户没有列表访问权限；已打开的商品详情仍按服务端权限独立读取。'
-            : '独立本地平台模式未启用列表读取；已打开的商品详情仍按服务端权限独立读取。'}
-        {' '}
-        <Link
-          className="ml-1 inline-flex h-9 items-center rounded-lg border border-amber-300 bg-white px-3 text-[13px] font-medium text-amber-900 hover:bg-amber-50"
-          href="/dashboard/catalog"
-        >
-          返回商品库
-        </Link>
+        <p>
+          <strong className={styles.noticeTitle}>{TITLES[errorKind]}。</strong>
+          {errorKind === 'read_failed'
+            ? '本次列表读取因网络或传输异常中断；这不等于资料不存在或无权限。已打开的商品详情仍可独立读取。'
+            : errorKind === 'forbidden'
+              ? '当前账户没有列表访问权限；已打开的商品详情仍按服务端权限独立读取。'
+              : '独立本地平台模式未启用列表读取；已打开的商品详情仍按服务端权限独立读取。'}
+        </p>
+        <ActionLink href="/dashboard/catalog">返回商品库</ActionLink>
       </section>
       <CatalogDetailDialog payload={null} url={url} cacheContext={cacheContext} />
-    </main>
+    </div>
   );
 }

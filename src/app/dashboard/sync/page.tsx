@@ -97,7 +97,7 @@ export default async function SyncPage({
         kind={classifyReadFailure(overviewSettled.reason)}
         backHref="/dashboard/catalog"
         backLabel="返回 ICE 商品库"
-        extra={<p style={{ margin: '10px 0 0', color: '#8d98a8', fontSize: '12px' }}>同步总览没有读到，因此不显示任何任务数量或“全部成功”状态。</p>}
+        extra={<p style={{ margin: '10px 0 0', color: 'light-dark(#8d98a8, var(--ice-ui-muted))', fontSize: '12px' }}>同步总览没有读到，因此不显示任何任务数量或“全部成功”状态。</p>}
       />
     );
   }
@@ -143,6 +143,7 @@ export default async function SyncPage({
       viewer={{ actorId: identity.profileUserId, accountId: overview.account.accountId ?? '' }}
       shipmentCard={(
         <ShipmentSyncSource
+          key="sync-shipment"
           status={shipmentStatus}
           error={shipmentError}
           reviews={shipmentReviews}
@@ -151,12 +152,13 @@ export default async function SyncPage({
       )}
       productLibraryCard={(
         <ProductLibraryUpdate
+          key="sync-product-library"
           dto={productSourceDto}
           fallbackReason={productSourceReason}
           initialPanel={sp.panel === 'product-update'}
         />
       )}
-      priceCard={<PriceSourceCard />}
+      priceCard={<PriceSourceCard key="sync-price" />}
     />
   );
 }

@@ -5,6 +5,7 @@ import { catalogRepository } from '@/features/catalog/repository';
 import { getCatalogIssueToolbarModel } from '@/features/catalog/issues/service';
 import { adoptedUnitCostFromFinancial } from '@/features/catalog/local-display/adopted-price';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
+import { getInventoryForecastRows } from '@/features/inventory/server/forecast';
 import {
   getInventoryProductSummary,
   getInventorySyncOverview,
@@ -19,12 +20,13 @@ import type { ShipmentGroupingReviewsDto, ShipmentSourceStatusDto } from '@/feat
 import { aggregateHome, type HomeAggregateResult } from '../aggregate';
 import { MARKET_LABELS } from '../markets';
 import type { HomePendingItem } from '../model';
+import { buildOverviewRisks, type OverviewRisks } from '../risks';
 
 /**
  * 经营总览首页服务端读取。
  *
  * 全部复用现有只读入口：国内冻结快照、商品汇总（按完整范围分页取全）、BigSeller 同步总览/
- * 逐仓状态、飞书在途市场汇总（028）、来源状态与拆合票复核、商品库批量采用进货价。
+ * 逐仓状态、飞书在途市场汇总（028）、来源状态与拆合票复核、商品库批量采用进货价。首页读取当前分仓销售预测。
  * 国内冻结快照、在途与海外仓使用各自的来源时点，三个阶段分别汇总。
  * 首页不新增 SQL、不触发来源读取、不写任何表；金额只走 amount:read 权限。
  */
@@ -35,6 +37,7 @@ const PRODUCT_PAGE_MAX = 25;
 
 export interface HomePageData {
   aggregate: HomeAggregateResult;
+  risks: OverviewRisks | null;
   pending: HomePendingItem[];
   /** 物流在途待复核数据（本页「需要处理」→物流分类当场打开同一复核弹窗）。 */
   groupingReviews: ShipmentGroupingReviewsDto | null;
@@ -50,7 +53,6 @@ export interface HomePageData {
   transitItemCount: number;
   /** 同步页「待处理」总数与商品库存可处理范围的差额（已排除仓）；读不到待绑定数量时为 0（不显示该补充说明）。 */
   excludedWarehouseUnmappedRows: number;
-  inventoryStateLabel: string;
 }
 
 async function loadAllProductSummary(identity: Awaited<ReturnType<typeof requireInventoryAdmin>>) {
@@ -119,10 +121,10 @@ function buildPending(input: {
     items.push({
       key: 'catalog-issues',
       category: '商品资料',
-      title: `${input.catalogIssueCount} 项商品资料待处理`,
+      title: `${input.catalogIssueCount} 项商品资料需要核对`,
       href: '/dashboard/catalog?pending=open',
       action: 'link',
-      actionLabel: '查看商品资料',
+      actionLabel: '核对商品资料',
     });
   } else if (input.catalogIssueError) {
     items.push({
@@ -140,10 +142,10 @@ function buildPending(input: {
       items.push({
         key: 'inventory-unmapped',
         category: '库存待对应',
-        title: `${input.pendingBindings.total} 条来源 SKU 待对应`,
+        title: `${input.pendingBindings.total} 条来源 SKU 尚未绑定商品`,
         href: '/dashboard/inventory?view=warehouse&source=overseas&pending=open',
         action: 'link',
-        actionLabel: '查看待绑定商品',
+        actionLabel: '绑定商品',
       });
     }
   } else {
@@ -151,7 +153,6 @@ function buildPending(input: {
       key: 'inventory-unmapped-unreadable',
       category: '库存待对应',
       title: '库存待对应数量读取失败',
-      detail: input.pendingBindings.error,
       href: '/dashboard/inventory?view=warehouse&source=overseas&pending=open',
       action: 'link',
       actionLabel: '查看待绑定商品',
@@ -214,10 +215,9 @@ function buildPending(input: {
         key: 'inventory-needs-login',
         category: '同步状态',
         title: 'BigSeller 登录失效',
-        detail: '请在数据同步页重新登录。',
         href: '/dashboard/sync',
         action: 'link',
-        actionLabel: '查看同步',
+        actionLabel: '重新登录 BigSeller',
       });
     } else if (!overview.settings.enabled) {
       items.push({
@@ -233,7 +233,6 @@ function buildPending(input: {
         key: 'inventory-last-run',
         category: '同步状态',
         title: `最近一次库存同步${lastRun.status === 'partial' ? '部分失败' : '失败'}`,
-        detail: lastRun.errorCode ?? undefined,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -257,7 +256,6 @@ function buildPending(input: {
         key: 'shipment-read-failed',
         category: '同步状态',
         title: '物流在途最近一次读取失败',
-        detail: lastAttempt.errorCode ?? undefined,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -287,7 +285,6 @@ function buildPending(input: {
         key: 'shipment-reader-failed',
         category: '同步状态',
         title: '在途自动读取最近一次失败',
-        detail: reader.lastErrorCode ?? undefined,
         href: '/dashboard/sync',
         action: 'link',
         actionLabel: '查看同步',
@@ -321,7 +318,7 @@ function buildPending(input: {
   return items;
 }
 
-export async function getBusinessOverviewData(): Promise<HomePageData> {
+export async function getBusinessOverviewData({ includeRisks = false } = {}): Promise<HomePageData> {
   const identity = await requireInventoryAdmin();
 
   // 金额列单独走 amount:read；无权限不读成本、不显示金额。
@@ -341,7 +338,7 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
     throw new Error(`OVERVIEW_PRODUCT_SUMMARY_FAILED:${(error as Error)?.message ?? 'unknown'}`);
   }
 
-  const [domesticSettled, overviewSettled, statesSettled, shipmentSettled, sourceSettled, reviewsSettled, costSettled, catalogIssuesSettled] = await Promise.allSettled([
+  const [domesticSettled, overviewSettled, statesSettled, shipmentSettled, sourceSettled, reviewsSettled, costSettled, catalogIssuesSettled, forecastSettled] = await Promise.allSettled([
     getInventoryDomesticSnapshot(identity),
     getInventorySyncOverview(identity),
     getInventoryWarehouseStates(identity),
@@ -350,6 +347,7 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
     getShipmentGroupingReviews(),
     amountsVisible ? catalogRepository.baselineAmountsMap(identity) : Promise.resolve(new Map()),
     getCatalogIssueToolbarModel(),
+    includeRisks ? getInventoryForecastRows(identity) : Promise.resolve(null),
   ]);
 
   const domestic = domesticSettled.status === 'fulfilled' ? domesticSettled.value : null;
@@ -452,18 +450,11 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
     catalogIssueError,
   });
 
-  const inventoryStateLabel = overview
-    ? (!overview.worker || !overview.worker.online
-      ? '库存自动同步未运行'
-      : overview.account.status === 'needs_login'
-        ? 'BigSeller 登录失效'
-        : overview.settings.enabled
-          ? '自动同步运行中'
-          : '自动同步已关闭')
-    : '库存同步状态读取失败';
-
   return {
     aggregate,
+    risks: forecastSettled.status === 'fulfilled' && forecastSettled.value !== null
+      ? buildOverviewRisks(forecastSettled.value, aggregate.products, shipment?.summary.products ?? [])
+      : null,
     pending,
     groupingReviews: reviews,
     groupingReviewsError: reviewsSettled.status === 'rejected' ? '物流待复核读取失败' : null,
@@ -481,6 +472,5 @@ export async function getBusinessOverviewData(): Promise<HomePageData> {
     excludedWarehouseUnmappedRows: overview && pendingBindings.state === 'ok'
       ? Math.max(0, overview.mappingQueueTotal - pendingBindings.total)
       : 0,
-    inventoryStateLabel,
   };
 }

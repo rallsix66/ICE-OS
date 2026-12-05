@@ -79,12 +79,17 @@ EXACT_ALIASES: dict[str, tuple[str, ...]] = {
     'sku_type': ('sku类型', '商品类型', '产品类型'),
 }
 AMOUNT_FIELD_ORDER = ('total_cost', 'weighted_cost', 'in_transit_cost')
+FORECAST_ALIASES = {
+    'forecastDailySales': ('预测日销量', 'forecastdailysales', 'forecasteddailysales'),
+    'estimatedSellableDays': ('预计可售天数', 'estimatedsellabledays', 'estimateddaysofsale'),
+}
 
 MAX_HEADER_SCAN_ROWS = 15
 
 _SEPARATOR_RE = re.compile(r'[,\uFF0C\s\u00A0\u202F\u2009\u2007\u2060\uFEFF\'’]')
 _INTEGER_RE = re.compile(r'^[+-]?\d+$')
 _DECIMAL_INTEGER_RE = re.compile(r'^([+-]?\d+)\.0+$')
+_FORECAST_RE = re.compile(r'^[+]?(?:\d+|\d{1,3}(?:[,，]\d{3})+)(?:\.\d+)?(?:[eE][+-]?\d+)?$')
 _CODE_TOKEN_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._/#+:-]{2,}$')
 _WHITESPACE_RE = re.compile(r'\s+')
 _MISSING_MARKERS = {'-', '--', '—', '–', '——', '−'}
@@ -193,6 +198,15 @@ def parse_quantity(value: Any) -> tuple[int | None, str | None]:
     if decimal_match:
         return int(decimal_match.group(1)), None
     return None, text
+
+
+def parse_forecast(value: Any) -> float | None:
+    """Optional forecasts preserve a source zero; missing or invalid cells stay unknown."""
+    text = cell_text(value)
+    if text is None or not _FORECAST_RE.fullmatch(text):
+        return None
+    number = float(text.replace(',', '').replace('，', ''))
+    return number if number < float('inf') else None
 
 
 def extract_external_sku(raw: Any, *, explicit_code_column: bool = False) -> str | None:
@@ -307,6 +321,12 @@ def match_headers(header_names: list[Any]) -> dict:
                 display_name = display[mapping[field]]
                 if display_name in name.split('/'):
                     mapping.pop(field, None)
+
+    # Ambiguous optional forecast headers leave that forecast empty. Stock can still sync.
+    for field, aliases in FORECAST_ALIASES.items():
+        hits = [index for index, name in enumerate(normalized) if name in aliases]
+        if len(hits) == 1:
+            mapping[field] = hits[0]
 
     amounts: dict[str, int] = {}
     for field in AMOUNT_FIELD_ORDER:
@@ -474,6 +494,8 @@ def _row_from_values(row_values: tuple, excel_row: int, match: dict,
     elif invalid_parts:
         row['parseStatus'] = 'invalid_quantity'
         row['reason'] = '数量无法解析：' + '，'.join(invalid_parts)
+    for field in FORECAST_ALIASES:
+        row[field] = parse_forecast(_raw_cell(row_values, mapping.get(field)))
     row['rowHash'] = compute_row_hash(row)
     return row, (problem if row['parseStatus'] == 'missing_warehouse' else None)
 
@@ -655,6 +677,8 @@ def parse_adapter_rows(rows: Iterable[Any], *, blank_row_count: int = 0,
         }
         if not isinstance(row['excelRow'], int):
             raise ParseError('INVALID_EXPORT_PAYLOAD', '导出行缺少 excelRow')
+        for field in FORECAST_ALIASES:
+            row[field] = parse_forecast(raw.get(field))
         normalized.append(row)
     if not normalized:
         raise ParseError('FILE_EMPTY', f'导出适配器未提供数据行（空行 {blank_row_count}）')

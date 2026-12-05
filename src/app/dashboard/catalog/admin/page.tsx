@@ -1,4 +1,6 @@
 import { ActionLink } from '@/ui/ice-v4/action-link';
+import { PageHeading } from '@/ui/ice-v4/data-surface';
+import styles from '@/features/catalog/components/catalog-content.module.css';
 import { getCatalogOverview } from '@/features/catalog/service';
 import { classifyCatalogReadFailure } from '@/features/catalog/issues/entry-state';
 import { CatalogAdminPanel } from '@/features/catalog/components/catalog-admin-panel';
@@ -35,12 +37,16 @@ export default async function CatalogAdminPage() {
   }
   if (!overview) {
     const copy = FAILURE_COPY[failureKind ?? 'read_failed'] ?? FAILURE_COPY.read_failed;
-    return <main className="p-6 space-y-3">
-      <h1 className="text-xl font-semibold">{copy.title}</h1>
-      <p role="alert" data-testid="catalog-admin-unavailable">{copy.body}</p>
-      <p className="text-sm"><ActionLink href="/dashboard/catalog">返回商品资料浏览</ActionLink></p>
-      {copy.retry && <p className="text-sm"><DetailRetryButton label="重试读取管理资料" /></p>}
-    </main>;
+    return (
+      <div className={styles.page}>
+        <PageHeading
+          title={copy.title}
+          actions={<ActionLink href="/dashboard/catalog">返回商品资料浏览</ActionLink>}
+        />
+        <p className={styles.lead} role="alert" data-testid="catalog-admin-unavailable">{copy.body}</p>
+        {copy.retry && <div><DetailRetryButton label="重试读取管理资料" /></div>}
+      </div>
+    );
   }
-  return <main className="p-6"><CatalogAdminPanel overview={overview} /></main>;
+  return <CatalogAdminPanel overview={overview} />;
 }

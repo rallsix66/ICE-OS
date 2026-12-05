@@ -1,17 +1,26 @@
 'use client';
 
-import { useSyncExternalStore, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, Pencil } from 'lucide-react';
 import { Disclosure, StatusDot } from '@/ui/ice-v4/data-surface';
+import surface from '@/ui/ice-v4/data-surface.module.css';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
 import styles from './inventory.module.css';
 import { StatusPill } from './display';
 import { marketLabel } from '@/features/overview/markets';
+import { formatCnyPrice, formatCnyValue } from '@/features/catalog/local-display/money-display';
+import { shipmentStatusLabel } from '@/features/shipment/model';
+import type { InventoryProductTransit } from '@/features/shipment/types';
+import { buildDomesticCell } from '../dual-view';
+import type { InventoryForecastRow } from '../server/forecast';
+import { forecastText, productTransitQuantity, productTransitText } from './product-summary-facts';
 import {
+  buildInventoryRowDetailHref,
   buildConfirmMappingsIntent,
   detailTotalsDisplay,
+  domesticCellQuantity,
   domesticReviewLabel,
   formatQuantity,
   formatQuantityOr,
@@ -572,6 +581,9 @@ function DetailItemRow({
   editing,
   viewer,
   pendingLocked,
+  forecast,
+  showForecast,
+  focused,
   onEdit,
   onSaved,
   onCancel,
@@ -584,6 +596,9 @@ function DetailItemRow({
   editing: boolean;
   viewer: BindingViewer | null;
   pendingLocked: boolean;
+  forecast?: InventoryForecastRow;
+  showForecast: boolean;
+  focused: boolean;
   onEdit: () => void;
   onSaved: (message: string) => void;
   onCancel: () => void;
@@ -627,7 +642,7 @@ function DetailItemRow({
 
   return (
     <>
-      <tr data-testid="inventory-detail-item-row" data-status={row.status}>
+      <tr data-testid="inventory-detail-item-row" data-status={row.status} className={focused ? styles.focusRow : undefined}>
         <td>{row.warehouseName}</td>
         <td>{row.externalSku}</td>
         <td className={styles.numCell}>
@@ -636,6 +651,12 @@ function DetailItemRow({
             : formatQuantityOr(row.onHand, '—')}
         </td>
         <td className={styles.numCell}>{formatQuantityOr(row.warehouseAvailable, '—')}</td>
+        {showForecast ? (
+          <>
+            <td className={styles.numCell}>{forecastText(forecast?.forecastDailySales)}</td>
+            <td className={styles.numCell}>{forecastText(forecast?.estimatedSellableDays)}</td>
+          </>
+        ) : null}
         <td>
           <StatusPill tone={bound ? 'green' : 'amber'}>{bound ? '已绑定' : '未绑定'}</StatusPill>
         </td>
@@ -675,7 +696,7 @@ function DetailItemRow({
       </tr>
       {editing && binding ? (
         <tr data-testid="inventory-detail-binding-editor-row">
-          <td colSpan={7}>
+          <td colSpan={showForecast ? 9 : 7}>
             <BindingEditor
               warehouseExternalId={binding.warehouseExternalId ?? null}
               warehouseName={binding.warehouseName}
@@ -755,6 +776,55 @@ function DomesticRecords({ rows }: { rows: InventoryDomesticRowDto[] }) {
   );
 }
 
+function ProductTransitTickets({ transit, market, showValue }: {
+  transit: InventoryProductTransit | null;
+  market: string;
+  showValue: boolean;
+}) {
+  const tickets = transit?.tickets.filter((ticket) =>
+    market === 'all' || ticket.market === (market === UNKNOWN_MARKET_TOKEN ? null : market)) ?? [];
+  return (
+    <section className={styles.productTicketSection} data-testid="inventory-product-tickets">
+      <div className={styles.summaryPanelHead}>
+        <h3>在途货票</h3>
+        {transit?.latestReadAt ? <time dateTime={transit.latestReadAt}>{timestampOr(transit.latestReadAt)}</time> : null}
+      </div>
+      {tickets.length === 0 ? (
+        <p className={styles.productTicketEmpty}>{transit?.latestReadAt ? '当前范围暂无已关联在途货票' : '在途数据暂未读到'}</p>
+      ) : tickets.map((ticket, index) => (
+        <Disclosure
+          key={`${ticket.shipmentId}:${index}`}
+          summary={
+            <span className={styles.ticketLabel}>
+              <strong>{ticket.ticketNo}</strong>
+              <span>{marketLabel(ticket.market)}</span>
+              <span>{shipmentStatusLabel(ticket.statusClass)}</span>
+            </span>
+          }
+          count={productTransitText(ticket)}
+          testId="inventory-product-ticket"
+        >
+          <dl className={styles.productDetailStats}>
+            <div>
+              <dt>剩余在途</dt>
+              <dd>
+                {productTransitText(ticket)}
+                {ticket.partial && ticket.remaining != null ? <div><StatusDot tone="amber">部分数量待核</StatusDot></div> : null}
+              </dd>
+            </div>
+            {showValue ? (
+              <>
+                <div><dt>计价单价</dt><dd>{formatCnyPrice(ticket.unitPriceCny) ?? '—'}</dd></div>
+                <div><dt>在途货值</dt><dd>{formatCnyValue(ticket.valueCny) ?? '—'}</dd></div>
+              </>
+            ) : null}
+          </dl>
+        </Disclosure>
+      ))}
+    </section>
+  );
+}
+
 function ProductDetail({
   detail,
   itemError,
@@ -765,6 +835,10 @@ function ProductDetail({
   viewer,
   pendingLocked,
   section,
+  forecastRows = [],
+  productTransit = null,
+  showTransit = false,
+  showTransitValue = false,
 }: {
   detail: InventoryItemDetailDto | null;
   itemError: string | null;
@@ -777,13 +851,22 @@ function ProductDetail({
   pendingLocked: boolean;
   /** R15：库存明细｜来源批次两个页签共用同一份详情读取结果。 */
   section: 'inventory' | 'source';
+  forecastRows?: InventoryForecastRow[];
+  productTransit?: InventoryProductTransit | null;
+  showTransit?: boolean;
+  showTransitValue?: boolean;
 }) {
   const includeOverseas = query.source !== 'domestic';
   const totals = detail ? detailTotalsDisplay(detail) : null;
   const router = useRouter();
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<BindingFeedback | null>(null);
-  const rows = detail?.warehouses ?? [];
+  const summaryDetail = query.view === 'product';
+  const focused = (row: InventoryItemWarehouseDto) => Boolean(query.detailWarehouse)
+    && row.warehouseId === query.detailWarehouse && (!query.detailSku || row.externalSku === query.detailSku);
+  const rows = [...(detail?.warehouses ?? [])].sort((a, b) => Number(focused(b)) - Number(focused(a)));
+  const forecasts = new Map(forecastRows.filter((row) => row.itemId === query.item)
+    .map((row) => [`${row.batchId}:${row.warehouseId}:${row.externalSku}`, row]));
   const history = detail?.history ?? [];
 
   /* 「来源批次」页签只展示批次历史；读取失败仍按同一错误提示，不冒充空记录。 */
@@ -882,9 +965,27 @@ function ProductDetail({
     ? ` ${singleUnit}`
     : '';
   const totalLabel = totals?.unitConflict ? '多单位' : '已知合计';
+  const marketTitle = query.market === 'all' ? '海外' : query.market === UNKNOWN_MARKET_TOKEN ? '市场待确认' : marketLabel(query.market);
+  const domesticStock = includeDomestic ? buildDomesticCell(domesticRows) : null;
+  const transitQuantity = productTransitQuantity(productTransit, query.item, query.market);
 
   return (
     <div data-testid="inventory-item-detail">
+      {summaryDetail ? (
+        <dl className={styles.productDetailStats}>
+          {includeDomestic ? <div><dt>国内实物</dt><dd>{domesticStock ? domesticCellQuantity(domesticStock) : '—'}</dd></div> : null}
+          {includeOverseas ? <div><dt>{marketTitle}实物</dt><dd>{totals ? `${totals.subtotalText}${unitSuffix}` : '—'}</dd></div> : null}
+          {showTransit ? (
+            <div>
+              <dt>{query.market === 'all' ? '' : marketTitle}在途数量</dt>
+              <dd>
+                {productTransitText(transitQuantity)}
+                {transitQuantity?.partial && transitQuantity.remaining != null ? <div><StatusDot tone="amber">部分数量待核</StatusDot></div> : null}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
       {includeOverseas && detail ? (
         <div className={styles.detailBanner} data-tone={bannerTone}>
           <StatusDot tone={bannerTone}>{bannerText}</StatusDot>
@@ -906,13 +1007,13 @@ function ProductDetail({
 
       {includeOverseas ? (
         <>
-          {totals ? (
+          {totals && !summaryDetail ? (
             <div className={styles.detailTotals}>
               <span>{totalLabel}：<strong>{totals.subtotalText}{unitSuffix}</strong></span>
               <span>{totals.coverageText}</span>
               {gapCount > 0 ? <span>缺口 {gapCount} 仓</span> : null}
             </div>
-          ) : !itemError ? (
+          ) : !detail && !itemError ? (
             <p className={styles.detailLoading} data-testid="inventory-detail-loading">
               正在读取…
             </p>
@@ -960,7 +1061,7 @@ function ProductDetail({
                 </p>
               ) : null}
 
-              <h3 className={styles.subTitle}>海外（BigSeller）各仓</h3>
+              <h3 className={styles.subTitle}>{summaryDetail ? '分仓库存与销售预测' : '海外（BigSeller）各仓'}</h3>
               <div className={styles.detailTableWrap}>
                 <table className={styles.table}>
                   <thead>
@@ -969,6 +1070,7 @@ function ProductDetail({
                       <th>来源 SKU</th>
                       <th className={styles.numericHead}>实物</th>
                       <th className={styles.numericHead}>可售</th>
+                      {summaryDetail ? <><th className={styles.numericHead}>预测日销量</th><th className={styles.numericHead}>预计可售天数</th></> : null}
                       <th>状态</th>
                       <th>来源时间</th>
                       <th>操作</th>
@@ -986,6 +1088,9 @@ function ProductDetail({
                           editing={editingKey === rowKey}
                           viewer={viewer}
                           pendingLocked={pendingLocked}
+                          showForecast={summaryDetail}
+                          focused={focused(row)}
+                          forecast={forecasts.get(`${row.batchId}:${row.warehouseId}:${row.externalSku}`)}
                           onEdit={() => {
                             setFeedback(null);
                             setEditingKey(rowKey);
@@ -1001,7 +1106,7 @@ function ProductDetail({
                     })}
                     {rows.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className={styles.wrapCell}>当前范围没有来源行</td>
+                        <td colSpan={summaryDetail ? 9 : 7} className={styles.wrapCell}>当前范围没有来源行</td>
                       </tr>
                     ) : null}
                   </tbody>
@@ -1012,6 +1117,7 @@ function ProductDetail({
         </>
       ) : null}
 
+      {summaryDetail && showTransit ? <ProductTransitTickets transit={productTransit} market={query.market} showValue={showTransitValue} /> : null}
       {includeDomestic ? (
         <Disclosure
           summary="聚水潭（国内快照）"
@@ -1037,6 +1143,11 @@ export function InventoryDetailPanel({
   sourceBinding,
   sourceBindingError,
   bindingReady,
+  forecastRows,
+  productTransit,
+  showTransit,
+  showTransitValue,
+  productUnitCost,
   viewer,
   pendingLocked,
   onClose,
@@ -1055,13 +1166,23 @@ export function InventoryDetailPanel({
   sourceBindingError: string | null;
   /** 服务端已针对当前行尝试读取绑定（false = 等待页面读取，不显示“失败/未绑定”）。 */
   bindingReady: boolean;
+  forecastRows: InventoryForecastRow[];
+  productTransit: InventoryProductTransit | null;
+  showTransit: boolean;
+  showTransitValue: boolean;
+  productUnitCost: string | null;
   viewer: BindingViewer | null;
   pendingLocked: boolean;
   onClose: () => void;
 }) {
   /* R15：库存明细｜来源批次两个页签；切目标（换仓行/换商品）回到库存明细。 */
   const [section, setSection] = useState<'inventory' | 'source'>('inventory');
+  const router = useRouter();
+  const closeButton = useRef<HTMLButtonElement>(null);
   const targetKey = !target ? 'none' : target.kind === 'row' ? `row:${target.row.rowKey}` : `product:${target.itemId}`;
+  useEffect(() => {
+    if (targetKey !== 'none') closeButton.current?.focus({ preventScroll: true });
+  }, [targetKey]);
   const [sectionForTarget, setSectionForTarget] = useState(targetKey);
   if (sectionForTarget !== targetKey) {
     /* 目标变了：同一次渲染内复位页签，避免 useEffect 里 setState 造成级联渲染。 */
@@ -1070,17 +1191,25 @@ export function InventoryDetailPanel({
   }
   if (!target) return null;
   const row = target.kind === 'row' ? target.row : null;
+  const summaryDetail = target.kind === 'product' && query.view === 'product';
+  const displayedItem = target.kind === 'product' && target.itemId === query.item ? itemDetail : null;
+  const activeMarket = summaryDetail ? query.detailMarket ?? query.market : query.market;
+  const detailQuery = summaryDetail ? { ...query, market: activeMarket, warehouse: 'all' } : query;
+  const markets = summaryDetail && query.source !== 'domestic'
+    ? [...new Set(warehouses.filter((warehouse) => warehouse.status === 'confirmed')
+      .map((warehouse) => warehouse.market ?? UNKNOWN_MARKET_TOKEN))].sort() : [];
   const productLabel = target.kind === 'product' ? target.label : null;
   const productSublabel = target.kind === 'product' ? target.sublabel : null;
   const domesticItem = domesticRows[0];
   const title = row
     ? warehouseRowTitleDisplay(row).title
-    : (itemDetail?.item.nameCn ?? productLabel ?? domesticItem?.itemNameCn ?? domesticItem?.iceCode ?? '商品详情');
+    : (displayedItem?.item.nameCn ?? productLabel ?? domesticItem?.itemNameCn ?? domesticItem?.iceCode ?? '商品详情');
   const subtitle = row
     ? `${row.warehouseName} · 来源 SKU ${row.externalSku}`
     : [
-      productSublabel ?? itemDetail?.item.iceCode ?? domesticItem?.iceCode ?? '未编号',
-      query.source === 'domestic' ? '聚水潭' : '各仓库存',
+      productSublabel ?? displayedItem?.item.iceCode ?? domesticItem?.iceCode ?? '未编号',
+      summaryDetail && productUnitCost ? `采购单价 ${formatCnyPrice(productUnitCost) ?? '—'}`
+        : query.source === 'domestic' ? '聚水潭' : '各仓库存',
     ].filter(Boolean).join(' · ');
   const tabs = [
     { key: 'inventory', label: '库存明细' },
@@ -1100,15 +1229,19 @@ export function InventoryDetailPanel({
     : (
       <ProductDetail
         key={target.kind === 'product' ? target.itemId : 'product'}
-        detail={itemDetail}
+        detail={displayedItem}
         itemError={itemError}
-        query={query}
+        query={detailQuery}
         warehouses={warehouses}
         domesticRows={domesticRows}
         includeDomestic={domesticIncluded}
         viewer={viewer}
         pendingLocked={pendingLocked}
         section="inventory"
+        forecastRows={forecastRows}
+        productTransit={target.kind === 'product' && target.itemId === query.item ? productTransit : null}
+        showTransit={showTransit}
+        showTransitValue={showTransitValue}
       />
     );
   /* 来源批次：按仓详情用该行的来源事实；商品汇总详情用该商品最近批次历史（空则一句空态）。 */
@@ -1117,9 +1250,9 @@ export function InventoryDetailPanel({
     : (
       <ProductDetail
         key={`${target.kind === 'product' ? target.itemId : 'product'}-source`}
-        detail={itemDetail}
+        detail={displayedItem}
         itemError={itemError}
-        query={query}
+        query={detailQuery}
         warehouses={warehouses}
         domesticRows={domesticRows}
         includeDomestic={domesticIncluded}
@@ -1131,7 +1264,7 @@ export function InventoryDetailPanel({
   return (
     <div className={styles.detailOverlay} role="presentation" onClick={onClose} data-testid="inventory-detail-backdrop">
       <aside
-        className={demoStyles.detailDialog}
+        className={`${demoStyles.detailDialog} ${summaryDetail ? styles.summaryDetailDialog : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={`${title} 库存详情`}
@@ -1147,7 +1280,8 @@ export function InventoryDetailPanel({
           </div>
           <button
             type="button"
-            className={demoStyles.iconButton}
+            ref={closeButton}
+            className={summaryDetail ? `${surface.button} ${surface.buttonIcon}` : demoStyles.iconButton}
             onClick={onClose}
             aria-label="关闭"
             title="关闭"
@@ -1165,7 +1299,39 @@ export function InventoryDetailPanel({
           panelIdPrefix="inventory-detail-panel"
           testIdPrefix="inventory-detail-tab"
         />
-        <div className={`${demoStyles.detailBody} ${demoStyles.detailContent}`}>
+        {summaryDetail && section === 'inventory' && markets.length > 0 && target.kind === 'product' ? (
+          <nav className={styles.productDetailMarkets} aria-label="查看商品的市场明细">
+            {['all', ...markets].map((market) => (
+              <button key={market} type="button" className={surface.button} aria-pressed={market === activeMarket}
+                onClick={() => router.replace(buildInventoryRowDetailHref(query, {
+                  rowKey: '', itemId: target.itemId, market,
+                }), { scroll: false })}
+              >
+                {market === 'all' ? '全部市场' : market === UNKNOWN_MARKET_TOKEN ? '市场待确认' : marketLabel(market)}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+        <div
+          className={`${demoStyles.detailBody} ${demoStyles.detailContent} ${summaryDetail ? styles.summaryDetailBody : ''}`}
+          onClick={summaryDetail ? (event) => {
+            const region = event.currentTarget;
+            if (event.target instanceof Element && event.target.closest('details[open] > summary') && region.scrollTop > 0) {
+              const panel = region.firstElementChild as HTMLElement;
+              panel.style.minHeight = `${region.scrollTop + region.clientHeight - parseFloat(getComputedStyle(region).paddingTop)}px`;
+            }
+          } : undefined}
+          onScroll={summaryDetail ? (event) => {
+            const region = event.currentTarget;
+            const panel = region.firstElementChild as HTMLElement;
+            if (!panel.style.minHeight) return;
+            if (region.scrollTop === 0) panel.style.removeProperty('min-height');
+            else {
+              const remaining = region.scrollTop + region.clientHeight - parseFloat(getComputedStyle(region).paddingTop);
+              if (remaining < parseFloat(panel.style.minHeight)) panel.style.minHeight = `${remaining}px`;
+            }
+          } : undefined}
+        >
           {section === 'inventory' ? (
             <div role="tabpanel" id="inventory-detail-panel-inventory" aria-labelledby="inventory-detail-tab-inventory" data-testid="inventory-detail-panel-inventory">
               {inventoryPanel}

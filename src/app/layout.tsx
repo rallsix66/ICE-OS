@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Toaster } from 'sonner';
+import { ThemeProvider } from 'next-themes';
+import { Toaster } from '@/components/ui/sonner';
 
 export const metadata: Metadata = {
   title: 'ICE 经营工作台',
@@ -13,10 +14,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" className="h-full antialiased">
+    <html lang="zh-CN" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
-        {children}
-        <Toaster position="top-right" duration={3000} />
+        <ThemeProvider attribute="class" defaultTheme="system" storageKey="ice-appearance" disableTransitionOnChange>
+          {children}
+          <Toaster position="top-right" duration={3000} />
+        </ThemeProvider>
       </body>
     </html>
   );

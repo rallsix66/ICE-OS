@@ -1,4 +1,6 @@
 import { ActionLink } from '@/ui/ice-v4/action-link';
+import { PageHeading } from '@/ui/ice-v4/data-surface';
+import styles from '@/features/catalog/components/catalog-content.module.css';
 import { getNewItemWorkspace } from '@/features/catalog/new-item/service';
 import { NewItemIntake } from '@/features/catalog/components/new-item-intake';
 import { LegacyEntryGuidance, type LegacyEntryState } from '@/features/catalog/issues/legacy-entry-guidance';
@@ -85,15 +87,14 @@ export default async function NewItemIntakePage({
       ? data.workspace?.observations.find((entry) => entry.observationId === observationId)
       : undefined;
     return (
-      <main className="p-6 space-y-3" data-testid="new-item-page">
-        <ActionLink href={backHref}>{backLabel}</ActionLink>
-        <h1 className="text-2xl font-semibold">持续新品</h1>
-        <p className="text-sm" data-testid="intake-context">
+      <div className={styles.page} data-testid="new-item-page">
+        <PageHeading title="持续新品" actions={<ActionLink href={backHref}>{backLabel}</ActionLink>} />
+        <p className={styles.lead} data-testid="intake-context">
           当前范围：{data.workspace?.scope.displayName ?? '未选择来源范围'}
           {itemId ? ` · 关联商品：${itemLabel ?? '未读取到摘要'}` : ''}
         </p>
         {observationId && (
-          <p className="text-sm" data-testid="intake-observation-locate">
+          <p className={styles.lead} data-testid="intake-observation-locate">
             {!data.workspace
               ? '当前没有可查看的授权来源范围，因此未定位原观测。'
               : located
@@ -110,7 +111,7 @@ export default async function NewItemIntakePage({
           returnHref={returnHref ?? undefined}
           focusObservationId={located?.observationId}
         />
-      </main>
+      </div>
     );
   }
   const itemContext = state === 'disabled' && itemId ? await getLegacyEntryItemContext(itemId) : null;

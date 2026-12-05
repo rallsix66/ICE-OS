@@ -19,6 +19,8 @@ import type { InventoryDetailTarget } from './detail-context';
 import { InventoryDetailContext } from './detail-context';
 import { InventoryDetailPanel } from './inventory-detail-panel';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
+import type { InventoryForecastRow } from '../server/forecast';
+import type { InventoryProductTransit } from '@/features/shipment/types';
 
 function initialTargetOf(
   query: InventoryQueryState,
@@ -54,6 +56,11 @@ export function InventoryDetailLayer({
   sourceBinding,
   sourceBindingError,
   bindingReady,
+  forecastRows,
+  productTransit,
+  showTransit,
+  showTransitValue,
+  productUnitCost,
   viewer,
   pendingLocked,
   children,
@@ -73,6 +80,11 @@ export function InventoryDetailLayer({
   sourceBindingError: string | null;
   /** 服务端已针对当前行尝试读取绑定（false = 页面读取尚未返回）。 */
   bindingReady: boolean;
+  forecastRows: InventoryForecastRow[];
+  productTransit: InventoryProductTransit | null;
+  showTransit: boolean;
+  showTransitValue: boolean;
+  productUnitCost: string | null;
   /** 当前会话身份（绑定写入登记与本地恢复记录归属校验用）。 */
   viewer: { actorId: string; accountId: string | null } | null;
   /** 服务端存在未完成原请求时禁止发起新写。 */
@@ -84,6 +96,7 @@ export function InventoryDetailLayer({
   const targetRef = useRef(target);
   /** 详情地址是否真正提交进了历史栈（router.push 完成后才置 true）。 */
   const pushedRef = useRef(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
   /**
    * 已发起、尚未提交的详情导航。
    * 打开详情时 router.push 要等路由/服务端请求完成才改地址；这段时间里用户点关闭，
@@ -101,8 +114,10 @@ export function InventoryDetailLayer({
       source: query.source,
       focus: query.focus,
       page: query.page,
+      sort: query.sort,
+      sortDir: query.sortDir,
     }),
-    [query.q, query.warehouse, query.market, query.view, query.source, query.focus, query.page],
+    [query.q, query.warehouse, query.market, query.view, query.source, query.focus, query.page, query.sort, query.sortDir],
   );
 
   /* 详情地址真正提交后才标记“已进入详情”；若用户已在等待期间关闭，则提交后立刻退回列表。
@@ -149,6 +164,7 @@ export function InventoryDetailLayer({
   }, [router, listHref]);
 
   const openRow = useCallback((row: InventoryWarehouseRowDto) => {
+    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pendingNavRef.current = { itemId: row.itemId, rowKey: row.rowKey, cancelled: false };
     pushedRef.current = false;
     const next: InventoryDetailTarget = { kind: 'row', row };
@@ -157,13 +173,14 @@ export function InventoryDetailLayer({
     router.push(buildInventoryRowDetailHref(query, { rowKey: row.rowKey, itemId: row.itemId }), { scroll: false });
   }, [router, query]);
 
-  const openProduct = useCallback((next: { itemId: string; label: string | null; sublabel: string | null }) => {
+  const openProduct = useCallback((next: { itemId: string; label: string | null; sublabel: string | null; market?: string }) => {
+    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pendingNavRef.current = { itemId: next.itemId, rowKey: null, cancelled: false };
     pushedRef.current = false;
     const value: InventoryDetailTarget = { kind: 'product', ...next };
     targetRef.current = value;
     setTarget(value);
-    router.push(buildInventoryRowDetailHref(query, { rowKey: '', itemId: next.itemId }), { scroll: false });
+    router.push(buildInventoryRowDetailHref(query, { rowKey: '', itemId: next.itemId, market: next.market }), { scroll: false });
   }, [router, query]);
 
   const api = useMemo(() => ({ openRow, openProduct }), [openRow, openProduct]);
@@ -177,11 +194,24 @@ export function InventoryDetailLayer({
         setTarget(null);
         pushedRef.current = false;
         pendingNavRef.current = null;
+      } else {
+        const item = params.get('item');
+        if (item && !params.get('row') && isUuid(item) && !targetRef.current) {
+          const restored: InventoryDetailTarget = { kind: 'product', itemId: item, label: null, sublabel: null };
+          targetRef.current = restored;
+          setTarget(restored);
+        }
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (target || !triggerRef.current) return;
+    triggerRef.current.focus({ preventScroll: true });
+    triggerRef.current = null;
+  }, [target]);
 
   // Esc 关闭 + 打开时锁背景滚动（统一 lockPageScroll：补滚动条宽度，关闭后回原滚动位置）。
   useEffect(() => {
@@ -214,6 +244,11 @@ export function InventoryDetailLayer({
         sourceBinding={sourceBinding}
         sourceBindingError={sourceBindingError}
         bindingReady={bindingReady}
+        forecastRows={forecastRows}
+        productTransit={productTransit}
+        showTransit={showTransit}
+        showTransitValue={showTransitValue}
+        productUnitCost={productUnitCost}
         viewer={viewer}
         pendingLocked={pendingLocked}
         onClose={close}

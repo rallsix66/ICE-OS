@@ -1528,7 +1528,7 @@ export function CatalogDetail({
                       </span>
                     </div>
                     <div className={styles.transitTableWrap}>
-                      <table className={`${demoStyles.table} ${styles.transitTable}`} data-testid="catalog-shipments-table">
+                      <table className={`${demoStyles.table} ${styles.detailTable} ${styles.transitTable}`} data-testid="catalog-shipments-table">
                         <thead>
                           <tr>
                             <th scope="col">采购单号</th>
@@ -1846,7 +1846,7 @@ function BsSampleBusinessBlock({
       )}
       {hasRows && (
         <div className={demoStyles.tableScroll}>
-          <table className={demoStyles.table} data-testid="catalog-bs-sample-inventory-table">
+          <table className={`${demoStyles.table} ${styles.detailTable}`} data-testid="catalog-bs-sample-inventory-table">
             <thead><tr>
               <th>仓库</th><th>来源编码</th><th>单位</th><th>现有</th><th>订单已锁</th><th>整仓可用</th><th>活动预留</th><th>在途</th><th>来源时间</th><th>状态</th>
             </tr></thead>
@@ -1876,7 +1876,7 @@ function BsSampleBusinessBlock({
             同仓待确认来源 {pendingSources.length} 行（未计入合计）
           </p>
           <div className={demoStyles.tableScroll}>
-            <table className={demoStyles.table} data-testid="catalog-pending-sources-table">
+            <table className={`${demoStyles.table} ${styles.detailTable}`} data-testid="catalog-pending-sources-table">
               <thead><tr><th>仓库</th><th>来源编码</th><th>来源数量</th><th>原表行</th><th>状态</th></tr></thead>
               <tbody>{pendingSources.map((row) => (
                 <tr key={`${row.warehouseName}-${row.externalSku}-${row.excelRow ?? ''}`} data-testid="catalog-pending-source-row">
@@ -2445,7 +2445,7 @@ function WarehouseBindingsBlock({
             <>
               {boundGroups.length > 0 && (
                 <div className={demoStyles.tableScroll}>
-                  <table className={`${demoStyles.table} ${styles.bindingTable}`} data-testid="catalog-binding-table">
+                  <table className={`${demoStyles.table} ${styles.detailTable} ${styles.bindingTable}`} data-testid="catalog-binding-table">
                     <thead><tr><th>仓库</th><th>BS 品名与 SKU</th><th>现有库存</th><th>操作</th></tr></thead>
                     <tbody>
                       {boundGroups.map((group) => group.bindings.map((binding, index) => {
@@ -2528,7 +2528,7 @@ function WarehouseBindingsBlock({
                 <details className={styles.unboundGroup} data-testid="catalog-binding-unbound-group">
                   <summary>未绑定仓库（{unboundGroups.length}）</summary>
                   <div className={demoStyles.tableScroll}>
-                    <table className={`${demoStyles.table} ${styles.bindingTable}`} data-testid="catalog-binding-unbound-table">
+                    <table className={`${demoStyles.table} ${styles.detailTable} ${styles.bindingTable}`} data-testid="catalog-binding-unbound-table">
                       <thead><tr><th>仓库</th><th>BS 品名与 SKU</th><th>现有库存</th><th>操作</th></tr></thead>
                       <tbody>
                         {unboundGroups.map((group) => (

@@ -1,4 +1,6 @@
-import Link from 'next/link';
+import { ActionLink } from '@/ui/ice-v4/action-link';
+import { PageHeading } from '@/ui/ice-v4/data-surface';
+import styles from '@/features/catalog/components/catalog-content.module.css';
 import { DetailRetryButton } from '@/features/catalog/components/detail-retry-button';
 import { MemberCatalogView } from '@/features/catalog/components/member-catalog-view';
 import { getMemberCatalogItems } from '@/features/access/server/member-menu-reads';
@@ -51,26 +53,23 @@ function ListErrorState({ kind }: { kind: ListFailureKind }) {
       ? '商品资料仅在独立本地平台模式中可用；当前运行环境未启用该能力。这不是“没有记录”，也不当作 0 项。'
       : '账号没有访问权限，或所请求的资料不存在。';
   return (
-    <main
-      className="mx-auto w-full max-w-2xl px-1 py-6"
+    <div
+      className={styles.page}
       data-testid="catalog-list-error"
       data-error-kind={kind}
       aria-label="商品资料读取状态"
     >
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <h1 className="text-lg font-semibold text-slate-800">{title}</h1>
-        <p className="mt-3 text-sm leading-7 text-slate-600">{message}</p>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          {readFailed && <DetailRetryButton />}
-          <Link
-            href="/dashboard/catalog"
-            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            返回商品库
-          </Link>
+      <PageHeading title={title} />
+      <section className={styles.panel}>
+        <div className={styles.panelBody}>
+          <p className={styles.lead}>{message}</p>
+          <div className={styles.actionRow}>
+            {readFailed && <DetailRetryButton />}
+            <ActionLink href="/dashboard/catalog">返回商品库</ActionLink>
+          </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 

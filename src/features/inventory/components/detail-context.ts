@@ -14,7 +14,7 @@ export type InventoryDetailTarget =
 
 export interface InventoryDetailApi {
   openRow(row: InventoryWarehouseRowDto): void;
-  openProduct(target: { itemId: string; label: string | null; sublabel: string | null }): void;
+  openProduct(target: { itemId: string; label: string | null; sublabel: string | null; market?: string }): void;
 }
 
 export const InventoryDetailContext = createContext<InventoryDetailApi | null>(null);

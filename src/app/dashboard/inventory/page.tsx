@@ -11,6 +11,7 @@ import {
   INVENTORY_SNAPSHOT_PAGE_SIZE,
   parseInventorySearchParams,
   pendingBlocksWrites,
+  UNKNOWN_MARKET_TOKEN,
   type InventoryQueryState,
 } from '@/features/inventory/model';
 import {
@@ -24,6 +25,8 @@ import {
   getSourceBinding,
   requireInventoryReader,
 } from '@/features/inventory/server/reads';
+import { getInventoryForecastRows } from '@/features/inventory/server/forecast';
+import { getInventoryProductTransit } from '@/features/shipment/server/reads';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { requireCatalogAdmin } from '@/features/catalog/authorization';
 import { catalogRepository } from '@/features/catalog/repository';
@@ -79,6 +82,20 @@ async function readInventoryCosts(readAmounts: () => Promise<ReadonlyMap<string,
   return costs;
 }
 
+async function readCompleteProductSummary(
+  identity: Parameters<typeof getInventoryProductSummary>[0],
+  filters: { q: string; warehouse: string; market: string },
+) {
+  const limit = 200;
+  const first = await getInventoryProductSummary(identity, { ...filters, limit, offset: 0 });
+  if (first.total <= limit) return first;
+  const more = await Promise.all(Array.from(
+    { length: Math.ceil(first.total / limit) - 1 },
+    (_, index) => getInventoryProductSummary(identity, { ...filters, limit, offset: (index + 1) * limit }),
+  ));
+  return { ...first, rows: first.rows.concat(more.flatMap((page) => page.rows)) };
+}
+
 /**
  * 商品库存页：默认「仓库明细」，同一入口切「商品汇总」。
  *
@@ -119,8 +136,10 @@ export default async function InventoryPage({
   const warehouseFilter = domesticScope ? 'all' : query.warehouse;
   const marketFilter = domesticScope ? 'all' : query.market;
   const includeOverseas = allowOverseas && !domesticScope && !query.snapshot;
+  const compareDomestic = query.view === 'product' && query.source === 'all' && warehouseFilter === 'all'
+    && marketFilter !== 'all' && marketFilter !== UNKNOWN_MARKET_TOKEN;
   const includeDomestic = allowDomestic && !query.snapshot
-    && domesticIncludedInScope({ source: query.source, warehouse: warehouseFilter, market: marketFilter });
+    && (compareDomestic || domesticIncludedInScope({ source: query.source, warehouse: warehouseFilter, market: marketFilter }));
   const readDomesticAmount = includeDomestic && (query.view === 'warehouse' || domesticScope);
 
   // 预估货值只使用当前来源获授的成本，查询和排序都在服务端。
@@ -146,12 +165,10 @@ export default async function InventoryPage({
         : Promise.resolve(null),
       query.view === 'product' && (includeOverseas || (isAdmin && includeDomestic))
         // 取完整商品汇总与国内快照合并后统一切页，管理员的国内视图沿用商品汇总中的主档字段。
-        ? getInventoryProductSummary(identity, {
+        ? readCompleteProductSummary(identity, {
           q: query.q,
           warehouse: warehouseFilter,
           market: marketFilter,
-          limit: 200,
-          offset: 0,
         })
         : Promise.resolve(null),
       includeDomestic ? getInventoryDomesticSnapshot(identity) : Promise.resolve(null),
@@ -171,7 +188,7 @@ export default async function InventoryPage({
         backHref={isAdmin ? '/dashboard/catalog' : '/dashboard'}
         backLabel={isAdmin ? '返回 ICE 商品库' : '返回经营总览'}
         extra={(
-          <p style={{ margin: '10px 0 0', color: '#8d98a8', fontSize: '12px' }}>
+          <p style={{ margin: '10px 0 0', color: 'light-dark(#8d98a8, var(--ice-ui-muted))', fontSize: '12px' }}>
             {invalidFilter
               ? '所选仓库不在当前账号的仓库清单里；请清空筛选后重试。'
               : '库存读模型没有读到，因此不显示商品数量或“没有库存”的结论。'}
@@ -320,6 +337,7 @@ export default async function InventoryPage({
   const viewer = isAdmin ? { actorId: identity.profileUserId, accountId: overview?.account.accountId ?? '' } : null;
   const pendingEntry = isAdmin ? (
     <InventoryPendingEntry
+      key="inventory-pending"
       viewer={{ actorId: identity.profileUserId, accountId: overview?.account.accountId ?? '' }}
       pendingLocked={pendingBlocksWrites(overview?.pendingAction ?? null)}
       autoOpen={query.pending === 'open'}
@@ -345,6 +363,7 @@ export default async function InventoryPage({
       summary: productSummary,
       domestic,
       costMap: domesticScope ? domesticCostMap : overseasCostMap,
+      compareDomestic,
     })
     : null;
 
@@ -365,19 +384,50 @@ export default async function InventoryPage({
   // 仓库行详情直接用行内事实（数量/占用/来源时间/状态），不再多读一次；
   // 商品汇总行详情才需要按标准商品读取当前范围的各仓库存。旧式 ?item= 直链（不在当前页）也走这条。
   const needsItemDetail = Boolean(query.item) && !detailRow && includeOverseas;
+  const detailMarket = query.view === 'product' ? query.detailMarket ?? marketFilter : marketFilter;
+  const productItems = mergedSummary?.rows.map((row) => row.itemId) ?? [];
+  const forecastItems = query.view === 'product'
+    ? [...new Set([...(marketFilter !== 'all' ? productItems : []), ...(needsItemDetail ? [query.item] : [])])]
+    : [];
+  const forecastRead = forecastItems.length > 0 ? getInventoryForecastRows(identity, forecastItems) : null;
+  const showTransit = query.view === 'product' && includeOverseas
+    && (isAdmin || (reader.access.canViewShipment && reader.access.shipmentMarkets.length > 0));
+  const showTransitValue = showTransit && (isAdmin ? adminAmountAllowed : reader.access.canViewShipmentValue);
+  const detailRead = needsItemDetail ? getInventoryItem(identity, query.item, {
+    warehouse: query.view === 'product' ? 'all' : warehouseFilter,
+    market: detailMarket,
+    allWarehouses: false,
+  }) : null;
+  const detailInSummary = Boolean(query.item)
+    && (productSummary?.rows.some((row) => row.itemId === query.item) || domesticDetailRows.length > 0);
+  const transitRead = showTransit && (productItems.length > 0 || query.item)
+    ? (query.item && !detailInSummary ? Promise.allSettled([detailRead]) : Promise.resolve([]))
+      .then(([result]) => {
+        const detail = result?.status === 'fulfilled' ? result.value : null;
+        const allowedDetail = detailInSummary || (detail && (isAdmin || detail.warehouses.some((row) =>
+          row.status === 'current' || Boolean(row.mappedSkus?.length) || Boolean(row.adoptedSkus?.length))));
+        const detailItemId = query.item && allowedDetail ? query.item : null;
+        if (productItems.length === 0 && !detailItemId) return null;
+        return getInventoryProductTransit(
+          identity,
+          detailItemId ? [...new Set([...productItems, detailItemId])] : productItems,
+          detailItemId,
+          showTransitValue,
+          isAdmin ? undefined : reader.access.shipmentMarkets,
+        );
+      })
+    : null;
+  const [detailResult, forecastResult, transitResult] = await Promise.allSettled([
+    detailRead,
+    forecastRead,
+    transitRead,
+  ]);
   let itemDetail: InventoryItemDetailDto | null = null;
   let itemError: string | null = null;
-  if (needsItemDetail) {
-    try {
-      itemDetail = await getInventoryItem(identity, query.item, {
-        warehouse: warehouseFilter,
-        market: marketFilter,
-        allWarehouses: false,
-      });
-    } catch (error) {
-      itemError = shortFailure(error);
-    }
-  }
+  if (detailResult.status === 'fulfilled') itemDetail = detailResult.value;
+  else itemError = shortFailure(detailResult.reason) ?? '没有找到该商品';
+  const forecastRows = forecastResult.status === 'fulfilled' ? forecastResult.value ?? [] : [];
+  const productTransit = transitResult.status === 'fulfilled' ? transitResult.value : null;
 
   const warehouseStates = overseasRows?.warehouses ?? productSummary?.warehouses ?? [];
 
@@ -419,9 +469,19 @@ export default async function InventoryPage({
       detailRow={detailRow}
       itemDetail={itemDetail}
       itemError={itemError}
+      compareDomestic={compareDomestic}
+      forecastRows={forecastRows}
+      forecastUnavailable={forecastResult.status === 'rejected'}
+      productTransit={productTransit}
+      transitUnavailable={transitResult.status === 'rejected'}
+      showTransit={showTransit}
+      showTransitValue={showTransitValue}
+      productUnitCost={query.item && (overseasAmountAllowed || domesticAmountAllowed)
+        ? (overseasCostMap ?? domesticCostMap)?.[query.item] ?? null : null}
       pending={overview?.pendingAction ?? null}
       pendingEntry={pendingEntry}
-      suggestEntry={!isAdmin && includeOverseas && reader.access.canSuggestInventoryMapping ? <InventorySuggestionEntry /> : null}
+      suggestEntry={!isAdmin && includeOverseas && reader.access.canSuggestInventoryMapping
+        ? <InventorySuggestionEntry key="inventory-suggestion" /> : null}
       viewer={viewer}
       sourceBinding={sourceBinding}
       sourceBindingError={sourceBindingError}

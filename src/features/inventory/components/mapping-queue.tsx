@@ -369,7 +369,6 @@ export function MappingQueue({
                   data-row-key={key}
                   data-warehouse-external-id={item.warehouseExternalId}
                   data-located={located ? 'true' : undefined}
-                  style={located ? { borderColor: '#e6c576', background: '#fffaf0', boxShadow: 'inset 0 0 0 1px #f0d99b' } : undefined}
                 >
                   <input
                     type="checkbox"

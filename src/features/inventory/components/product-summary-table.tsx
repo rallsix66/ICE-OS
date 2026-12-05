@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { EmptyState } from '@/ui/ice-v4/data-surface';
+import { EmptyState, StatusDot } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
@@ -12,6 +12,7 @@ import {
   domesticCellQuantity,
   marketCellQuantity,
   productOverseasTotalText,
+  UNKNOWN_MARKET_TOKEN,
   type InventoryQueryState,
   type InventorySortDir,
   type InventorySortKey,
@@ -21,6 +22,9 @@ import type { InventoryProductSummaryRowDto } from '../types';
 import type { ProductSummaryMergeResult } from '../dual-view';
 import { columnOf } from './inventory-columns';
 import { useInventoryDetail } from './detail-context';
+import type { InventoryForecastRow } from '../server/forecast';
+import type { InventoryProductTransit } from '@/features/shipment/types';
+import { forecastText, productTransitQuantity, productTransitText } from './product-summary-facts';
 
 /** 商品状态只留绑定与数据有无，不再解释“计入/待核对/采用”。 */
 function summaryStatus(row: InventoryProductSummaryRowDto, domesticOnlyScope: boolean): { text: string; tone: Tone } {
@@ -48,6 +52,7 @@ function ProductNameButton({
     <button
       type="button"
       className={styles.rowNameButton}
+      title={row.nameCn ?? undefined}
       onClick={(event) => {
         event.stopPropagation();
         onOpen();
@@ -70,6 +75,10 @@ export function ProductSummaryTable({
   controls,
   columns,
   showValue,
+  showTransit,
+  productTransit,
+  forecastRows,
+  marketDetail,
 }: {
   query: InventoryQueryState;
   merged: ProductSummaryMergeResult;
@@ -77,13 +86,25 @@ export function ProductSummaryTable({
   controls: TableControls;
   columns: TableColumn[];
   showValue: boolean;
+  showTransit: boolean;
+  productTransit: InventoryProductTransit | null;
+  forecastRows: InventoryForecastRow[];
+  marketDetail: boolean;
 }) {
   const api = useInventoryDetail();
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const marketColumns = merged.marketColumns;
+  const marketColumns = merged.marketColumns.filter((column) => controls.isVisible(column.key));
   const sort = query.sort ? { key: query.sort, dir: query.sortDir } : null;
   const focused = query.focus ? merged.rows.find((row) => row.itemId === query.focus) ?? null : null;
+  const forecastByItem = new Map<string, InventoryForecastRow[]>();
+  for (const row of forecastRows) {
+    if ((row.market ?? UNKNOWN_MARKET_TOKEN) !== query.market
+      || (query.warehouse !== 'all' && row.warehouseId !== query.warehouse)) continue;
+    const rows = forecastByItem.get(row.itemId) ?? [];
+    rows.push(row);
+    forecastByItem.set(row.itemId, rows);
+  }
 
   function handleSort(key: string) {
     const column = columns.find((entry) => entry.key === key);
@@ -106,7 +127,11 @@ export function ProductSummaryTable({
   }
 
   return (
-    <section className={styles.panelSection} data-testid="inventory-product-summary">
+    <section className={`${styles.panelSection} ${styles.summaryPanel}`} data-testid="inventory-product-summary">
+      <div className={styles.summaryPanelHead}>
+        <h2>{marketDetail ? marketColumns[0]?.label ?? '市场库存' : domesticOnlyScope ? '国内库存' : '各市场库存'}</h2>
+        <span>{merged.total.toLocaleString('zh-CN')} 款商品</span>
+      </div>
       {focused ? (
         <div className={styles.panelBar}>
           <span className={styles.focusTag}>已定位 {focused.iceCode ?? focused.nameCn ?? '目标商品'}</span>
@@ -138,23 +163,33 @@ export function ProductSummaryTable({
           />
         </div>
       ) : (
-        <div className={styles.tableScroll} tabIndex={0} data-testid="inventory-table-scroll">
-          <table className={`${styles.table} ${styles.fixedTable} ${styles.matrixTable}`}>
+        <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="商品汇总表格" data-testid="inventory-table-scroll">
+          <table className={`${styles.table} ${styles.fixedTable} ${styles.matrixTable} ${styles.summaryMatrix}`}>
             <thead>
               <tr>
                 <SortableTh column={columnOf(columns, 'name')} controls={controls} sort={sort} onSort={handleSort} className={styles.stickyCol} sticky />
                 {merged.domesticIncluded && controls.isVisible('domestic') ? (
                   <SortableTh column={columnOf(columns, 'domestic')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky />
                 ) : null}
-                {marketColumns.map((column) => controls.isVisible(column.key) ? (
+                {marketColumns.map((column) => (
                   <SortableTh key={column.key} column={columnOf(columns, column.key)} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky>
                     <span data-testid={`inventory-market-column-${column.market ?? 'unknown'}`}>
                       {column.market === null ? '市场待确认' : column.label}
                     </span>
                   </SortableTh>
-                ) : null)}
-                {!domesticOnlyScope && controls.isVisible('total') ? (
-                  <SortableTh column={columnOf(columns, 'total')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky />
+                ))}
+                {!domesticOnlyScope && !marketDetail && controls.isVisible('total') ? (
+                  <SortableTh column={columnOf(columns, 'total')} controls={controls} sort={sort} onSort={handleSort} className={`${styles.numericHead} ${styles.summaryStrong}`} sticky />
+                ) : null}
+                {showTransit && controls.isVisible('transit') ? (
+                  <SortableTh column={columnOf(columns, 'transit')} controls={controls} className={styles.numericHead} sticky />
+                ) : null}
+                {marketDetail && controls.isVisible('forecast') ? (
+                  <SortableTh column={columnOf(columns, 'forecast')} controls={controls} sticky>
+                    <span className={styles.summaryForecastLine}>
+                      <span>仓库 / SKU</span><span>预测日销量</span><span>可售天数</span>
+                    </span>
+                  </SortableTh>
                 ) : null}
                 {showValue && controls.isVisible('value') ? (
                   <SortableTh column={columnOf(columns, 'value')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky />
@@ -174,7 +209,8 @@ export function ProductSummaryTable({
               {merged.rows.map((row) => {
                 const status = summaryStatus(row, domesticOnlyScope);
                 const focusedRow = row.itemId === query.focus;
-                const open = () => api.openProduct({ itemId: row.itemId, label: row.nameCn, sublabel: row.iceCode });
+                const transitQuantity = productTransitQuantity(productTransit, row.itemId, query.market);
+                const open = (market?: string) => api.openProduct({ itemId: row.itemId, label: row.nameCn, sublabel: row.iceCode, market });
                 return (
                   <tr
                     key={row.itemId}
@@ -182,10 +218,11 @@ export function ProductSummaryTable({
                     data-item-code={row.iceCode ?? undefined}
                     data-focus={focusedRow ? 'true' : undefined}
                     className={`${styles.clickableRow} ${focusedRow ? styles.focusRow : ''}`}
-                    onClick={open}
+                    onClick={() => open()}
                   >
                     <td className={styles.stickyCol}>
-                      <span className={styles.rowTitle}><ProductNameButton row={row} onOpen={open} /></span>
+                      <span className={styles.rowTitle}><ProductNameButton row={row} onOpen={() => open()} /></span>
+                      {row.iceCode && row.iceCode !== row.nameCn ? <span className={styles.summaryCode}>{row.iceCode}</span> : null}
                     </td>
                     {merged.domesticIncluded && controls.isVisible('domestic') ? (
                       <td className={styles.numCell} data-testid="inventory-summary-domestic">
@@ -195,7 +232,6 @@ export function ProductSummaryTable({
                       </td>
                     ) : null}
                     {marketColumns.map((column) => {
-                      if (!controls.isVisible(column.key)) return null;
                       const cell = row.marketCells.find((entry) => entry.market === column.market) ?? null;
                       if (!cell) {
                         return <td key={column.key} className={styles.numCellMuted}>—</td>;
@@ -206,13 +242,44 @@ export function ProductSummaryTable({
                           className={styles.numCell}
                           data-testid={`inventory-market-cell-${column.market ?? 'unknown'}`}
                         >
-                          {marketCellQuantity(cell)}
+                          <button
+                            type="button"
+                            className={styles.summaryCellButton}
+                            aria-label={`${row.nameCn ?? row.iceCode ?? '商品'} ${column.label} 明细`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              open(column.market ?? UNKNOWN_MARKET_TOKEN);
+                            }}
+                          >
+                            {marketCellQuantity(cell)}
+                          </button>
                         </td>
                       );
                     })}
-                    {!domesticOnlyScope && controls.isVisible('total') ? (
-                      <td className={styles.numCell}>
+                    {!domesticOnlyScope && !marketDetail && controls.isVisible('total') ? (
+                      <td className={`${styles.numCell} ${styles.summaryStrong}`}>
                         <strong>{productOverseasTotalText(row)}</strong>
+                      </td>
+                    ) : null}
+                    {showTransit && controls.isVisible('transit') ? (
+                      <td
+                        className={styles.numCell}
+                        data-testid="inventory-summary-transit"
+                        title={transitQuantity?.partial && transitQuantity.remaining != null ? '部分在途数量待核，详见商品明细' : undefined}
+                      >
+                        {productTransitText(transitQuantity)}
+                      </td>
+                    ) : null}
+                    {marketDetail && controls.isVisible('forecast') ? (
+                      <td data-testid="inventory-summary-forecast">
+                        {(forecastByItem.get(row.itemId) ?? []).map((stock) => (
+                          <div className={styles.summaryForecastLine} key={`${stock.warehouseId}:${stock.externalSku}`}>
+                            <span><strong>{stock.warehouseName}</strong><small>{stock.externalSku}</small></span>
+                            <span>{forecastText(stock.forecastDailySales)}</span>
+                            <span>{forecastText(stock.estimatedSellableDays)}</span>
+                          </div>
+                        ))}
+                        {forecastByItem.has(row.itemId) ? null : '—'}
                       </td>
                     ) : null}
                     {showValue && controls.isVisible('value') ? (
@@ -222,23 +289,20 @@ export function ProductSummaryTable({
                     ) : null}
                     {controls.isVisible('status') ? (
                       <td className={styles.stickyStatus}>
-                        <span className={styles.statusLine}>
-                          <span className={styles.statusDot} data-tone={status.tone} aria-hidden />
-                          {status.text}
-                        </span>
+                        <StatusDot tone={status.tone}>{status.text}</StatusDot>
                       </td>
                     ) : null}
                     <td className={styles.stickyAction}>
                       <button
                         type="button"
-                        className={`${surface.button} ${surface.buttonSmall}`}
+                        className={`${surface.button} ${styles.summaryAction}`}
                         onClick={(event) => {
                           event.stopPropagation();
                           open();
                         }}
                         data-testid="inventory-summary-detail"
                       >
-                        详情
+                        明细
                       </button>
                     </td>
                   </tr>

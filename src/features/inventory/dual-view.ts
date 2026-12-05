@@ -448,6 +448,8 @@ export function mergeProductSummary(input: {
   query: DualQueryInput;
   summary: InventoryProductSummaryDto | null;
   domestic: InventoryDomesticSnapshotDto | null;
+  /** 单个市场比较时，国内库存单独列为全国总量，商品范围仍由海外市场决定。 */
+  compareDomestic?: boolean;
   /**
    * itemId → 当前采用单位成本；无金额权限时传 undefined。
    * 成本只用于服务端排序和当前页行货值，不进入页面 props。
@@ -459,8 +461,8 @@ export function mergeProductSummary(input: {
   const costMap = input.costMap ?? {};
   const limit = Math.max(1, Math.trunc(query.limit || 50));
   const domesticAvailable = Boolean(domestic?.available);
-  // 有仓/市场下钻时国内列不参与（国内快照没有仓库/市场维度，不冒充归属）。
-  const domesticIncluded = domesticIncludedInScope(query) && domesticAvailable;
+  const includeDomesticOnlyProducts = domesticIncludedInScope(query);
+  const domesticIncluded = (includeDomesticOnlyProducts || input.compareDomestic === true) && domesticAvailable;
   const domesticOnlyScope = query.source === 'domestic';
   const selectedDomesticRows = domesticIncluded
     ? (domestic!.rows ?? []).filter((row) => domesticStatus(row) === 'adopted')
@@ -492,11 +494,11 @@ export function mergeProductSummary(input: {
   }
 
   // 国内范围：以「有国内有效选择」的商品集合为准，一个不漏、也不混入纯海外商品。
-  const domesticOnlyItems = domesticOnlyScope
+  const domesticOnlyItems = domesticOnlyScope || !includeDomesticOnlyProducts
     ? 0
     : [...byItem.keys()].filter((itemId) => !summaryById.has(itemId) && matchesDomesticRows(byItem.get(itemId) ?? [])).length;
 
-  if (domesticIncluded) {
+  if (domesticIncluded && includeDomesticOnlyProducts) {
     const extraIds = domesticOnlyScope
       ? [...byItem.keys()]
       : [...byItem.keys()].filter((itemId) => !summaryById.has(itemId));
@@ -593,7 +595,7 @@ export function mergeProductSummary(input: {
     domesticAvailable,
     domesticReason: domestic?.reason ?? null,
     domesticOnlyItems,
-    unlinkedSelected: domestic?.unlinkedSelectedCount ?? 0,
+    unlinkedSelected: includeDomesticOnlyProducts ? domestic?.unlinkedSelectedCount ?? 0 : 0,
     marketColumns,
     hasUnknownMarket,
     domesticItemCount,
