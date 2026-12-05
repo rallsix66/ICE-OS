@@ -71,6 +71,30 @@ def test_legacy_column_names_are_exact_aliases(tmp_path):
     assert row['parseStatus'] == 'ok'
 
 
+def test_bigseller_english_export_headers_preserve_source_values(tmp_path):
+    header = ['SKU Name', 'Title', 'GTIN', 'Warehouse', 'On Hand', 'Order Allocated',
+              'Available for whole warehouse', 'Promo Reserved', 'On The Way',
+              'On The Way Total Cost', 'Weighted Average Cost', 'Total Cost', 'SKU Type']
+    parsed = parse(build(tmp_path, header, [
+        ['001 Brush', 'Test title', '0123456789012', WH_A['name'], 32, 5, 25, 2, 12,
+         '100.00', '2.50', '80.00', 'Single SKU'],
+    ]))
+
+    row, = parsed['rows']
+    assert parsed['fileValidation']['status'] == 'ok'
+    assert row['parseStatus'] == 'ok'
+    assert row['warehouseExternalId'] == WH_A['externalId']
+    assert row['externalSku'] == '001 Brush'
+    assert row['productName'] == 'Test title'
+    assert row['gtin'] == '0123456789012'
+    assert row['onHandText'] == '32'
+    assert row['orderLockedText'] == '5'
+    assert row['warehouseAvailableText'] == '25'
+    assert row['activityReservedText'] == '2'
+    assert row['inTransitText'] == '12'
+    assert row['totalCostText'] == '80.00'
+
+
 def test_forecast_values_distinguish_zero_from_unknown_without_blocking_stock(tmp_path):
     parsed = parse(build(tmp_path, MIN_HEADER + ['预计可售天数', '预测日销量'], [
         ['WM0001', WH_A['name'], 32, 0, 32, 0, 0, '1,234.50'],

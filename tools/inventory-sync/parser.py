@@ -64,19 +64,19 @@ TEXT_FIELD_KEYS = {
 
 # Exact aliases after ``normalize_header_name`` (whitespace/case removed).
 EXACT_ALIASES: dict[str, tuple[str, ...]] = {
-    'sku': ('sku编号', 'sku信息', 'sku编码', 'sku id', 'sku'),
-    'warehouse': ('仓库', '仓库名称'),
-    'on_hand': ('现有库存', '当前库存', '在手库存', '现有数量', '库存数量'),
-    'order_locked': ('订单已锁', '订单锁定', '锁定库存', '锁定数量'),
-    'warehouse_available': ('整仓可用', '可用库存', '可用数量'),
-    'in_transit': ('在途中', '在途库存', '在途数量'),
-    'activity_reserved': ('活动预留', '活动锁定', '预留库存'),
-    'total_cost': ('总成本价', '成本价', '总成本', '成本'),
-    'weighted_cost': ('加权成本价', '加权成本'),
-    'in_transit_cost': ('在途总成本', '在途成本'),
+    'sku': ('sku编号', 'sku信息', 'sku编码', 'sku id', 'sku', 'skuname'),
+    'warehouse': ('仓库', '仓库名称', 'warehouse'),
+    'on_hand': ('现有库存', '当前库存', '在手库存', '现有数量', '库存数量', 'onhand'),
+    'order_locked': ('订单已锁', '订单锁定', '锁定库存', '锁定数量', 'orderallocated'),
+    'warehouse_available': ('整仓可用', '可用库存', '可用数量', 'availableforwholewarehouse'),
+    'in_transit': ('在途中', '在途库存', '在途数量', 'ontheway'),
+    'activity_reserved': ('活动预留', '活动锁定', '预留库存', 'promoreserved'),
+    'total_cost': ('总成本价', '成本价', '总成本', '成本', 'totalcost'),
+    'weighted_cost': ('加权成本价', '加权成本', 'weightedaveragecost'),
+    'in_transit_cost': ('在途总成本', '在途成本', 'onthewaytotalcost'),
     'gtin': ('gtin', '条码', '条形码', 'barcode'),
-    'product_name': ('名称', '商品名称', '产品名称', '商品名'),
-    'sku_type': ('sku类型', '商品类型', '产品类型'),
+    'product_name': ('名称', '商品名称', '产品名称', '商品名', 'title'),
+    'sku_type': ('sku类型', '商品类型', '产品类型', 'skutype'),
 }
 AMOUNT_FIELD_ORDER = ('total_cost', 'weighted_cost', 'in_transit_cost')
 FORECAST_ALIASES = {
@@ -449,8 +449,9 @@ def _row_from_values(row_values: tuple, excel_row: int, match: dict,
     amounts = match['amounts']
     sku_index = mapping.get('sku')
     sku_header = normalize_header_name(match['names'][sku_index]) if sku_index is not None and sku_index < len(match.get('names') or []) else ''
-    # Only the explicit ``SKU编号`` header is a literal identifier; legacy mixed columns keep parsing.
-    sku = extract_external_sku(_raw_cell(row_values, sku_index), explicit_code_column=(sku_header == 'sku编号'))
+    # The Chinese and English export headers both carry the full identifier.
+    sku = extract_external_sku(_raw_cell(row_values, sku_index),
+                               explicit_code_column=sku_header in ('sku编号', 'skuname'))
     warehouse_name = cell_text(_raw_cell(row_values, mapping.get('warehouse')))
     discovery, problem = _attribute_warehouse(warehouse_name, by_name)
     external_id = discovery['externalId'] if discovery else None

@@ -9,6 +9,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 from contextlib import closing
 from urllib.parse import urlsplit
 
@@ -175,7 +176,11 @@ def handle_request(playwright, context, page, request: dict, expected_label: str
         send_input(page, request['event'])
         return {'state': 'waiting'}
     if command == 'frame':
-        image = page.screenshot(type='jpeg', quality=65, scale='css', timeout=within(deadline, 3_000))
+        from playwright.sync_api import TimeoutError
+        try:
+            image = page.screenshot(type='jpeg', quality=65, scale='css', timeout=within(deadline, 3_000))
+        except TimeoutError:
+            return {'state': 'waiting'}
         if len(image) > 740_000:
             return {'state': 'waiting', 'message': '登录画面暂未传回，请稍候。'}
         return {'state': 'waiting', 'image': base64.b64encode(image).decode('ascii')}
@@ -223,6 +228,7 @@ def run(expected_label: str, incoming: queue.Queue, deadline: float) -> None:
         respond(0, {'state': 'busy', 'message': 'BigSeller 浏览器正在使用，请稍后重试。'})
         return
     request_id = 0
+    phase = 'open'
     try:
         with sync_playwright() as playwright:
             with closing(playwright.chromium.launch(
@@ -240,6 +246,7 @@ def run(expected_label: str, incoming: queue.Queue, deadline: float) -> None:
                     if request is None:
                         return
                     request_id = request['id']
+                    phase = request['type']
                     outcome = handle_request(playwright, context, page, request, expected_label, deadline)
                     if outcome['state'] != 'waiting':
                         break
@@ -256,7 +263,14 @@ def run(expected_label: str, incoming: queue.Queue, deadline: float) -> None:
         outcome = {'state': 'expired', 'message': '本次 BigSeller 登录已超时，请重新打开窗口。'}
     except BrokenPipeError:
         return
-    except Exception:
+    except Exception as error:
+        frames = traceback.extract_tb(error.__traceback__)
+        location = ' > '.join(f'{frame.name}:{frame.lineno}' for frame in frames if frame.filename == __file__)
+        try:
+            with (session.SESSION_DIR / 'web-login-errors.log').open('a', encoding='utf-8') as log:
+                log.write(f'{session.now_iso()} {phase} {type(error).__name__} {location}\n')
+        except OSError:
+            pass
         outcome = {'state': 'error', 'message': '无法使用 BigSeller 登录窗口，请重试。'}
     finally:
         session.release_browser_lock(token)
