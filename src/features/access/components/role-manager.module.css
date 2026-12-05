@@ -166,6 +166,21 @@
   box-shadow: 0 1px 2px rgb(28 42 71 / 8%);
 }
 
+.tabPanels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.tabPanels > [role='tabpanel'] {
+  grid-area: 1 / 1;
+}
+
+/* The tallest panel keeps the editor and page scroll height steady. */
+.tabPanels > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
 .tabContent {
   display: grid;
   gap: 14px;
@@ -352,6 +367,9 @@ label.permissionRow:has(input:enabled) {
 }
 
 .editorFooter {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -360,6 +378,7 @@ label.permissionRow:has(input:enabled) {
   margin-top: auto;
   padding: 12px 22px;
   border-top: 1px solid var(--ice-ui-line);
+  background: var(--ice-ui-surface, #fff);
 }
 
 .editorFooter > div:last-child {
