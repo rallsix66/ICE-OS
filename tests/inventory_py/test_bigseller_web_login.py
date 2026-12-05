@@ -165,6 +165,44 @@ def test_frame_poll_keeps_the_last_verification_result(monkeypatch):
     assert responses.call_args_list[2].args[1]['state'] == 'success'
 
 
+def test_frame_timeout_allows_retry_and_unexpected_failure_writes_safe_diagnostics(monkeypatch, tmp_path):
+    from playwright import sync_api
+
+    playwright = Mock()
+    page = playwright.chromium.launch.return_value.new_context.return_value.new_page.return_value
+    page.url = 'https://www.bigseller.pro/login.htm'
+    page.screenshot.side_effect = [
+        sync_api.TimeoutError('capture timed out'),
+        b'jpeg',
+        RuntimeError('exception details must stay private'),
+    ]
+    monkeypatch.setattr(sync_api, 'sync_playwright', lambda: nullcontext(playwright))
+    monkeypatch.setattr(login.session, 'chrome_path', lambda: 'chrome')
+    monkeypatch.setattr(login.session, 'is_login_page', lambda _: True)
+    monkeypatch.setattr(login.session, 'acquire_browser_lock', lambda *_, **__: 'test-lock')
+    release = Mock()
+    monkeypatch.setattr(login.session, 'release_browser_lock', release)
+    monkeypatch.setattr(login.session, 'SESSION_DIR', tmp_path)
+    responses = Mock()
+    monkeypatch.setattr(login, 'respond', responses)
+    commands = queue.Queue()
+    for command_id in range(1, 4):
+        commands.put({'id': command_id, 'type': 'frame'})
+    commands.put(None)
+
+    login.run(EXPECTED, commands, deadline())
+
+    assert responses.call_args_list[0].args == (1, {'state': 'waiting'})
+    assert responses.call_args_list[1].args == (2, {'state': 'waiting', 'image': 'anBlZw=='})
+    assert responses.call_args_list[2].args[0] == 3
+    assert responses.call_args_list[2].args[1]['state'] == 'error'
+    diagnostics = (tmp_path / 'web-login-errors.log').read_text(encoding='utf-8').splitlines()
+    assert len(diagnostics) == 1
+    assert 'frame RuntimeError run:' in diagnostics[0]
+    assert 'exception details' not in diagnostics[0]
+    release.assert_called_once_with('test-lock')
+
+
 def test_wrong_account_never_changes_the_worker_profile(monkeypatch):
     persist = Mock()
     install = Mock()
