@@ -257,142 +257,144 @@ export function RoleManager({
           testIdPrefix="role-permission-tab"
         />
 
-        <div
-          id="role-permission-panel-menus"
-          aria-labelledby="role-permission-tab-menus"
-          role="tabpanel"
-          hidden={tab !== 'menus'}
-        >
-          <div className={styles.tabContent}>
-            <section className={styles.permissionGroup} aria-label="商品库存">
-              <h3><Boxes size={18} aria-hidden="true" /> 商品库存</h3>
-              <Permission
-                id="role-can-view-domestic-inventory"
-                title="国内库存"
-                hint="查看聚水潭国内库存快照。"
-                checked={values.canViewDomesticInventory}
-                disabled={pending}
-                onChange={(checked) => updateSettings({
-                  ...values,
-                  canViewDomesticInventory: checked,
-                  canViewDomesticInventoryValue: checked && values.canViewDomesticInventoryValue,
-                })}
-              />
-              <Permission
-                id="role-can-view-inventory"
-                title="海外库存"
-                hint="查看账号获授海外仓的库存明细、商品汇总和历史快照。"
-                checked={values.canViewInventory}
-                disabled={pending}
-                onChange={(checked) => updateSettings({
-                  ...values,
-                  canViewInventory: checked,
-                  canViewAmount: checked && values.canViewAmount,
-                  canSuggestInventoryMapping: checked && values.canSuggestInventoryMapping,
-                })}
-              />
-            </section>
-            <section className={styles.permissionGroup} aria-label="业务菜单">
-              <h3>业务菜单</h3>
-              <Permission
-                id="role-can-view-shipment"
-                title="物流在途"
-                hint="查看账号获授物流市场的货票。"
-                checked={values.canViewShipment}
-                disabled={pending}
-                onChange={(checked) => updateSettings({
-                  ...values,
-                  canViewShipment: checked,
-                  canViewShipmentValue: checked && values.canViewShipmentValue,
-                })}
-              />
-              {READ_ONLY_MENUS.map(({ key, id, title, hint }) => (
+        <div className={styles.tabPanels}>
+          <div
+            id="role-permission-panel-menus"
+            aria-labelledby="role-permission-tab-menus"
+            role="tabpanel"
+            aria-hidden={tab !== 'menus'}
+          >
+            <div className={styles.tabContent}>
+              <section className={styles.permissionGroup} aria-label="商品库存">
+                <h3><Boxes size={18} aria-hidden="true" /> 商品库存</h3>
                 <Permission
-                  key={key}
-                  id={id}
-                  title={title}
-                  hint={hint}
-                  checked={values[key]}
+                  id="role-can-view-domestic-inventory"
+                  title="国内库存"
+                  hint="查看聚水潭国内库存快照。"
+                  checked={values.canViewDomesticInventory}
                   disabled={pending}
-                  onChange={(checked) => updateSettings({ ...values, [key]: checked })}
+                  onChange={(checked) => updateSettings({
+                    ...values,
+                    canViewDomesticInventory: checked,
+                    canViewDomesticInventoryValue: checked && values.canViewDomesticInventoryValue,
+                  })}
                 />
-              ))}
-            </section>
-            <p className={styles.permissionHint}>经营总览是默认首页。权限设置由系统管理员管理。</p>
+                <Permission
+                  id="role-can-view-inventory"
+                  title="海外库存"
+                  hint="查看账号获授海外仓的库存明细、商品汇总和历史快照。"
+                  checked={values.canViewInventory}
+                  disabled={pending}
+                  onChange={(checked) => updateSettings({
+                    ...values,
+                    canViewInventory: checked,
+                    canViewAmount: checked && values.canViewAmount,
+                    canSuggestInventoryMapping: checked && values.canSuggestInventoryMapping,
+                  })}
+                />
+              </section>
+              <section className={styles.permissionGroup} aria-label="业务菜单">
+                <h3>业务菜单</h3>
+                <Permission
+                  id="role-can-view-shipment"
+                  title="物流在途"
+                  hint="查看账号获授物流市场的货票。"
+                  checked={values.canViewShipment}
+                  disabled={pending}
+                  onChange={(checked) => updateSettings({
+                    ...values,
+                    canViewShipment: checked,
+                    canViewShipmentValue: checked && values.canViewShipmentValue,
+                  })}
+                />
+                {READ_ONLY_MENUS.map(({ key, id, title, hint }) => (
+                  <Permission
+                    key={key}
+                    id={id}
+                    title={title}
+                    hint={hint}
+                    checked={values[key]}
+                    disabled={pending}
+                    onChange={(checked) => updateSettings({ ...values, [key]: checked })}
+                  />
+                ))}
+              </section>
+              <p className={styles.permissionHint}>经营总览是默认首页。权限设置由系统管理员管理。</p>
+            </div>
           </div>
-        </div>
 
-        <div
-          id="role-permission-panel-functions"
-          aria-labelledby="role-permission-tab-functions"
-          role="tabpanel"
-          hidden={tab !== 'functions'}
-        >
-          <div className={styles.tabContent}>
-            <section className={styles.permissionGroup} aria-label="海外库存操作">
-              <h3><Boxes size={18} aria-hidden="true" /> 海外库存</h3>
-              <Permission
-                id="role-can-suggest-mapping"
-                title="提交库存 SKU 对应建议"
-                hint={values.canViewInventory ? '可向管理员提交授权仓内未对应 SKU 的商品建议。' : '请先开启海外库存。'}
-                checked={values.canSuggestInventoryMapping}
-                disabled={pending || !values.canViewInventory}
-                onChange={(checked) => updateSettings({ ...values, canSuggestInventoryMapping: checked })}
-              />
-            </section>
+          <div
+            id="role-permission-panel-functions"
+            aria-labelledby="role-permission-tab-functions"
+            role="tabpanel"
+            aria-hidden={tab !== 'functions'}
+          >
+            <div className={styles.tabContent}>
+              <section className={styles.permissionGroup} aria-label="海外库存操作">
+                <h3><Boxes size={18} aria-hidden="true" /> 海外库存</h3>
+                <Permission
+                  id="role-can-suggest-mapping"
+                  title="提交库存 SKU 对应建议"
+                  hint={values.canViewInventory ? '可向管理员提交授权仓内未对应 SKU 的商品建议。' : '请先开启海外库存。'}
+                  checked={values.canSuggestInventoryMapping}
+                  disabled={pending || !values.canViewInventory}
+                  onChange={(checked) => updateSettings({ ...values, canSuggestInventoryMapping: checked })}
+                />
+              </section>
+            </div>
           </div>
-        </div>
 
-        <div
-          id="role-permission-panel-data"
-          aria-labelledby="role-permission-tab-data"
-          role="tabpanel"
-          hidden={tab !== 'data'}
-        >
-          <div className={styles.tabContent}>
-            <section className={styles.permissionGroup} aria-label="金额可见性">
-              <h3>金额可见性</h3>
-              <Permission
-                id="role-can-view-domestic-amount"
-                title="国内库存金额"
-                hint={values.canViewDomesticInventory ? '查看国内库存的估算货值。' : '请先开启国内库存。'}
-                checked={values.canViewDomesticInventoryValue}
-                disabled={pending || !values.canViewDomesticInventory}
-                onChange={(checked) => updateSettings({ ...values, canViewDomesticInventoryValue: checked })}
-              />
-              <Permission
-                id="role-can-view-amount"
-                title="海外库存金额"
-                hint={values.canViewInventory ? '查看授权海外仓库存的估算货值。' : '请先开启海外库存。'}
-                checked={values.canViewAmount}
-                disabled={pending || !values.canViewInventory}
-                onChange={(checked) => updateSettings({ ...values, canViewAmount: checked })}
-              />
-              <Permission
-                id="role-can-view-shipment-value"
-                title="查看在途货值"
-                hint={values.canViewShipment ? '显示授权物流市场的发货单价与在途货值。' : '请先开启物流在途。'}
-                checked={values.canViewShipmentValue}
-                disabled={pending || !values.canViewShipment}
-                onChange={(checked) => updateSettings({ ...values, canViewShipmentValue: checked })}
-              />
-            </section>
-            <section className={styles.permissionGroup} aria-label="账号数据范围">
-              <h3>账号数据范围</h3>
-              <div className={styles.scopeGrid}>
-                <div>
-                  <Boxes size={16} aria-hidden="true" />
-                  <strong>海外库存仓库</strong>
-                  <p>决定成员能查看哪些海外仓的库存。</p>
+          <div
+            id="role-permission-panel-data"
+            aria-labelledby="role-permission-tab-data"
+            role="tabpanel"
+            aria-hidden={tab !== 'data'}
+          >
+            <div className={styles.tabContent}>
+              <section className={styles.permissionGroup} aria-label="金额可见性">
+                <h3>金额可见性</h3>
+                <Permission
+                  id="role-can-view-domestic-amount"
+                  title="国内库存金额"
+                  hint={values.canViewDomesticInventory ? '查看国内库存的估算货值。' : '请先开启国内库存。'}
+                  checked={values.canViewDomesticInventoryValue}
+                  disabled={pending || !values.canViewDomesticInventory}
+                  onChange={(checked) => updateSettings({ ...values, canViewDomesticInventoryValue: checked })}
+                />
+                <Permission
+                  id="role-can-view-amount"
+                  title="海外库存金额"
+                  hint={values.canViewInventory ? '查看授权海外仓库存的估算货值。' : '请先开启海外库存。'}
+                  checked={values.canViewAmount}
+                  disabled={pending || !values.canViewInventory}
+                  onChange={(checked) => updateSettings({ ...values, canViewAmount: checked })}
+                />
+                <Permission
+                  id="role-can-view-shipment-value"
+                  title="查看在途货值"
+                  hint={values.canViewShipment ? '显示授权物流市场的发货单价与在途货值。' : '请先开启物流在途。'}
+                  checked={values.canViewShipmentValue}
+                  disabled={pending || !values.canViewShipment}
+                  onChange={(checked) => updateSettings({ ...values, canViewShipmentValue: checked })}
+                />
+              </section>
+              <section className={styles.permissionGroup} aria-label="账号数据范围">
+                <h3>账号数据范围</h3>
+                <div className={styles.scopeGrid}>
+                  <div>
+                    <Boxes size={16} aria-hidden="true" />
+                    <strong>海外库存仓库</strong>
+                    <p>决定成员能查看哪些海外仓的库存。</p>
+                  </div>
+                  <div>
+                    <Truck size={16} aria-hidden="true" />
+                    <strong>物流市场</strong>
+                    <p>决定成员能查看哪些市场的在途货票。</p>
+                  </div>
                 </div>
-                <div>
-                  <Truck size={16} aria-hidden="true" />
-                  <strong>物流市场</strong>
-                  <p>决定成员能查看哪些市场的在途货票。</p>
-                </div>
-              </div>
-              <p className={styles.scopeNote}>在账号管理中可为同一角色下的不同成员分别分配范围。</p>
-            </section>
+                <p className={styles.scopeNote}>在账号管理中可为同一角色下的不同成员分别分配范围。</p>
+              </section>
+            </div>
           </div>
         </div>
 
