@@ -1,20 +1,16 @@
-.enter {
-  animation: pageIn 180ms cubic-bezier(0.23, 1, 0.32, 1);
+.surface {
+  min-width: 0;
 }
 
-@keyframes pageIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
+@media (prefers-reduced-motion: no-preference) {
+  .surface > :where(div, section, article):not([data-workspace-loading]) {
     opacity: 1;
-    transform: translateY(0);
+    transition: opacity 210ms var(--ice-ui-ease-out);
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .enter {
-    animation: none;
+  @starting-style {
+    .surface > :where(div, section, article):not([data-workspace-loading]) {
+      opacity: 0.6;
+    }
   }
 }

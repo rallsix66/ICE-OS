@@ -8,6 +8,7 @@
 import { getCurrentUser, getCurrentActiveUser } from '@/lib/auth';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { InactiveAccountPage } from './_components/inactive-account-page';
 import { IceV4WorkspaceShell } from '@/ui/ice-v4/workspace-shell';
 import { PageTransition } from '@/ui/ice-v4/page-transition';
@@ -35,12 +36,14 @@ export default async function DashboardLayout({
   const displayRole = access?.isAdmin === false && access.roleName
     ? access.roleName
     : activeUser.roleName;
+  const sidebarCollapsed = (await cookies()).get('ice_sidebar_collapsed')?.value === '1';
 
   return (
     <IceV4WorkspaceShell
       displayName={activeUser.displayName}
       roleName={displayRole}
       isAdmin={isAdmin}
+      initialSidebarCollapsed={sidebarCollapsed}
       menus={{
         inventory: access?.canViewInventory === true || access?.canViewDomesticInventory === true,
         shipment: access?.canViewShipment === true,

@@ -1,9 +1,12 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import {
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   LayoutDashboard,
   Package,
   Boxes,
@@ -13,6 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { LogoutButton } from '@/app/dashboard/_components/logout-button';
+import { AppearanceMenu } from './appearance-menu';
 import styles from './ice-v4.module.css';
 import shellStyles from './shell.module.css';
 
@@ -116,20 +120,30 @@ function pageLabel(pathname: string, fallback: string): string {
   return fallback;
 }
 
+function WorkspaceLinkStatus() {
+  const { pending } = useLinkStatus();
+  return <span className={shellStyles.navStatus} data-pending={pending || undefined} aria-hidden="true" />;
+}
+
 export function IceV4WorkspaceShell({
   displayName,
   roleName,
   isAdmin,
+  initialSidebarCollapsed,
   menus,
   children,
 }: {
   displayName: string;
   roleName: string;
   isAdmin: boolean;
+  initialSidebarCollapsed: boolean;
   menus: MemberMenus;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
+  const sidebarAction = sidebarCollapsed ? '展开侧栏' : '收起侧栏';
+  const SidebarIcon = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
   const items = NAV.filter(({ requires }) => isAdmin || !requires || (requires !== 'admin' && menus[requires]));
   const currentRole = roleLabel(roleName);
   const active = resolveActive(pathname, items) ?? items[0];
@@ -137,13 +151,13 @@ export function IceV4WorkspaceShell({
   const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
-    <div className={styles.app} style={{ minHeight: '100vh', width: '100%' }}>
-      <aside className={styles.sidebar}>
-        <div className={styles.brand}>
+    <div className={`${styles.app} ${shellStyles.workspaceShell}`} data-sidebar-collapsed={sidebarCollapsed || undefined}>
+      <aside className={`${styles.sidebar} ${shellStyles.sidebar}`}>
+        <div className={`${styles.brand} ${shellStyles.brand}`}>
           <span className={styles.brandMark}>i</span>
-          <span>ICE</span>
+          <span className={shellStyles.brandText}>ICE</span>
         </div>
-        <nav aria-label="工作台导航" className={styles.navigation}>
+        <nav id="ice-v4-sidebar-nav" aria-label="工作台导航" className={`${styles.navigation} ${shellStyles.nav}`}>
           {items.map((item) => {
             const isActive = item.href === active?.href;
             return (
@@ -152,24 +166,47 @@ export function IceV4WorkspaceShell({
                 href={item.href}
                 className={isActive ? styles.navActive : undefined}
                 aria-current={isActive ? 'page' : undefined}
+                aria-label={item.label}
+                title={sidebarCollapsed ? item.label : undefined}
                 data-nav-primary="true"
               >
                 <item.icon size={19} strokeWidth={1.6} aria-hidden />
-                <span className={styles.navLinkText}>
+                <span className={`${styles.navLinkText} ${shellStyles.navText}`}>
                   <span>{item.label}</span>
                 </span>
-                {isActive && <span className={styles.navDot} aria-hidden />}
+                <WorkspaceLinkStatus />
               </Link>
             );
           })}
         </nav>
+        <div className={shellStyles.sidebarUtilities} role="group" aria-label="工作台外观与布局">
+          <AppearanceMenu location="sidebar" />
+          <button
+            type="button"
+            className={shellStyles.utilityButton}
+            aria-controls="ice-v4-sidebar-nav"
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarAction}
+            title={sidebarAction}
+            onClick={() => {
+              const next = !sidebarCollapsed;
+              setSidebarCollapsed(next);
+              document.cookie = `ice_sidebar_collapsed=${next ? '1' : '0'}; Path=/dashboard; Max-Age=2592000; SameSite=Lax`;
+            }}
+          >
+            <SidebarIcon size={20} strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
       </aside>
-      <div className={styles.workspace}>
-        <header className={styles.topbar}>
-          <div className={styles.breadcrumb}>
+      <div className={`${styles.workspace} ${shellStyles.workspace}`}>
+        <header className={`${styles.topbar} ${shellStyles.topbar}`}>
+          <div className={`${styles.breadcrumb} ${shellStyles.breadcrumb}`}>
             工作台<ChevronRight size={13} aria-hidden /><strong>{currentPage}</strong>
           </div>
           <div className={styles.topbarRight}>
+            <div className={shellStyles.topbarUtilities}>
+              <AppearanceMenu location="header" />
+            </div>
             <div className={shellStyles.accountStatic} data-testid="ice-v4-account">
               <span className={styles.avatar} aria-hidden>{initials}</span>
               <span className={shellStyles.accountIdentity}>
@@ -180,7 +217,7 @@ export function IceV4WorkspaceShell({
             <LogoutButton />
           </div>
         </header>
-        <main className={styles.main} id="ice-v4-main">
+        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main">
           {children}
         </main>
       </div>

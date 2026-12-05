@@ -245,7 +245,7 @@ export function InTransitView({
           />
         </div>
       ) : (
-        <div id="shipment-panel-list" role="tabpanel" aria-label="货票列表">
+        <div id="shipment-panel-list" role="tabpanel" aria-label="货票列表" className={styles.listPane}>
           <ShipmentTable
             query={query}
             page={list}

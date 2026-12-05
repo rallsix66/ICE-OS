@@ -730,6 +730,31 @@ export interface ProductShipmentLinksDto {
  * 一票只返回一行：同票多个运单按整票计一次；同票同商品多条明细逐条计算后合成（R11）：
  * 数量明确的明细照常计入，只有未知/冲突的明细排除；全部明细都待核才是「待核」。
  */
+export interface InventoryProductTransitQuantity {
+  remaining: number | null;
+  partial: boolean;
+}
+
+export interface InventoryProductTransit {
+  latestReadAt: string | null;
+  /** null 表示可以查看全部市场。 */
+  observedMarkets: string[] | null;
+  byProduct: Record<string, {
+    total: InventoryProductTransitQuantity;
+    byMarket: Record<string, InventoryProductTransitQuantity>;
+  }>;
+  tickets: Array<{
+    shipmentId: string;
+    ticketNo: string;
+    market: string | null;
+    statusClass: ShipmentStatusClass;
+    remaining: number | null;
+    partial: boolean;
+    unitPriceCny: string | null;
+    valueCny: string | null;
+  }>;
+}
+
 export interface ProductShipmentTransitTicketDto {
   shipmentId: string;
   ticketNo: string;

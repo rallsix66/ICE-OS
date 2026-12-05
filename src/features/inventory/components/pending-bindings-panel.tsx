@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
+import { actionButtonClassName } from '@/ui/ice-v4/action-link';
+import { PendingGroup, PendingItem } from '@/ui/ice-v4/pending-entry';
 import styles from './inventory.module.css';
 import {
   buildConfirmMappingsIntent,
@@ -83,10 +85,6 @@ function candidateLabel(candidate: InventoryTargetItemDto): string {
 
 function rowLabel(row: PendingBindingRow): string {
   return `${row.warehouseName} · ${marketLabel(row.market)}`;
-}
-
-function groupMessageText(message: PanelMessage | undefined): string {
-  return message?.text ?? '';
 }
 
 /**
@@ -378,20 +376,8 @@ export function PendingBindingsPanel({
     );
   }
 
-  if (groups.length === 0) {
-    return (
-      <p className={styles.pendingPanelHint} data-testid="inventory-pending-empty">
-        当前没有需要绑定商品的海外仓记录。
-      </p>
-    );
-  }
-
   return (
     <div className={styles.pendingPanel} data-testid="inventory-pending-panel">
-      <p className={styles.pendingPanelHint}>
-        按来源 SKU 分组：先选商品，再勾选本次要绑定的仓库。商品已登记的库存单位会直接带出供核对，
-        没有登记时才需要填写；理由必填。保存后其他仓仍可接着处理，只有下一次完整同步批次才计入合计。
-      </p>
       {result ? (
         <p className={styles.pendingMessage} data-tone={result.tone} role="status" data-testid="inventory-pending-result">
           {result.text}
@@ -399,11 +385,12 @@ export function PendingBindingsPanel({
       ) : null}
       {writeLocked ? (
         <p className={styles.inlineNotice} data-testid="inventory-pending-locked">
-          原请求待核对期间不能保存新的绑定（服务端同样拒绝新写）。
-          {local && !localOwner.trusted ? ' 本地保留的原请求归属/身份不可信：保持锁定，等待原管理员处理。' : ''}
+          {local && !localOwner.trusted ? '等待原管理员核对上次的请求。' : '核对上次的请求后可继续绑定。'}
         </p>
       ) : null}
-      <ul className={styles.pendingGroupList}>
+      {groups.length === 0 ? (
+        <p className={styles.pendingPanelHint} data-testid="inventory-pending-empty">暂无待绑定商品的仓库记录。</p>
+      ) : <PendingGroup title="仓库商品绑定">
         {groups.map((group) => {
           const draft = draftOf(group);
           const meta = metas[group.externalSku] ?? EMPTY_META;
@@ -421,39 +408,29 @@ export function PendingBindingsPanel({
             suggestionPicks.push({ itemId: suggestion.itemId, label, source: '本批建议' });
           }
           return (
-            <li key={group.externalSku} className={styles.pendingGroup} data-testid="inventory-pending-group" data-sku={group.externalSku}>
-              <div className={styles.pendingGroupHead}>
-                <div>
-                  <strong className={styles.pendingGroupTitle}>来源 SKU：{group.externalSku}</strong>
-                  <p className={styles.pendingGroupMeta}>
-                    {group.rows.length} 个仓待绑定：
-                    {group.rows.map((row, index) => (
-                      <span key={row.rowKey} className={styles.pendingWarehouseFact} data-testid="inventory-pending-warehouse-fact">
-                        {index > 0 ? ' · ' : ''}
-                        {rowLabel(row)}（最近出现 {timestampOr(row.latestRunAt, '暂无记录')}）
-                      </span>
-                    ))}
-                  </p>
-                </div>
+            <PendingItem
+              key={group.externalSku}
+              rowProps={{ 'data-testid': 'inventory-pending-group', 'data-sku': group.externalSku }}
+              title={`来源 SKU ${group.externalSku} 未绑定商品`}
+              detail={`${group.rows.length} 个待绑定仓库 · ${group.rows[0].warehouseName}${group.rows.length > 1 ? ' 等' : ''}`}
+              action={
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={actionButtonClassName}
                   onClick={() => void toggleGroup(group)}
                   data-testid="inventory-pending-expand"
                   aria-expanded={expanded}
                 >
                   {expanded ? '收起' : '绑定商品'}
                 </button>
-              </div>
-
+              }
+            >
               {expanded ? (
                 <div className={styles.pendingGroupBody}>
-                  {meta.loading ? <p className={styles.pendingPanelHint}>正在读取同 SKU 其他仓绑定…</p> : null}
+                  {meta.loading ? <p className={styles.pendingPanelHint}>正在读取其他仓的绑定…</p> : null}
 
                   <div className={styles.pendingSection} data-testid="inventory-pending-prior">
-                    <p className={styles.pendingSectionTitle}>
-                      同 SKU 其他仓曾选过的商品（每款只列一次，按品名、货号与实际差异选一款）
-                    </p>
+                    <p className={styles.pendingSectionTitle}>其他仓已绑定商品</p>
                     {meta.skuCandidates.length > 0 ? (
                       <ul className={styles.pendingCandidateList}>
                         {meta.skuCandidates.map((candidate) => {
@@ -479,24 +456,24 @@ export function PendingBindingsPanel({
                                   {selected ? '已选' : '选这款'}
                                 </button>
                               </div>
-                              <p data-testid="inventory-pending-candidate-facts">
-                                规格：{candidate.specification ?? '—'}
-                                <span className={styles.pendingQuickPickMeta}> · </span>
-                                条码：{candidate.gtin ?? '—'}
-                              </p>
-                              <p
-                                data-testid="inventory-pending-candidate-unit"
-                                data-unit-known={candidate.unit ? 'true' : 'false'}
-                              >
-                                已登记库存单位：
-                                {candidate.unit
-                                  ? `${candidate.unit}（核对后直接沿用，无需再填）`
-                                  : candidate.unitValues.length > 0
-                                    ? `${candidate.unitValues.join(' / ')}（各仓不一致，请在下方填写）`
-                                    : '未登记（保存前需填写）'}
-                              </p>
+                              <div className={styles.pendingFacts}>
+                                <span data-testid="inventory-pending-candidate-facts">
+                                  规格：{candidate.specification ?? '—'} · 条码：{candidate.gtin ?? '—'}
+                                </span>
+                                <span
+                                  data-testid="inventory-pending-candidate-unit"
+                                  data-unit-known={candidate.unit ? 'true' : 'false'}
+                                >
+                                  单位：
+                                  {candidate.unit
+                                    ? candidate.unit
+                                    : candidate.unitValues.length > 0
+                                      ? `${candidate.unitValues.join(' / ')}（仓库间不一致）`
+                                      : '待填写'}
+                                </span>
+                              </div>
                               <p data-testid="inventory-pending-candidate-warehouses">
-                                曾选过它的仓：
+                                已绑定仓库：
                                 {candidate.warehouses
                                   .map((warehouse) => `${warehouse.warehouseName}（${marketLabel(warehouse.market)}）`)
                                   .join('、')}
@@ -505,23 +482,21 @@ export function PendingBindingsPanel({
                                 <ul className={styles.pendingDifferences} data-testid="inventory-pending-candidate-diff">
                                   {candidate.diffNotes.map((note) => <li key={note}>{note}</li>)}
                                 </ul>
-                              ) : (
-                                <p className={styles.pendingQuickPickMeta}>同 SKU 只有这一款已确认绑定的商品。</p>
-                              )}
+                              ) : null}
                             </li>
                           );
                         })}
                       </ul>
                     ) : meta.loading ? null : (
                       <p className={styles.pendingPanelHint}>
-                        同 SKU 在其他仓没有已确认绑定；请按货号/名称搜索商品。
+                        其他仓暂无绑定，可搜索商品。
                       </p>
                     )}
                   </div>
 
                   {suggestionPicks.length > 0 ? (
                     <div className={styles.pendingSection} data-testid="inventory-pending-quick-picks">
-                      <p className={styles.pendingSectionTitle}>本批来源样表里出现过的商品（仍需人工确认）</p>
+                      <p className={styles.pendingSectionTitle}>本批备选商品</p>
                       <div className={styles.pendingQuickPicks}>
                         {suggestionPicks.map((pick) => (
                           <button
@@ -540,7 +515,7 @@ export function PendingBindingsPanel({
                   ) : null}
 
                   <details className={styles.pendingDetails} data-testid="inventory-pending-search-details">
-                    <summary>都不是这两款？搜索其他商品</summary>
+                    <summary>搜索商品</summary>
                     <div className={styles.intervalRow} style={{ marginTop: 8 }}>
                       <input
                         type="search"
@@ -605,16 +580,12 @@ export function PendingBindingsPanel({
                   </details>
 
                   <p className={styles.pendingSelected} data-testid="inventory-pending-selected">
-                    已选商品：{draft.itemId ? draft.itemLabel || draft.itemId : '尚未选择商品'}
-                  </p>
-                  <p className={styles.pendingSelected} data-testid="inventory-pending-unit-fact">
-                    本次绑定单位：{draft.unit
-                      ? `${draft.unit}（沿用该商品已登记库存单位，核对后可直接保存）`
-                      : '未登记，请在下方填写'}
+                    {draft.itemId ? `已选商品：${draft.itemLabel || draft.itemId}` : '请选择要绑定的商品'}
+                    {draft.itemId ? <span data-testid="inventory-pending-unit-fact"> · 单位：{draft.unit || '待填写'}</span> : null}
                   </p>
 
                   <div className={styles.pendingSection}>
-                    <p className={styles.pendingSectionTitle}>本次要绑定的仓库（默认只勾当前仓，可多选同 SKU 的仓）</p>
+                    <p className={styles.pendingSectionTitle}>选择绑定仓库</p>
                     <ul className={styles.pendingWarehouseList}>
                       {group.rows.map((row) => (
                         <li key={row.rowKey}>
@@ -626,9 +597,9 @@ export function PendingBindingsPanel({
                               disabled={busy !== null || writeLocked}
                               data-testid="inventory-pending-warehouse-checkbox"
                             />
-                            <span>
+                            <span data-testid="inventory-pending-warehouse-fact">
                               {rowLabel(row)}
-                              <span className={styles.pendingQuickPickMeta}> · 本次出现 {row.rowCount} 行 · 最近出现 {timestampOr(row.latestRunAt, '暂无记录')}</span>
+                              <span className={styles.pendingQuickPickMeta}> · {row.rowCount} 条 · {timestampOr(row.latestRunAt, '无记录时间')}</span>
                             </span>
                           </label>
                         </li>
@@ -637,10 +608,10 @@ export function PendingBindingsPanel({
                   </div>
 
                   <details className={styles.pendingDetails} data-testid="inventory-pending-details">
-                    <summary>补充信息（单位已带出可核对修改；理由必填）</summary>
+                    <summary>填写绑定理由{draft.unit ? '' : '及单位'}</summary>
                     <div className={styles.intervalRow} style={{ marginTop: 8 }}>
                       <label className={styles.field}>
-                        <span>{draft.unit ? '单位（已按登记单位填入）' : '单位（该商品未登记，必填）'}</span>
+                        <span>单位（必填）</span>
                         <input
                           value={draft.unit}
                           onChange={(event) => updateDraft(group, { unit: event.target.value })}
@@ -685,7 +656,7 @@ export function PendingBindingsPanel({
                         disabled={busy !== null || writeLocked}
                         data-testid="inventory-pending-verification"
                       />
-                      本次为验证数据（业务包装单位待确认；不作为正式业务合计）
+                      验证数据，暂不计入库存合计
                     </label>
                   </details>
 
@@ -712,15 +683,15 @@ export function PendingBindingsPanel({
 
                   {message ? (
                     <p className={styles.pendingMessage} data-tone={message.tone} role="status" data-testid="inventory-pending-message">
-                      {groupMessageText(message)}
+                      {message.text}
                     </p>
                   ) : null}
                 </div>
               ) : null}
-            </li>
+            </PendingItem>
           );
         })}
-      </ul>
+      </PendingGroup>}
     </div>
   );
 }

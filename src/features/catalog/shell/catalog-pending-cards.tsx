@@ -1,8 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
-import { useRef, useState, useTransition, type ReactNode } from 'react';
+import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react';
+import { PendingItem } from '@/ui/ice-v4/pending-entry';
+import pendingStyles from '@/ui/ice-v4/pending-entry.module.css';
 import {
   assignProductSourceCodeAction,
   decideDuplicateSourceRowAction,
@@ -32,29 +33,26 @@ export function CatalogPendingCards({
   onResolved,
   onNavigate,
   onOpenDetail,
-  startIndex = 0,
 }: {
   items: CatalogPendingItem[];
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
   onNavigate?: () => void;
   /** 弹窗可在当前列表打开详情；完整待处理页使用原链接。 */
   onOpenDetail?: (itemId: string) => void;
-  /** 整页视图可接着全局序号；弹窗从 1 开始。 */
-  startIndex?: number;
 }) {
   return (
-    <ol className={styles.list}>
+    <ul className={pendingStyles.groupItems}>
       {items.map((item, index) => (
         <PendingCard
           key={item.key}
           item={item}
-          index={startIndex + index}
+          index={index}
           onNavigate={onNavigate}
           onOpenDetail={onOpenDetail}
           onResolved={onResolved}
         />
       ))}
-    </ol>
+    </ul>
   );
 }
 
@@ -77,6 +75,17 @@ function PendingCard({
   const missingCode = (item.sourceKind === 'missing_code' || item.sourceKind === 'missing_code_candidate')
     && item.candidateCode !== null;
   const itemId = item.itemId;
+  const [expanded, setExpanded] = useState(false);
+  const rowProps = {
+    'data-testid': 'catalog-pending-card',
+    'data-pending-kind': item.sourceKind ?? item.kind,
+    tabIndex: -1,
+  };
+  const identity = (
+    <span data-testid="catalog-pending-identity">
+      {[item.nameCn, item.iceCode ?? (item.specificationText === '规格未填写' ? null : item.specificationText)].filter(Boolean).join(' · ')}
+    </span>
+  );
   const openDetail = onOpenDetail && itemId ? () => onOpenDetail(itemId) : undefined;
   const detailLink = item.referenceHref ? (
     <ActionLink
@@ -91,38 +100,75 @@ function PendingCard({
       在商品详情查看
     </ActionLink>
   ) : null;
+  if (formulaHint) {
+    const fixed = item.formulaState === 'fixed';
+    return (
+      <PendingItem
+        rowProps={rowProps}
+        title={<span data-testid={fixed ? 'catalog-pending-formula-fixed' : 'catalog-pending-formula-unreadable'}>{identity}</span>}
+        detail={item.reason}
+        action={item.referenceHref ? (
+          <ActionLink
+            href={item.referenceHref}
+            onClick={onNavigate}
+            data-testid={fixed ? 'catalog-pending-formula-fixed-open' : 'catalog-pending-formula-unreadable-open'}
+          >
+            {item.formulaActionLabel ?? (fixed ? '查看更新' : '检查更新')}
+          </ActionLink>
+        ) : undefined}
+      />
+    );
+  }
+  if (formulaErrors) {
+    return (
+      <PendingItem
+        rowProps={rowProps}
+        title={<span data-testid="catalog-pending-formula">生产工厂资料有 <span data-testid="catalog-pending-formula-count">{formulaErrors.count} 个公式错误</span></span>}
+        detail="请在飞书原表修正，再到数据同步确认更新。"
+        action={item.referenceHref ? (
+          <a
+            className={actionButtonClassName}
+            href={item.referenceHref}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="catalog-pending-formula-open"
+          >打开飞书原表</a>
+        ) : undefined}
+      >
+        <FormulaErrorDetails group={formulaErrors} />
+      </PendingItem>
+    );
+  }
+  if (missingCode) {
+    return <MissingCodeChoice item={item} index={index} identity={identity} detailLink={detailLink} onResolved={onResolved} rowProps={rowProps} />;
+  }
+  const hasDetails = duplicate || item.differences.length > 0;
   return (
-    <li
-      className={styles.card}
-      data-testid="catalog-pending-card"
-      data-pending-kind={item.sourceKind ?? item.kind}
-      tabIndex={-1}
+    <PendingItem
+      rowProps={rowProps}
+      title={duplicate ? '同一货号有多份飞书商品资料' : item.reason}
+      detail={identity}
+      action={hasDetails ? (
+        <button type="button" className={actionButtonClassName} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? '收起' : duplicate ? '比较资料' : '查看差异'}
+        </button>
+      ) : detailLink}
     >
-      {formulaHint ? (
-        <FormulaHintItem item={item} index={index} onNavigate={onNavigate} />
-      ) : formulaErrors ? (
-        <FormulaErrorItem item={item} index={index} group={formulaErrors} />
-      ) : (
-        <>
-          <p className={styles.identity} data-testid="catalog-pending-identity">
-            <span className={styles.index}>{index + 1}.</span>
-            {' '}
-            {item.nameCn}
-            <span className={styles.sep}> · </span>
-            {item.iceCode ?? '货号未填写'}
-            <span className={styles.sep}> · </span>
-            {item.specificationText}
-          </p>
+      {hasDetails ? (
+        <div hidden={!expanded}>
           {duplicate ? (
             <DuplicateChoice item={item} index={index} detailLink={detailLink} onResolved={onResolved} />
-          ) : missingCode ? (
-            <MissingCodeChoice item={item} index={index} detailLink={detailLink} onResolved={onResolved} />
           ) : (
-            <ReadOnlyItem item={item} detailLink={detailLink} />
+            <div className={styles.interactive}>
+              <ul className={styles.differences}>
+                {item.differences.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+              {detailLink ? <div className={styles.actions}>{detailLink}</div> : null}
+            </div>
           )}
-        </>
-      )}
-    </li>
+        </div>
+      ) : null}
+    </PendingItem>
   );
 }
 
@@ -130,31 +176,17 @@ function PendingCard({
  * 飞书原表「生产工厂」公式错误：合并一条展示，可展开逐行明细（货号/品名/单元格/错误原文），
  * 并可直接打开飞书原表；不在页面修数据，也不写飞书/数据库。
  */
-function FormulaErrorItem({
-  item,
-  index,
+function FormulaErrorDetails({
   group,
 }: {
-  item: CatalogPendingItem;
-  index: number;
   group: NonNullable<CatalogPendingItem['formulaErrors']>;
 }) {
   return (
-    <div className={styles.formula} data-testid="catalog-pending-formula">
-      <p className={styles.identity} data-testid="catalog-pending-identity">
-        <span className={styles.index}>{index + 1}.</span>
-        {' '}
-        {item.nameCn}
-        <span className={styles.sep}> · </span>
-        <span data-testid="catalog-pending-formula-count">{group.count} 个公式错误（#REF!）</span>
-      </p>
-      <p className={styles.reason}>{item.reason}</p>
-      <details className={styles.formulaDetails} data-testid="catalog-pending-formula-details">
-        <summary className={styles.formulaSummary}>
-          查看明细（{group.count} 条 · 读取时间 {group.capturedAtDisplay}）
-        </summary>
+    <details className={styles.formulaDetails} data-testid="catalog-pending-formula-details">
+        <summary className={styles.formulaSummary}>查看受影响商品</summary>
         <div className={styles.formulaTableWrap}>
           <table className={styles.formulaTable}>
+            <caption>读取时间 {group.capturedAtDisplay}</caption>
             <thead>
               <tr>
                 <th scope="col">货号</th>
@@ -175,64 +207,7 @@ function FormulaErrorItem({
             </tbody>
           </table>
         </div>
-      </details>
-      {item.referenceHref ? (
-        <div className={styles.actions}>
-          <a
-            className={actionButtonClassName}
-            href={item.referenceHref}
-            target="_blank"
-            rel="noreferrer"
-            data-testid="catalog-pending-formula-open"
-          >
-            打开飞书原表
-          </a>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * 飞书工厂资料的两条状态提示（不是公式错误明细）：
- * - fixed：成功读到零个公式错误、上一批工厂待办还在 → 一条「已修好，等待确认更新」+「查看更新」；
- * - unreadable：这次没读到快照 → 如实说无法确认，绝不显示成已修好。
- * 两种提示各只有一条，确认采用后旧待办退出，fixed 提示随之消失。
- */
-function FormulaHintItem({
-  item,
-  index,
-  onNavigate,
-}: {
-  item: CatalogPendingItem;
-  index: number;
-  onNavigate?: () => void;
-}) {
-  const fixed = item.formulaState === 'fixed';
-  return (
-    <div
-      className={styles.formula}
-      data-testid={fixed ? 'catalog-pending-formula-fixed' : 'catalog-pending-formula-unreadable'}
-    >
-      <p className={styles.identity} data-testid="catalog-pending-identity">
-        <span className={styles.index}>{index + 1}.</span>
-        {' '}
-        {item.nameCn}
-      </p>
-      <p className={styles.reason}>{item.reason}</p>
-      {item.referenceHref ? (
-        <div className={styles.actions}>
-          <Link
-            className={styles.primaryButton}
-            href={item.referenceHref}
-            onClick={onNavigate}
-            data-testid={fixed ? 'catalog-pending-formula-fixed-open' : 'catalog-pending-formula-unreadable-open'}
-          >
-            {item.formulaActionLabel ?? (fixed ? '查看更新' : '检查更新')}
-          </Link>
-        </div>
-      ) : null}
-    </div>
+    </details>
   );
 }
 
@@ -284,7 +259,7 @@ function DuplicateChoice({
 
   return (
     <div className={styles.interactive}>
-      <p className={styles.question}>飞书有两份这款商品的资料，以后更新用哪份？</p>
+      <p className={styles.question}>请选择以后更新时采用的商品资料。</p>
       <div className={styles.options} role="radiogroup" aria-label={`选择以后采用的来源行（${item.nameCn}）`}>
         {item.candidateRows.map((row) => {
           const active = chosenRowNumber === row.rowNumber;
@@ -324,9 +299,6 @@ function DuplicateChoice({
         </button>
         {detailLink}
       </div>
-      {chosenRowNumber === null ? (
-        <p className={styles.hint}>先选择一份资料，再点确认；未选择前不会保存任何内容。</p>
-      ) : null}
     </div>
   );
 }
@@ -335,13 +307,17 @@ function DuplicateChoice({
 function MissingCodeChoice({
   item,
   index,
+  identity,
   detailLink,
   onResolved,
+  rowProps,
 }: {
   item: CatalogPendingItem;
   index: number;
+  identity: ReactNode;
   detailLink: ReactNode;
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
+  rowProps: NonNullable<ComponentProps<typeof PendingItem>['rowProps']>;
 }) {
   const [error, setError] = useState('');
   const [busy, startTransition] = useTransition();
@@ -375,46 +351,31 @@ function MissingCodeChoice({
   }
 
   return (
-    <div className={styles.interactive}>
-      <p className={styles.candidateCode}>
-        飞书已补充货号 <strong data-testid="catalog-pending-candidate-code">{item.candidateCode}</strong>
-        {item.iceCode ? null : '；当前商品还没有正式货号。'}
-      </p>
+    <PendingItem
+      rowProps={rowProps}
+      title={<>缺少正式货号，飞书已补充 <span data-testid="catalog-pending-candidate-code">{item.candidateCode}</span></>}
+      detail={identity}
+      action={(
+        <>
+          <button
+            type="button"
+            className={actionButtonClassName}
+            disabled={busy || !actionable}
+            onClick={confirm}
+            data-testid="catalog-pending-confirm-code"
+          >
+            {busy ? '正在保存…' : '确认采用此货号'}
+          </button>
+          {detailLink}
+        </>
+      )}
+    >
       {actionable ? null : (
-        <p className={styles.hint}>缺少商品或当前版本信息；请先在商品详情核对后再试。</p>
+        <p className={styles.hint}>请先在商品详情核对商品和版本信息。</p>
       )}
       {error ? (
         <p className={styles.error} role="alert" data-testid="catalog-pending-error">{error}</p>
       ) : null}
-      <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.primaryButton}
-          disabled={busy || !actionable}
-          onClick={confirm}
-          data-testid="catalog-pending-confirm-code"
-        >
-          {busy ? '正在保存…' : '确认采用此货号'}
-        </button>
-        {detailLink}
-      </div>
-    </div>
-  );
-}
-
-/** 只读事项：只给原因与只读定位，不提供旧来源页跳转。 */
-function ReadOnlyItem({ item, detailLink }: { item: CatalogPendingItem; detailLink: ReactNode }) {
-  return (
-    <div className={styles.readOnly}>
-      <p className={styles.reason}>{item.reason}</p>
-      {item.differences.length > 0 ? (
-        <ul className={styles.differences}>
-          {item.differences.map((line) => <li key={line}>{line}</li>)}
-        </ul>
-      ) : null}
-      <div className={styles.actions}>
-        {detailLink}
-      </div>
-    </div>
+    </PendingItem>
   );
 }

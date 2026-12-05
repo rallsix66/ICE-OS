@@ -71,6 +71,31 @@ def test_legacy_column_names_are_exact_aliases(tmp_path):
     assert row['parseStatus'] == 'ok'
 
 
+def test_forecast_values_distinguish_zero_from_unknown_without_blocking_stock(tmp_path):
+    parsed = parse(build(tmp_path, MIN_HEADER + ['预计可售天数', '预测日销量'], [
+        ['WM0001', WH_A['name'], 32, 0, 32, 0, 0, '1,234.50'],
+        ['WM0002', WH_A['name'], 32, 0, 32, 0, '--', 0],
+        ['WM0003', WH_A['name'], 32, 0, 32, 0, '未预计', -5],
+        ['WM0004', WH_A['name'], 32, 0, 32, 0, '2.5', 3.25],
+    ]))
+
+    assert parsed['fileValidation']['status'] == 'ok'
+    assert [
+        (row['parseStatus'], row['forecastDailySales'], row['estimatedSellableDays'])
+        for row in parsed['rows']
+    ] == [('ok', 1234.5, 0), ('ok', 0, None), ('ok', None, None), ('ok', 3.25, 2.5)]
+
+
+def test_ambiguous_optional_forecast_column_does_not_block_inventory(tmp_path):
+    parsed = parse(build(tmp_path, MIN_HEADER + ['预测日销量', '预测日销量', '预计可售天数'], [
+        ['WM0001', WH_A['name'], 32, 0, 32, 0, 10, 20, 2],
+    ]))
+    row, = parsed['rows']
+    assert parsed['fileValidation']['status'] == 'ok'
+    assert row['forecastDailySales'] is None
+    assert row['estimatedSellableDays'] == 2
+
+
 def test_header_row_after_title_rows(tmp_path):
     rows = [['WM0002', WH_A['name'], '3', '0', '3', '0']]
     path = build(tmp_path, MIN_HEADER, rows,

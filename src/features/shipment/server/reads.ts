@@ -4,6 +4,7 @@ import { requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
 import { catalogRepository } from '@/features/catalog/repository';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import type {
+  InventoryProductTransit,
   ProductSearchRowDto,
   ProductShipmentLinksDto,
   ProductShipmentTransitDto,
@@ -60,6 +61,7 @@ import {
 } from '../summary';
 import type { ShipmentAssociationSuggestionDto } from '../types';
 import { buildProductTransit } from '../product-transit';
+import { buildInventoryProductTransit } from '../inventory-product-transit';
 import { resolveShipmentItemPricing, type PriceContext } from '../pricing';
 import { getItemPriceContext } from '@/features/catalog/price-source/reads';
 
@@ -405,6 +407,35 @@ export async function getMemberShipmentMarketSource(): Promise<ShipmentMarketSum
   const identity = await requireShipmentReader();
   const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
   return normalizeMarketSummary(raw);
+}
+
+/** 商品汇总批量取已关联的在途数量。报价只读取当前弹窗商品，权限与物流在途页一致。 */
+export async function getInventoryProductTransit(
+  identity: DbIdentity,
+  itemIds: readonly string[],
+  detailItemId: string | null,
+  showValue: boolean,
+  authorizedMarkets?: readonly string[],
+): Promise<InventoryProductTransit> {
+  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
+  const source = normalizeMarketSummary(raw);
+  const selected = new Set(itemIds);
+  const items = source.items.filter((item) => item.productId && selected.has(item.productId));
+  if (!detailItemId || !showValue || !source.latestReadAt) {
+    return buildInventoryProductTransit({ ...source, items }, itemIds, detailItemId, authorizedMarkets);
+  }
+
+  const detailItems = items.filter((item) => item.productId === detailItemId);
+  const priced = await attachSummaryPricing(identity, { ...source, items: detailItems }).catch(() => ({
+    ...source,
+    items: detailItems,
+  }));
+  return buildInventoryProductTransit(
+    { ...source, items: [...items.filter((item) => item.productId !== detailItemId), ...priced.items] },
+    itemIds,
+    detailItemId,
+    authorizedMarkets,
+  );
 }
 
 /**

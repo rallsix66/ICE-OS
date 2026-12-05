@@ -321,6 +321,15 @@ describe('商品汇总：市场格与国内格', () => {
 });
 
 describe('URL 上下文（视图 / 来源范围 / 定位 / 展开行）', () => {
+  it('商品弹窗打开另一市场时保留列表市场、页码和排序', () => {
+    const href = buildInventoryRowDetailHref(
+      query({ view: 'product', market: 'TH', page: 2, sort: 'domestic', sortDir: 'desc' }),
+      { rowKey: '', itemId: '22222222-2222-4222-8222-222222222222', market: 'VN' },
+    );
+    const parsed = parseInventorySearchParams(new URL(href, 'http://localhost').searchParams);
+    expect(parsed).toMatchObject({ market: 'TH', detailMarket: 'VN', page: 2, sort: 'domestic', sortDir: 'desc' });
+  });
+
   it('解析并保留 view/source/focus/row', () => {
     const parsed = parseInventorySearchParams(new URLSearchParams({
       view: 'product',
@@ -386,6 +395,23 @@ describe('修复包 R1：来源范围约束商品集合、列与下钻', () => {
     const merged = mergeProductSummary({ query: query({ market: 'VN' }), summary: summaryDto([summaryRow()]), domestic });
     expect(merged.domesticIncluded).toBe(false);
     expect(merged.rows[0]?.domestic).toBeNull();
+  });
+
+  it('市场商品汇总可对照同一款国内库存，纯国内商品不进入已选市场', () => {
+    const domestic = domesticSnapshot([
+      domesticRow({ itemId: '22222222-2222-4222-8222-222222222222' }),
+      domesticRow({ legacyCandidateId: 'only-domestic', itemId: '44444444-4444-4444-8444-444444444444' }),
+    ]);
+    const merged = mergeProductSummary({
+      query: query({ market: 'VN' }),
+      summary: summaryDto([summaryRow()]),
+      domestic,
+      compareDomestic: true,
+    });
+    expect(merged.total).toBe(1);
+    expect(merged.domesticIncluded).toBe(true);
+    expect(merged.rows[0]?.domestic?.onHand).toBe(2375);
+    expect(merged.marketColumns.map((column) => column.market)).toEqual(['VN']);
   });
 
   it('详情国内范围复用同一判断：明确海外仓/市场（含未知市场）下钻不带国内', () => {

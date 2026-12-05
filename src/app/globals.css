@@ -2,10 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: var(--ice-ui-font);
   --font-mono: "SF Mono", "Fira Code", "Fira Mono", "Roboto Mono", monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -47,6 +49,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -80,7 +83,27 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* ICE 数据面共享样式变量：只在商品库 / 商品库存 / 数据同步使用。 */
+  /* ICE 工作台共享字号、控件与数据表格。 */
+  --ice-ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --ice-ui-title-size: 26px;
+  --ice-ui-section-size: 18px;
+  --ice-ui-subtitle-size: 15px;
+  --ice-ui-body-size: 14px;
+  --ice-ui-label-size: 13px;
+  --ice-ui-meta-size: 12px;
+  --ice-ui-table-head-size: 13px;
+  --ice-ui-table-size: 14px;
+  --ice-ui-table-number-size: 15px;
+  --ice-ui-table-cell-block: 12px;
+  --ice-ui-table-cell-inline: 12px;
+  --ice-ui-panel-padding: 20px;
+  --ice-ui-page-inline: clamp(10px, 0.8vw, 16px);
+  --ice-ui-page-top: 20px;
+  --ice-ui-topbar-height: 66px;
+  --ice-ui-page: #f7f7f4;
+  --ice-ui-surface: #fff;
+  --ice-ui-subtle: #f2f4f8;
+  --ice-ui-hover: #f5f7fb;
   --ice-ui-text: #273244;
   --ice-ui-muted: #667384;
   --ice-ui-faint: #8a94a1;
@@ -89,11 +112,90 @@
   --ice-ui-accent: #4057c0;
   --ice-ui-accent-strong: #31449b;
   --ice-ui-accent-soft: #eef1ff;
+  --ice-ui-on-accent: #fff;
+  --ice-ui-danger: #ac4536;
+  --ice-ui-danger-soft: #fff0ed;
+  --ice-ui-warning: #8a620e;
+  --ice-ui-warning-soft: #fff6e2;
+  --ice-ui-success: #267451;
+  --ice-ui-success-soft: #eaf6ee;
   --ice-ui-radius: 10px;
   --ice-ui-radius-sm: 8px;
-  --ice-ui-control: 40px;
+  --ice-ui-control: 44px;
+  --ice-ui-control-small: 36px;
   --ice-ui-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ice-ui-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.dark {
+  color-scheme: dark;
+  --ice-ui-page: #10131b;
+  --ice-ui-surface: #191e29;
+  --ice-ui-subtle: #212735;
+  --ice-ui-hover: #252d3d;
+  --ice-ui-text: #edf0f7;
+  --ice-ui-muted: #abb6ca;
+  --ice-ui-faint: #929eb4;
+  --ice-ui-line: #303949;
+  --ice-ui-line-strong: #44516a;
+  --ice-ui-accent: #a9b9ff;
+  --ice-ui-accent-strong: #c6d0ff;
+  --ice-ui-accent-soft: #28365b;
+  --ice-ui-on-accent: #172344;
+  --ice-ui-danger: #ffaaa0;
+  --ice-ui-danger-soft: #3f262d;
+  --ice-ui-warning: #f5ca7b;
+  --ice-ui-warning-soft: #392e22;
+  --ice-ui-success: #82d8b0;
+  --ice-ui-success-soft: #1c332d;
+  --background: var(--ice-ui-page);
+  --foreground: var(--ice-ui-text);
+  --card: var(--ice-ui-surface);
+  --card-foreground: var(--ice-ui-text);
+  --popover: var(--ice-ui-surface);
+  --popover-foreground: var(--ice-ui-text);
+  --primary: var(--ice-ui-accent);
+  --primary-foreground: var(--ice-ui-on-accent);
+  --secondary: var(--ice-ui-subtle);
+  --secondary-foreground: var(--ice-ui-text);
+  --muted: var(--ice-ui-subtle);
+  --muted-foreground: var(--ice-ui-muted);
+  --accent: var(--ice-ui-hover);
+  --accent-foreground: var(--ice-ui-text);
+  --destructive: var(--ice-ui-danger);
+  --border: var(--ice-ui-line);
+  --input: var(--ice-ui-line-strong);
+  --ring: var(--ice-ui-accent);
+  --sidebar: #131823;
+  --sidebar-foreground: var(--ice-ui-muted);
+  --sidebar-primary: var(--ice-ui-accent);
+  --sidebar-primary-foreground: var(--ice-ui-on-accent);
+  --sidebar-accent: var(--ice-ui-hover);
+  --sidebar-accent-foreground: var(--ice-ui-text);
+  --sidebar-border: var(--ice-ui-line);
+  --sidebar-ring: var(--ice-ui-accent);
+}
+
+@media (max-width: 900px) {
+  :root {
+    --ice-ui-topbar-height: 57px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --ice-ui-title-size: 22px;
+    --ice-ui-section-size: 17px;
+    --ice-ui-panel-padding: 16px;
+    --ice-ui-page-inline: 10px;
+    --ice-ui-page-top: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --ice-ui-topbar-height: 54px;
+  }
 }
 
 @layer base {

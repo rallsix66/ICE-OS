@@ -43,7 +43,7 @@ export function CatalogPendingPage({ preview }: { preview: CatalogPendingPreview
     <div className={styles.page} data-testid="catalog-pending-page" data-issues-state={preview.state}>
       <header className={styles.header}>
         <div className={styles.headerMain}>
-          <h1 className={styles.title}>待处理</h1>
+          <h1 className={styles.title}>商品库待处理</h1>
           {ok ? (
             <p className={styles.headerCounts}>
               <span className={styles.count} data-testid="catalog-pending-page-count">
@@ -62,10 +62,6 @@ export function CatalogPendingPage({ preview }: { preview: CatalogPendingPreview
 
       {ok ? (
         <div className={cardStyles.panelBody} data-testid="catalog-pending-page-body">
-          <p className={cardStyles.intro}>
-            共 {count ?? 0} 项；每条确认后立即保存，并从本页与商品库顶部数量中移除。
-            同号多行请选以后更新采用哪份资料；缺货号直接采用飞书补充的正式货号。
-          </p>
           {resultText ? (
             <p className={cardStyles.result} role="status" data-testid="catalog-pending-page-result">
               {resultText}
@@ -101,7 +97,7 @@ export function CatalogPendingPage({ preview }: { preview: CatalogPendingPreview
           </h2>
           <p className={styles.stateText}>
             {preview.state === 'read_failed'
-              ? '本次读取因网络、传输或环境异常中断；这不等于 0 项。'
+              ? '暂时无法读取商品库待处理事项，请重试。'
               : '账号没有访问权限，或独立本地资料环境未启用。'}
           </p>
           <div className={styles.stateActions}>

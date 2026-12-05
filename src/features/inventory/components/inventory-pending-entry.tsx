@@ -85,11 +85,11 @@ export function InventoryPendingEntry({
       state={failed ? 'failed' : 'ok'}
       label="待处理"
       testId="inventory-pending-open"
-      panelTitle="待绑定商品的海外仓记录"
-      panelHint="按来源 SKU 分组；确认商品并勾选本次要绑定的仓后保存"
-      panelWidth={920}
-      emptyText="暂无待绑定商品的海外仓记录"
+      panelTitle="库存待处理"
+      panelHint={displayCount ? `${displayCount} 条仓库记录待绑定` : undefined}
+      emptyText="暂无库存待处理事项"
       failureText="读取失败"
+      renderPanelWhenEmpty
       panel={({ close }) => (
         <>
           <InventorySuggestionReview />

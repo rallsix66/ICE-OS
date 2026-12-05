@@ -18,6 +18,7 @@ import {
 } from '@/ui/ice-v4/table-tools';
 import type { TableColumn } from '@/ui/ice-v4/table-tools';
 import sharedStyles from '@/ui/ice-v4/data-surface.module.css';
+import { actionButtonClassName } from '@/ui/ice-v4/action-link';
 import type { CatalogListClientPayload, CatalogListClientRow } from '../local-display/list-client-types';
 import { formatAdoptedUnitCostCell, pageEntries } from '../local-display/list-row-display';
 import type { CatalogPendingPreview } from '../issues/service';
@@ -55,8 +56,8 @@ function CatalogThumbnail({ itemId, name, version }: { itemId: string; name: str
         className={styles.thumbnail}
         src={`/dashboard/catalog/${itemId}/image?variant=thumbnail&v=${encodeURIComponent(version)}`}
         alt={`${name} 商品图片`}
-        width={52}
-        height={52}
+        fill
+        sizes="(max-width: 600px) 46px, 52px"
         loading="lazy"
         fetchPriority="low"
         unoptimized
@@ -255,10 +256,13 @@ export function CatalogProductsPage({
   ];
 
   return (
-    <>
-      <PageHeading title="商品库" />
+    <div className={styles.page}>
+      <PageHeading
+        title="商品库"
+        actions={dataTime && <span className={styles.dataTime} data-testid="catalog-sample-date">数据时间 {dataTime}</span>}
+      />
 
-      <div className={sharedStyles.toolbar}>
+      <div className={`${sharedStyles.toolbar} ${styles.toolbar}`}>
         <SearchField
           value={searchDraft.text}
           onChange={(text) => setSearchDraft({ applied: query, text })}
@@ -314,7 +318,6 @@ export function CatalogProductsPage({
         <span className={sharedStyles.count} data-testid="catalog-counts">
           {filteredCount === itemCount ? `共 ${filteredCount} 款` : `共 ${filteredCount} / ${itemCount} 款`}
         </span>
-        {dataTime ? <span className={styles.dataTime} data-testid="catalog-sample-date">数据时间 {dataTime}</span> : null}
       </div>
 
       {auxiliaryErrors.length > 0 && (
@@ -436,7 +439,7 @@ export function CatalogProductsPage({
                           {table.isVisible('actions') && (
                             <td className={`${styles.cell} ${styles.colActions}`} data-label="操作">
                               <div className={styles.actionGroup}>
-                                <button type="button" className={styles.actionButton} onClick={() => openDetail(row.itemId)}>详情</button>
+                                <button type="button" className={`${actionButtonClassName} ${styles.actionButton}`} onClick={() => openDetail(row.itemId)}>详情</button>
                               </div>
                             </td>
                           )}
@@ -529,6 +532,6 @@ export function CatalogProductsPage({
           )}
         </div>
       </section>
-    </>
+    </div>
   );
 }

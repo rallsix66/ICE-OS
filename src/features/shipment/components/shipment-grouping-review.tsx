@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
 import surface from '@/ui/ice-v4/data-surface.module.css';
+import { PendingGroup, PendingItem } from '@/ui/ice-v4/pending-entry';
+import pendingStyles from '@/ui/ice-v4/pending-entry.module.css';
 import syncStyles from '@/features/inventory/components/sync-view.module.css';
 import { useDialogFocusTrap } from '@/features/catalog/components/use-dialog-focus-trap';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
@@ -31,7 +33,7 @@ import type {
 } from '../types';
 
 function kindText(kind: 'split' | 'merge'): string {
-  return kind === 'split' ? '疑似拆票' : '疑似合票';
+  return kind === 'split' ? '货票拆分待确认' : '货票合并待确认';
 }
 
 /**
@@ -100,6 +102,7 @@ export function ShipmentGroupingReviewEntry({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [expandedReviewId, setExpandedReviewId] = useState('');
   const [busyId, setBusyId] = useState('');
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
@@ -154,6 +157,7 @@ export function ShipmentGroupingReviewEntry({
   function openModal() {
     setActionError('');
     setNotice(null);
+    setExpandedReviewId('');
     setOpen(true);
   }
 
@@ -271,7 +275,7 @@ export function ShipmentGroupingReviewEntry({
 
       {open && typeof document !== 'undefined' ? createPortal((
         <div
-          className={styles.reviewModalBackdrop}
+          className={pendingStyles.backdrop}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) close();
           }}
@@ -279,23 +283,25 @@ export function ShipmentGroupingReviewEntry({
         >
           <section
             id="shipment-review-dialog"
-            className={styles.reviewModal}
+            className={`${pendingStyles.dialog} ${styles.reviewModal}${pending.length > 0 ? ` ${styles.reviewModalWithPending}` : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="shipment-review-modal-title"
             data-testid="shipment-review-modal"
           >
-            <header className={styles.reviewModalHead}>
+            <header className={pendingStyles.dialogHead}>
               <div>
-                <h2 id="shipment-review-modal-title">物流在途待复核</h2>
-                <p data-testid="shipment-review-subtitle">
-                  {pending.length > 0 ? `待复核 ${pending.length} 项 · 上次与本次对照` : '没有待复核'}
-                </p>
+                <h2 id="shipment-review-modal-title" className={pendingStyles.dialogTitle}>物流在途待处理</h2>
+                {reviews && !error ? (
+                  <p className={pendingStyles.dialogSub} data-testid="shipment-review-subtitle">
+                    {pending.length} 项待处理
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
                 ref={closeRef}
-                className={styles.detailClose}
+                className={pendingStyles.dialogClose}
                 onClick={close}
                 aria-label="关闭复核"
                 data-testid="shipment-review-close"
@@ -304,7 +310,7 @@ export function ShipmentGroupingReviewEntry({
               </button>
             </header>
 
-            <div className={styles.reviewModalBody}>
+            <div className={`${pendingStyles.dialogBody} ${styles.reviewModalBody}`}>
               {notice ? (
                 <p
                   className={styles.reviewNotice}
@@ -332,105 +338,114 @@ export function ShipmentGroupingReviewEntry({
               ) : (
                 <>
                   {pending.length === 0 ? (
-                    <p className={styles.detailEmpty} data-testid="shipment-review-empty">没有待复核</p>
-                  ) : pending.map((review) => {
-                    const summary = groupingReviewSummary(review);
-                    const decisions: Array<{ key: ShipmentGroupingDecision; label: string }> = review.kind === 'split'
-                      ? [{ key: 'keep_one', label: GROUPING_DECISION_LABELS.keep_one }, { key: 'split_confirmed', label: GROUPING_DECISION_LABELS.split_confirmed }]
-                      : [{ key: 'merge_confirmed', label: GROUPING_DECISION_LABELS.merge_confirmed }, { key: 'keep_separate', label: GROUPING_DECISION_LABELS.keep_separate }];
-                    return (
-                      <article
-                        key={review.id}
-                        className={styles.reviewCard}
-                        data-testid="shipment-review-card"
-                        data-review-id={review.id}
-                        data-kind={review.kind}
-                      >
-                        <div className={styles.reviewCardHead}>
-                          <strong>{kindText(review.kind)}</strong>
-                          {review.createdAt ? (
-                            <span className={styles.reviewCardTime}>
-                              {review.createdAt.slice(0, 16).replace('T', ' ')}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className={styles.reviewSummary} data-testid="shipment-review-summary">
-                          {summary.text}
-                        </p>
-                        <div className={styles.reviewGrid}>
-                          <div className={styles.reviewSide} data-testid="shipment-review-previous">
-                            <h3>上次（{summary.previousCount} 票）</h3>
-                            {review.evidence.previous.tickets.map((ticket) => (
-                              <TicketCard key={ticket.ticketKey} side={ticket} />
-                            ))}
-                          </div>
-                          <div className={styles.reviewSide} data-testid="shipment-review-current">
-                            <h3>本次（{summary.currentCount} 票）</h3>
-                            {review.evidence.current.tickets.map((ticket) => (
-                              <TicketCard key={ticket.ticketKey} side={ticket} />
-                            ))}
-                          </div>
-                        </div>
-                        <div className={styles.reviewActions}>
-                          {decisions.map((entry) => (
-                            <button
-                              key={entry.key}
-                              type="button"
-                              className={actionButtonClassName}
-                              onClick={() => void decide(review, entry.key)}
-                              disabled={busyId === review.id || savedIds.includes(review.id)}
-                              data-testid={`shipment-review-decide-${entry.key}`}
-                            >
-                              {entry.label}
-                            </button>
-                          ))}
-                        </div>
-                      </article>
-                    );
-                  })}
-
-                  {overrides.length > 0 ? (
-                    <section className={styles.reviewOverrides} data-testid="shipment-review-overrides">
-                      <h3>已有人工决定</h3>
-                      {overrides.map((override) => {
-                        const isLocal = localReviewIds.has(override.reviewId) && !(reviews?.activeOverrides ?? [])
-                          .some((server) => server.reviewId === override.reviewId);
+                    <p className={pendingStyles.emptyText} data-testid="shipment-review-empty">暂无待处理事项</p>
+                  ) : (
+                    <ul className={pendingStyles.groupItems}>
+                      {pending.map((review) => {
+                        const summary = groupingReviewSummary(review);
+                        const expanded = expandedReviewId === review.id;
+                        const decisions: ShipmentGroupingDecision[] = review.kind === 'split'
+                          ? ['keep_one', 'split_confirmed']
+                          : ['merge_confirmed', 'keep_separate'];
                         return (
-                          <div
-                            key={override.id}
-                            className={styles.reviewOverrideRow}
-                            data-testid="shipment-review-override"
-                            data-review-id={override.reviewId}
-                            data-decision={override.decision ?? ''}
-                            data-source={isLocal ? 'local' : 'server'}
-                            data-market={override.market ?? ''}
-                            data-ticket-no={override.ticketNo ?? ''}
-                            data-waybills={override.waybillsText ?? ''}
+                          <PendingItem
+                            key={review.id}
+                            rowProps={{
+                              'data-testid': 'shipment-review-card',
+                              'data-review-id': review.id,
+                              'data-kind': review.kind,
+                            }}
+                            title={kindText(review.kind)}
+                            detail={<span data-testid="shipment-review-summary">{summary.text}</span>}
+                            action={(
+                              <button
+                                type="button"
+                                className={actionButtonClassName}
+                                aria-expanded={expanded}
+                                onClick={() => setExpandedReviewId(expanded ? '' : review.id)}
+                              >
+                                {expanded ? '收起' : '对照货票'}
+                              </button>
+                            )}
                           >
-                            <div className={styles.reviewOverrideInfo}>
-                              <strong>{groupingOverrideTitle(override)}</strong>
-                              <span className={styles.reviewOverrideMeta} data-testid="shipment-review-override-ticket">
-                                {overrideTicketText(override)}
-                              </span>
-                              {override.createdAt ? (
-                                <span className={styles.reviewOverrideTime}>
-                                  {override.createdAt.slice(0, 16).replace('T', ' ')}
-                                </span>
-                              ) : null}
-                            </div>
-                            <button
-                              type="button"
-                              className={actionButtonClassName}
-                              onClick={() => void restore(override.reviewId)}
-                              disabled={busyId === override.reviewId}
-                              data-testid="shipment-review-restore"
-                            >
-                              {busyId === override.reviewId ? '恢复中' : '恢复按飞书判断'}
-                            </button>
-                          </div>
+                            {expanded ? (
+                              <div className={styles.reviewComparison}>
+                                {review.createdAt ? (
+                                  <p className={styles.reviewComparisonTime}>发现时间 {review.createdAt.slice(0, 16).replace('T', ' ')}</p>
+                                ) : null}
+                                <div className={styles.reviewGrid}>
+                                  <div className={styles.reviewSide} data-testid="shipment-review-previous">
+                                    <h3>上次（{summary.previousCount} 票）</h3>
+                                    {review.evidence.previous.tickets.map((ticket) => (
+                                      <TicketCard key={ticket.ticketKey} side={ticket} />
+                                    ))}
+                                  </div>
+                                  <div className={styles.reviewSide} data-testid="shipment-review-current">
+                                    <h3>本次（{summary.currentCount} 票）</h3>
+                                    {review.evidence.current.tickets.map((ticket) => (
+                                      <TicketCard key={ticket.ticketKey} side={ticket} />
+                                    ))}
+                                  </div>
+                                </div>
+                                <div className={styles.reviewActions}>
+                                  {decisions.map((decision) => (
+                                    <button
+                                      key={decision}
+                                      type="button"
+                                      className={actionButtonClassName}
+                                      onClick={() => void decide(review, decision)}
+                                      disabled={busyId === review.id || savedIds.includes(review.id)}
+                                      data-testid={`shipment-review-decide-${decision}`}
+                                    >
+                                      {GROUPING_DECISION_LABELS[decision]}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : null}
+                          </PendingItem>
                         );
                       })}
-                    </section>
+                    </ul>
+                  )}
+
+                  {overrides.length > 0 ? (
+                    <div className={styles.reviewOverrides} data-testid="shipment-review-overrides">
+                      <PendingGroup title="已有人工决定">
+                        {overrides.map((override) => {
+                          const isLocal = localReviewIds.has(override.reviewId) && !(reviews?.activeOverrides ?? [])
+                            .some((server) => server.reviewId === override.reviewId);
+                          return (
+                            <PendingItem
+                              key={override.id}
+                              rowProps={{
+                                'data-testid': 'shipment-review-override',
+                                'data-review-id': override.reviewId,
+                                'data-decision': override.decision ?? '',
+                                'data-source': isLocal ? 'local' : 'server',
+                                'data-market': override.market ?? '',
+                                'data-ticket-no': override.ticketNo ?? '',
+                                'data-waybills': override.waybillsText ?? '',
+                              }}
+                              title={groupingOverrideTitle(override)}
+                              detail={<span className={styles.reviewOverrideMeta} data-testid="shipment-review-override-ticket">{overrideTicketText(override)}</span>}
+                              meta={override.createdAt?.slice(0, 16).replace('T', ' ')}
+                              action={(
+                                <button
+                                  type="button"
+                                  className={actionButtonClassName}
+                                  onClick={() => void restore(override.reviewId)}
+                                  disabled={busyId === override.reviewId}
+                                  data-testid="shipment-review-restore"
+                                >
+                                  {busyId === override.reviewId ? '恢复中' : '恢复按飞书判断'}
+                                </button>
+                              )}
+                            />
+                          );
+                        })}
+                      </PendingGroup>
+                    </div>
                   ) : null}
                 </>
               )}

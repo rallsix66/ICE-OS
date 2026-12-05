@@ -40,6 +40,8 @@ import { PendingRecoveryPanel } from './pending-recovery';
 import { ProductSummaryTable } from './product-summary-table';
 import { WarehouseRowsTable } from './warehouse-rows-table';
 import type { LocalViewerIdentity } from '../client-pending';
+import type { InventoryForecastRow } from '../server/forecast';
+import type { InventoryProductTransit } from '@/features/shipment/types';
 
 /**
  * /dashboard/inventory：同一入口的「仓库明细 / 商品汇总」双视图（客户端壳）。
@@ -60,6 +62,14 @@ export function InventoryView({
   detailRow,
   itemDetail,
   itemError,
+  compareDomestic,
+  forecastRows,
+  forecastUnavailable,
+  productTransit,
+  transitUnavailable,
+  showTransit,
+  showTransitValue,
+  productUnitCost,
   pending,
   pendingEntry,
   suggestEntry,
@@ -86,6 +96,14 @@ export function InventoryView({
   detailRow: InventoryWarehouseRowDto | null;
   itemDetail: InventoryItemDetailDto | null;
   itemError: string | null;
+  compareDomestic: boolean;
+  forecastRows: InventoryForecastRow[];
+  forecastUnavailable: boolean;
+  productTransit: InventoryProductTransit | null;
+  transitUnavailable: boolean;
+  showTransit: boolean;
+  showTransitValue: boolean;
+  productUnitCost: string | null;
   /** 最近未完成原请求（服务端）；本地未知记录由恢复面板自行读取。 */
   pending: InventoryPendingActionDto | null;
   /** 工具栏「待处理」入口（服务端 <Suspense> 流式计数 + 弹窗懒加载清单）。 */
@@ -127,7 +145,10 @@ export function InventoryView({
   const showValueColumn = showValue === true;
 
   const warehouseColumns = warehouseTableColumns(showValueColumn);
-  const summaryColumns = summaryTableColumns({ merged: productSummary, domesticOnlyScope: domesticScope, showValue: showValueColumn });
+  const marketDetail = !domesticScope && effectiveFilters.market !== 'all';
+  const summaryColumns = summaryTableColumns({
+    merged: productSummary, domesticOnlyScope: domesticScope, showValue: showValueColumn, showTransit, marketDetail,
+  });
   const warehouseControls = useTableControls({ storageKey: WAREHOUSE_TABLE_STORAGE_KEY, columns: warehouseColumns });
   const summaryControls = useTableControls({ storageKey: SUMMARY_TABLE_STORAGE_KEY, columns: summaryColumns });
   const activeColumns = query.view === 'warehouse' ? warehouseColumns : summaryColumns;
@@ -173,15 +194,15 @@ export function InventoryView({
   });
 
   // 详情里的国内分区与列表同一有效范围（明确的海外仓/市场下钻不带国内）。
-  const domesticDetailIncluded = allowDomestic && domesticIncludedInScope({
+  const domesticDetailIncluded = allowDomestic && (compareDomestic || domesticIncludedInScope({
     source: query.source,
     warehouse: effectiveFilters.warehouse,
     market: effectiveFilters.market,
-  });
+  }));
 
   return (
-    <div className={`${styles.page} ${query.snapshot ? styles.pageSnapshot : ''}`} data-testid="inventory-page">
-      <PageHeading title="商品库存" />
+    <div className={`${styles.page} ${query.snapshot ? styles.pageSnapshot : ''} ${query.view === 'product' && !query.snapshot ? styles.pageProductSummary : ''}`} data-testid="inventory-page">
+      <PageHeading title={query.view === 'product' && !query.snapshot ? '商品汇总' : '商品库存'} />
 
       <div className={styles.viewTabs} role="tablist" aria-label="库存视图" data-testid="inventory-view-tabs">
         <Link
@@ -253,6 +274,11 @@ export function InventoryView({
           {failedCount > 0 ? <span>{failedCount} 个仓沿用上次成功数据</span> : null}
         </p>
       ) : null}
+      {query.view === 'product' && (forecastUnavailable || transitUnavailable) ? (
+        <p className={styles.pageStatus} role="status">
+          {[forecastUnavailable ? '销量预测暂未读到' : '', transitUnavailable ? '在途数据暂未读到' : ''].filter(Boolean).join(' · ')}
+        </p>
+      ) : null}
 
       <PendingRecoveryPanel pending={pending} viewer={viewer} />
 
@@ -273,6 +299,11 @@ export function InventoryView({
         sourceBinding={sourceBinding}
         sourceBindingError={sourceBindingError}
         bindingReady={bindingReady}
+        forecastRows={forecastRows}
+        productTransit={productTransit}
+        showTransit={showTransit}
+        showTransitValue={showTransitValue}
+        productUnitCost={productUnitCost}
         viewer={viewer}
         pendingLocked={pendingBlocksWrites(pending)}
       >
@@ -294,6 +325,10 @@ export function InventoryView({
               controls={summaryControls}
               columns={summaryColumns}
               showValue={showValueColumn}
+              showTransit={showTransit}
+              productTransit={productTransit}
+              forecastRows={forecastRows}
+              marketDetail={marketDetail}
             />
           ) : null}
           {page ? (

@@ -8,19 +8,23 @@
   max-width: 100%;
   color: var(--ice-ui-text);
   display: grid;
-  gap: 12px;
+  gap: 16px;
+  font-size: var(--ice-ui-body-size);
 }
 
 .tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--ice-ui-border, #e3e8ef);
+  border-bottom: 1px solid var(--ice-ui-line);
 }
 
 .tab {
-  padding: 8px 14px;
-  font-size: 13px;
-  color: var(--ice-ui-text-muted, #5b6577);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ice-ui-control);
+  padding: 0 14px;
+  font-size: var(--ice-ui-label-size);
+  color: var(--ice-ui-muted);
   border-bottom: 2px solid transparent;
   border-radius: 7px 7px 0 0;
   text-decoration: none;
@@ -47,8 +51,8 @@
 
 .panel {
   background: var(--ice-ui-surface, #fff);
-  border: 1px solid var(--ice-ui-border, #e3e8ef);
-  border-radius: 10px;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: var(--ice-ui-radius);
   min-width: 0;
 }
 
@@ -57,17 +61,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--ice-ui-border, #e3e8ef);
+  padding: var(--ice-ui-panel-padding);
+  border-bottom: 1px solid var(--ice-ui-line);
 }
 
 .panelTitle {
-  font-size: 13px;
+  font-size: var(--ice-ui-section-size);
   font-weight: 600;
 }
 
 .panelBody {
-  padding: 14px;
+  padding: var(--ice-ui-panel-padding);
 }
 
 .roleList {
@@ -95,17 +99,17 @@
 }
 
 .roleItem:hover {
-  background: var(--ice-ui-surface-muted, #f6f8fb);
+  background: light-dark(#f6f8fb, var(--ice-ui-hover));
 }
 
 .roleItemActive {
-  background: var(--ice-ui-accent-weak, #eef3ff);
-  border-color: var(--ice-ui-accent-border, #cddafc);
+  background: light-dark(#eef3ff, var(--ice-ui-accent-soft));
+  border-color: light-dark(#cddafc, var(--ice-ui-line-strong));
   font-weight: 600;
 }
 
 .roleMeta {
-  color: var(--ice-ui-text-muted, #6a7485);
+  color: light-dark(#6a7485, var(--ice-ui-muted));
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
@@ -123,21 +127,21 @@
 }
 
 .label {
-  font-size: 12px;
-  color: var(--ice-ui-text-muted, #5b6577);
+  font-size: var(--ice-ui-label-size);
+  color: var(--ice-ui-muted);
 }
 
 .input,
 .select,
 .textarea {
   width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
-  font-size: 13px;
+  min-height: var(--ice-ui-control);
+  padding: 8px 12px;
+  font-size: var(--ice-ui-body-size);
   color: inherit;
   background: var(--ice-ui-surface, #fff);
-  border: 1px solid var(--ice-ui-border-strong, #cdd5e1);
-  border-radius: 8px;
+  border: 1px solid var(--ice-ui-line-strong);
+  border-radius: var(--ice-ui-radius-sm);
 }
 
 .textarea {
@@ -150,7 +154,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 9px 10px;
-  border: 1px solid var(--ice-ui-border, #e3e8ef);
+  border: 1px solid light-dark(#e3e8ef, var(--ice-ui-line));
   border-radius: 8px;
 }
 
@@ -160,7 +164,7 @@
 
 .checkHint {
   display: block;
-  color: var(--ice-ui-text-muted, #6a7485);
+  color: light-dark(#6a7485, var(--ice-ui-muted));
   font-size: 12px;
   margin-top: 2px;
 }
@@ -179,17 +183,17 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: var(--ice-ui-control);
   padding: 0 14px;
-  font-size: 13px;
-  border-radius: 8px;
+  font-size: var(--ice-ui-label-size);
+  border-radius: var(--ice-ui-radius-sm);
   border: 1px solid transparent;
   cursor: pointer;
 }
 
 .primaryButton {
   background: var(--ice-ui-accent, #2563eb);
-  color: #fff;
+  color: var(--ice-ui-on-accent);
 }
 
 .primaryButton:disabled,
@@ -201,14 +205,14 @@
 
 .secondaryButton {
   background: var(--ice-ui-surface, #fff);
-  border-color: var(--ice-ui-border-strong, #cdd5e1);
+  border-color: var(--ice-ui-line-strong);
   color: inherit;
 }
 
 .dangerButton {
   background: var(--ice-ui-surface, #fff);
-  border-color: var(--ice-ui-danger-border, #f0c2c2);
-  color: var(--ice-ui-danger, #b42318);
+  border-color: light-dark(#f0c2c2, #694047);
+  color: light-dark(#b42318, var(--ice-ui-danger));
 }
 
 :is(.primaryButton, .secondaryButton, .dangerButton, .tab):focus-visible {
@@ -227,7 +231,7 @@
   }
 
   .dangerButton:enabled:hover {
-    background: var(--ice-ui-danger-weak, #fdeceb);
+    background: light-dark(#fdeceb, var(--ice-ui-danger-soft));
   }
 }
 
@@ -246,8 +250,8 @@
   align-items: flex-end;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--ice-ui-border, #e3e8ef);
+  padding: var(--ice-ui-table-cell-block) var(--ice-ui-panel-padding);
+  border-bottom: 1px solid var(--ice-ui-line);
 }
 
 .toolbarField {
@@ -267,46 +271,46 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--ice-ui-table-size);
 }
 
 .table th,
 .table td {
   text-align: left;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--ice-ui-border, #eef1f6);
+  padding: var(--ice-ui-table-cell-block) var(--ice-ui-table-cell-inline);
+  border-bottom: 1px solid var(--ice-ui-line);
   vertical-align: middle;
 }
 
-.table th {
-  font-weight: 500;
-  color: var(--ice-ui-text-muted, #5b6577);
-  font-size: 12px;
+.table thead th {
+  font-weight: 600;
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-table-head-size);
   white-space: nowrap;
 }
 
 .rowMuted td {
-  color: var(--ice-ui-text-muted, #6a7485);
+  color: light-dark(#6a7485, var(--ice-ui-muted));
 }
 
 .badge {
   display: inline-block;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 12px;
-  background: var(--ice-ui-surface-muted, #f1f4f8);
-  color: var(--ice-ui-text-muted, #46505f);
+  font-size: var(--ice-ui-meta-size);
+  background: light-dark(#f1f4f8, var(--ice-ui-subtle));
+  color: light-dark(#46505f, var(--ice-ui-muted));
   white-space: nowrap;
 }
 
 .badgeOn {
-  background: var(--ice-ui-success-weak, #e9f7ef);
-  color: var(--ice-ui-success, #177245);
+  background: light-dark(#e9f7ef, var(--ice-ui-success-soft));
+  color: light-dark(#177245, var(--ice-ui-success));
 }
 
 .badgeOff {
-  background: var(--ice-ui-danger-weak, #fdeceb);
-  color: var(--ice-ui-danger, #b42318);
+  background: light-dark(#fdeceb, var(--ice-ui-danger-soft));
+  color: light-dark(#b42318, var(--ice-ui-danger));
 }
 
 .rowActions {
@@ -316,10 +320,13 @@
 }
 
 .linkButton {
-  padding: 4px 8px;
-  font-size: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--ice-ui-border-strong, #cdd5e1);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ice-ui-control-small);
+  padding: 4px 10px;
+  font-size: var(--ice-ui-label-size);
+  border-radius: var(--ice-ui-radius-sm);
+  border: 1px solid var(--ice-ui-line-strong);
   background: var(--ice-ui-surface, #fff);
   color: inherit;
   cursor: pointer;
@@ -328,28 +335,28 @@
 .notice {
   padding: 9px 12px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--ice-ui-label-size);
 }
 
 .noticeOk {
-  background: var(--ice-ui-success-weak, #e9f7ef);
-  color: var(--ice-ui-success, #177245);
+  background: light-dark(#e9f7ef, var(--ice-ui-success-soft));
+  color: light-dark(#177245, var(--ice-ui-success));
 }
 
 .noticeError {
-  background: var(--ice-ui-danger-weak, #fdeceb);
-  color: var(--ice-ui-danger, #b42318);
+  background: light-dark(#fdeceb, var(--ice-ui-danger-soft));
+  color: light-dark(#b42318, var(--ice-ui-danger));
 }
 
 .muted {
-  color: var(--ice-ui-text-muted, #6a7485);
-  font-size: 12px;
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-meta-size);
 }
 
 .dialogBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(16, 24, 40, 0.42);
+  background: light-dark(rgba(16, 24, 40, 0.42), rgb(0 0 0 / 60%));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -372,7 +379,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--ice-ui-border, #e3e8ef);
+  border-bottom: 1px solid light-dark(#e3e8ef, var(--ice-ui-line));
   font-size: 14px;
   font-weight: 600;
 }
@@ -388,8 +395,8 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--ice-ui-border, #e3e8ef);
+  padding: var(--ice-ui-table-cell-block) var(--ice-ui-panel-padding);
+  border-top: 1px solid var(--ice-ui-line);
 }
 
 .scopeGrid {
@@ -398,7 +405,7 @@
 }
 
 .marketBlock {
-  border: 1px solid var(--ice-ui-border, #e3e8ef);
+  border: 1px solid light-dark(#e3e8ef, var(--ice-ui-line));
   border-radius: 8px;
   padding: 10px 12px;
 }

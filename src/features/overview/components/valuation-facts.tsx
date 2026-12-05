@@ -1,4 +1,5 @@
 import { ActionLink } from '@/ui/ice-v4/action-link';
+import { formatTimestamp } from '@/features/inventory/model';
 import { formatHomeQuantity } from '../model';
 import type { HomePageData } from '../server/reads';
 import styles from './business-overview.module.css';
@@ -18,11 +19,17 @@ export function ValuationFacts({ data }: { data: HomePageData }) {
   const amountNote = data.amountsVisible
     ? costFailed
       ? '进货价读取失败，本次不计算金额、也不判断缺价；数量仍按来源显示，不生成补价待办。'
-      : '估算货值 = 实物数量 × 商品库当前采用进货价（人民币、单品、不含运费）。'
+      : '国内和海外库存按实物数量乘以商品库当前采用进货价估算。在途按货票剩余数量乘以发货适用单价估算。货值按人民币展示，运费另计。'
     : '当前账号无金额权限，只显示数量，不显示估算货值。';
 
   return (
     <div className={styles.valuation}>
+      <ul className={styles.valuationFacts}>
+        <li>国内库存 <strong>{data.domesticFileDate ?? '—'}</strong>，聚水潭冻结表的文件日期</li>
+        <li>海外库存 <strong>{formatTimestamp(aggregate.times.overseas) || '—'}</strong>，最近一次仓库库存观测时间</li>
+        <li>物流在途 <strong>{formatTimestamp(aggregate.times.transit) || '—'}</strong>，最近一次成功读取时间</li>
+        <li>预测日销量和预计可售天数沿用 BigSeller 库存清单的仓库 SKU 数据，空值显示「—」。</li>
+      </ul>
       <p className={styles.valuationNote}>{amountNote}</p>
       <ul className={styles.valuationFacts}>
         {costFailed ? (

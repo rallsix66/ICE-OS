@@ -140,6 +140,10 @@ export function PendingEntry({
     : count !== null && count > 0
       ? <span className={styles.badge} data-testid={`${testId}-count`}>{badgeText ?? count}</span>
       : null;
+  const triggerHint = state === 'failed'
+    ? failureText
+    : count === null ? '正在读取待处理事项'
+      : count > 0 ? `${accessibleLabel} ${badgeText ?? count}` : emptyText;
 
   const dialog = mounted && open && typeof document !== 'undefined'
     ? createPortal((
@@ -157,13 +161,9 @@ export function PendingEntry({
           <header className={styles.dialogHead}>
             <div>
               <h2 id={`${testId}-title`} className={styles.dialogTitle}>{panelTitle ?? accessibleLabel}</h2>
-              <p className={styles.dialogSub}>
-                {state === 'failed'
-                  ? failureText
-                  : count !== null && count > 0
-                    ? panelHint ?? `${count} 项待处理`
-                    : emptyText}
-              </p>
+              {state === 'ok' && count !== null && count > 0 ? (
+                <p className={styles.dialogSub}>{panelHint ?? `${count} 项待处理`}</p>
+              ) : null}
             </div>
             <button
               type="button"
@@ -186,7 +186,9 @@ export function PendingEntry({
                   </button>
                 ) : null}
               </div>
-            ) : count === null || (count === 0 && !renderPanelWhenEmpty) || !panel ? (
+            ) : count === null ? (
+              <p className={styles.emptyText} role="status">正在读取待处理事项</p>
+            ) : (count === 0 && !renderPanelWhenEmpty) || !panel ? (
               <p className={styles.emptyText}>{emptyText}</p>
             ) : (
               panel({ close })
@@ -207,7 +209,7 @@ export function PendingEntry({
         data-testid={testId}
         aria-haspopup="dialog"
         aria-label={accessibleLabel}
-        title={count !== null && count > 0 ? `${accessibleLabel} ${badgeText ?? count}` : emptyText}
+        title={triggerHint}
       >
         <AlertCircle size={15} strokeWidth={1.8} aria-hidden />
         {label.trim() ? <span>{label}</span> : null}
@@ -245,20 +247,27 @@ export function PendingItem({
   detail,
   meta,
   action,
+  children,
+  rowProps,
 }: {
   title: ReactNode;
   detail?: ReactNode;
   meta?: ReactNode;
   action?: ReactNode;
+  children?: ReactNode;
+  rowProps?: { tabIndex?: number; className?: string } & Record<`data-${string}`, string | undefined>;
 }) {
   return (
-    <li className={styles.item}>
-      <div className={styles.itemInfo}>
-        <span className={styles.itemTitle}>{title}</span>
-        {detail ? <span className={styles.itemDetail}>{detail}</span> : null}
-        {meta ? <span className={styles.itemMeta}>{meta}</span> : null}
+    <li {...rowProps} className={[styles.item, rowProps?.className].filter(Boolean).join(' ')}>
+      <div className={styles.itemRow}>
+        <div className={styles.itemInfo}>
+          <strong className={styles.itemTitle}>{title}</strong>
+          {detail ? <div className={styles.itemDetail}>{detail}</div> : null}
+          {meta ? <div className={styles.itemMeta}>{meta}</div> : null}
+        </div>
+        {action ? <div className={styles.itemAction}>{action}</div> : null}
       </div>
-      {action ? <div className={styles.itemAction}>{action}</div> : null}
+      {children}
     </li>
   );
 }

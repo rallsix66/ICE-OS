@@ -170,7 +170,7 @@ export function AccountManager({
             </select>
           </label>
           <button type="submit" className={styles.secondaryButton}>查询</button>
-          <Link className={styles.linkButton} href="/dashboard/permissions/accounts">清空</Link>
+          <Link className={styles.secondaryButton} href="/dashboard/permissions/accounts">清空</Link>
           <span className={styles.toolbarSpacer} />
           <span className={styles.muted} data-testid="account-total">共 {total} 个账号</span>
         </form>
@@ -189,13 +189,13 @@ export function AccountManager({
           <table className={`${styles.table} ${accountStyles.table}`}>
             <thead>
               <tr>
-                <th>姓名 / 登录账号</th>
-                <th>角色</th>
-                <th>海外库存金额</th>
-                <th>海外仓库</th>
-                <th>物流市场</th>
-                <th>状态</th>
-                <th>操作</th>
+                <th scope="col">姓名 / 登录账号</th>
+                <th scope="col">角色</th>
+                <th scope="col">海外库存金额</th>
+                <th scope="col">海外仓库</th>
+                <th scope="col">物流市场</th>
+                <th scope="col">状态</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody>

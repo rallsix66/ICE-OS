@@ -30,10 +30,10 @@ import type {
 import { ShipmentAssociationEditor } from './association-editor';
 
 const EXCLUSION_LABEL: Record<ShipmentSummaryExclusion, string> = {
-  unbound: '未关联商品',
-  quantity_pending: '数量待核',
-  price_missing: '缺单价',
-  review_pending: '待复核',
+  unbound: '货票明细未关联商品',
+  quantity_pending: '剩余在途数量待核对',
+  price_missing: '缺少商品单价',
+  review_pending: '原表发货量与人工修正冲突',
 };
 
 const TAB_PRODUCTS = 'products';
@@ -523,9 +523,9 @@ function ExcludedTable({
                   </td>
                   <td>
                     <span className={styles.itemName}>{item.productNameRaw}</span>
-                    <span className={styles.itemProductSub}>
-                      {item.product ? `${item.product.iceCode ?? '待补货号'} · ${item.product.nameCn ?? '—'}` : '未关联商品'}
-                    </span>
+                    {item.product ? (
+                      <span className={styles.itemProductSub}>{item.product.iceCode ?? '待补货号'} · {item.product.nameCn ?? '—'}</span>
+                    ) : null}
                   </td>
                   <td className={styles.numCell}>{formatQuantity(item.shippedQuantity)}</td>
                   <td className={styles.numCell}>

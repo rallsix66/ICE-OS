@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { ArrowRight, Boxes, Ship, Warehouse, ShieldAlert } from 'lucide-react';
 import { EmptyState, PageHeading } from '@/ui/ice-v4/data-surface';
+import surface from '@/ui/ice-v4/data-surface.module.css';
 import { formatHomeQuantity } from '@/features/overview/model';
+import { HomeInventoryRisks } from '@/features/overview/components/home-inventory-risks';
 import { formatTimestamp } from '@/features/inventory/model';
 import type { InventoryDomesticSnapshotDto } from '@/features/inventory/types';
 import { marketLabel } from '@/features/access/types';
@@ -11,7 +13,7 @@ import type {
   MemberPendingProductDto,
   MemberShipmentSummaryDto,
 } from '../types';
-import type { MemberOverviewSection } from '../server/reads';
+import type { MemberOverviewSection, MemberOverviewSections } from '../server/reads';
 import styles from './member-overview.module.css';
 
 function quantity(value: number | null): string {
@@ -68,7 +70,7 @@ function InventorySection({
       <header className={styles.sectionHead}>
         <span className={styles.sectionIcon}><Boxes size={17} aria-hidden /></span>
         <h2 className={styles.sectionTitle}>海外库存</h2>
-        <Link className={styles.sectionLink} href="/dashboard/inventory?source=overseas">
+        <Link className={`${surface.button} ${styles.sectionLink}`} href="/dashboard/inventory?source=overseas">
           查看商品库存 <ArrowRight size={14} aria-hidden />
         </Link>
       </header>
@@ -124,7 +126,7 @@ function InventorySection({
                     <th scope="col" className={styles.num}>可售</th>
                     <th scope="col">数据时间</th>
                     {summary.canViewAmount ? <th scope="col" className={styles.num}>估算货值</th> : null}
-                    <th scope="col"><span className={styles.srOnly}>查看</span></th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -289,7 +291,7 @@ function ShipmentSection({
       <header className={styles.sectionHead}>
         <span className={styles.sectionIcon}><Ship size={17} aria-hidden /></span>
         <h2 className={styles.sectionTitle}>物流在途</h2>
-        <Link className={styles.sectionLink} href="/dashboard/in-transit">
+        <Link className={`${surface.button} ${styles.sectionLink}`} href="/dashboard/in-transit">
           查看物流在途 <ArrowRight size={14} aria-hidden />
         </Link>
       </header>
@@ -333,7 +335,7 @@ function ShipmentSection({
                     <th scope="col" className={styles.num}>已知剩余在途</th>
                     <th scope="col" className={styles.num}>待核明细</th>
                     <th scope="col">最近成功读取</th>
-                    <th scope="col"><span className={styles.srOnly}>查看</span></th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -378,6 +380,7 @@ export function MemberOverviewPage({
   domestic = null,
   inventory,
   shipment,
+  risks = null,
   accessError = null,
 }: {
   canViewInventory: boolean;
@@ -385,6 +388,7 @@ export function MemberOverviewPage({
   domestic?: Pick<InventoryDomesticSnapshotDto, 'available' | 'reason' | 'linkedItemCount' | 'fileDates'> | null;
   inventory: MemberOverviewSection<MemberInventorySummaryDto>;
   shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
+  risks?: MemberOverviewSections['risks'];
   accessError?: string | null;
 }) {
   const hasAny = domestic || canViewInventory || canViewShipment;
@@ -409,7 +413,7 @@ export function MemberOverviewPage({
               <header className={styles.sectionHead}>
                 <span className={styles.sectionIcon}><Warehouse size={17} aria-hidden /></span>
                 <h2 className={styles.sectionTitle}>国内库存</h2>
-                <Link className={styles.sectionLink} href="/dashboard/inventory?source=domestic">
+                <Link className={`${surface.button} ${styles.sectionLink}`} href="/dashboard/inventory?source=domestic">
                   查看国内库存 <ArrowRight size={14} aria-hidden />
                 </Link>
               </header>
@@ -436,6 +440,9 @@ export function MemberOverviewPage({
               <span>当前账号未获授物流市场，暂不显示物流在途。</span>
             </section>
           )}
+          {canViewInventory ? (
+            <HomeInventoryRisks risks={risks?.rows ?? null} valuationAvailable={risks?.valuationAvailable ?? false} member />
+          ) : null}
         </>
       )}
     </div>

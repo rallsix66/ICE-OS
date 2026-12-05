@@ -1,5 +1,239 @@
-/* 工作台外壳（壳层）：账户身份与退出反馈。
-   基座视觉仍来自 ice-v4.module.css（= shared/workspace-visual.module.css）。 */
+/* 工作台外壳。基础导航布局与旧演示共用。 */
+
+div.workspaceShell {
+  font-family: var(--ice-ui-font);
+  font-size: var(--ice-ui-body-size);
+  line-height: 1.55;
+}
+
+.workspaceShell .nav > a {
+  position: relative;
+  font-size: var(--ice-ui-label-size);
+  white-space: nowrap;
+  transition: color 170ms var(--ice-ui-ease-out), background-color 170ms var(--ice-ui-ease-out),
+    border-color 170ms var(--ice-ui-ease-out);
+}
+
+.sidebarUtilities {
+  display: none;
+}
+
+.utilityButton {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--ice-ui-label-size);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 150ms var(--ice-ui-ease-out), color 150ms var(--ice-ui-ease-out);
+}
+
+.utilityButton:hover,
+.utilityButton[data-popup-open] {
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+.utilityButton > svg {
+  flex: 0 0 auto;
+}
+
+.darkIcon,
+:global(.dark) .lightIcon {
+  display: none;
+}
+
+:global(.dark) .darkIcon {
+  display: block;
+}
+
+.appearanceMenu {
+  width: 156px;
+  padding: 4px;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: 11px;
+  background: var(--ice-ui-surface);
+  color: var(--ice-ui-text);
+  box-shadow: 0 10px 28px light-dark(#202a431a, #0007);
+}
+
+.appearanceMenu .appearanceOption {
+  min-height: 34px;
+  gap: 9px;
+  padding-left: 8px;
+  font-size: var(--ice-ui-label-size);
+  cursor: pointer;
+}
+
+.appearanceOption[data-checked] {
+  color: var(--ice-ui-accent-strong);
+  font-weight: 600;
+}
+
+.topbarUtilities {
+  display: flex;
+  color: var(--ice-ui-muted);
+}
+
+@media (width > 900px) {
+  .topbarUtilities {
+    display: none;
+  }
+
+  .workspaceShell {
+    --ice-sidebar-width: 208px;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] {
+    --ice-sidebar-width: 68px;
+  }
+
+  .workspaceShell .sidebar {
+    width: var(--ice-sidebar-width);
+    padding-bottom: 52px;
+    transition: width 190ms var(--ice-ui-ease-out);
+  }
+
+  .workspaceShell .workspace {
+    width: calc(100% - var(--ice-sidebar-width));
+    margin-left: var(--ice-sidebar-width);
+    transition: width 190ms var(--ice-ui-ease-out), margin-left 190ms var(--ice-ui-ease-out);
+  }
+
+  .sidebarUtilities {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    margin-block-start: auto;
+    padding-block-start: 9px;
+    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    color: light-dark(#b7c5d8, #aebbd2);
+  }
+
+  .sidebarUtilities .utilityButton:hover,
+  .sidebarUtilities .utilityButton[data-popup-open] {
+    color: #f1f4fd;
+  }
+
+  .appearanceTrigger {
+    width: auto;
+    gap: 8px;
+    padding-inline: 9px;
+    white-space: nowrap;
+  }
+
+  .appearanceChevron {
+    opacity: 0.65;
+  }
+
+  .nav > a > svg {
+    flex: none;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] .sidebar {
+    padding-inline: 10px;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] :is(.brand, .nav > a) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] :is(.brandText, .navText, .appearanceTrigger > span, .appearanceChevron) {
+    display: none;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] .sidebarUtilities {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] .appearanceTrigger {
+    width: 36px;
+    padding-inline: 0;
+  }
+
+  .workspaceShell[data-sidebar-collapsed] .navStatus {
+    position: absolute;
+    inset: 6px 6px auto auto;
+    width: 4px;
+    height: 4px;
+  }
+}
+
+.navStatus {
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  flex: none;
+  border-radius: 50%;
+  background: light-dark(#a6b9ff, var(--ice-ui-accent));
+  opacity: 0;
+  transition: opacity 160ms var(--ice-ui-ease-out);
+}
+
+.nav > a[aria-current='page'] .navStatus,
+.navStatus[data-pending] {
+  opacity: 1;
+}
+
+.navStatus[data-pending] {
+  box-shadow: 0 0 0 4px #a6b9ff2b;
+}
+
+.workspaceShell .topbar {
+  min-height: var(--ice-ui-topbar-height);
+  padding-inline: var(--ice-ui-page-inline);
+}
+
+@media (max-width: 900px) {
+  .navStatus {
+    position: absolute;
+    inset-inline-end: 4px;
+    inset-block-start: 5px;
+    width: 4px;
+    height: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspaceShell .nav > a,
+  .workspaceShell .sidebar,
+  .workspaceShell .workspace,
+  .utilityButton,
+  .navStatus {
+    transition: none;
+  }
+
+  .appearanceMenu {
+    animation: none;
+  }
+}
+
+.workspaceShell .breadcrumb {
+  font-size: var(--ice-ui-meta-size);
+}
+
+.workspaceShell .main {
+  max-width: none;
+  padding: var(--ice-ui-page-top) var(--ice-ui-page-inline) 0;
+}
+
+.main :global([data-slot='button']),
+.main :global([data-slot='input']) {
+  height: var(--ice-ui-control);
+  border-radius: var(--ice-ui-radius-sm);
+  font-size: var(--ice-ui-label-size);
+}
 
 /* ── 账户身份：姓名 + 中文角色直接可见，不再挂下拉菜单 ───────── */
 
@@ -21,16 +255,16 @@
 .accountName {
   max-width: 168px;
   overflow: hidden;
-  color: #3b475c;
-  font-size: 12px;
+  color: light-dark(#3b475c, var(--ice-ui-accent));
+  font-size: var(--ice-ui-label-size);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .accountRole {
-  color: #6d7b91;
-  font-size: 11px;
+  color: light-dark(#6d7b91, var(--ice-ui-accent));
+  font-size: var(--ice-ui-meta-size);
   white-space: nowrap;
 }
 
@@ -45,8 +279,8 @@
 
 .logoutError {
   max-width: 220px;
-  color: #9a4b33;
-  font-size: 11px;
+  color: light-dark(#9a4b33, var(--ice-ui-danger));
+  font-size: var(--ice-ui-meta-size);
   line-height: 1.6;
 }
 

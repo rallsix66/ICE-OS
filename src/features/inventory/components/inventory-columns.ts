@@ -3,8 +3,8 @@ import type { ProductSummaryMergeResult } from '../dual-view';
 
 /**
  * 列定义与工具栏「显示列」共用；列顺序：商品身份 → 属性 → 数值 → 状态 → 操作。
- * 数据列用百分比宽度：随表格宽度伸缩、铺满，列表底部留一条窄填充带作为拖拽余量；
- * 拖动某一列时只改这一列的占比，其余列宽度不变，分界线跟手。
+ * 密集的市场列按标签和数字的阅读宽度安排，商品和分仓列随表格伸缩。
+ * 操作列吸收剩余宽度，在拖动列宽时给其他列让出空间。
  */
 
 export const WAREHOUSE_TABLE_STORAGE_KEY = 'ice-inventory-warehouse-rows.v2';
@@ -34,22 +34,26 @@ export function summaryTableColumns(input: {
   merged: ProductSummaryMergeResult | null;
   domesticOnlyScope: boolean;
   showValue: boolean;
+  showTransit?: boolean;
+  marketDetail?: boolean;
 }): TableColumn[] {
   const marketColumns = input.merged?.marketColumns ?? [];
   return [
-    { key: 'name', label: '商品', hideable: false, width: '17%' },
+    { key: 'name', label: '商品 / 货号', hideable: false, width: input.marketDetail ? '23%' : '19%' },
     ...(input.merged?.domesticIncluded
-      ? [{ key: 'domestic', label: '国内', numeric: true, width: '7%' }]
+      ? [{ key: 'domestic', label: '国内实物', numeric: true, width: 99 }]
       : []),
     ...marketColumns.map((column) => ({
       key: column.key,
       label: column.market === null ? '市场待确认' : column.label,
       numeric: true,
-      width: '6.5%',
+      width: Math.max(76, (column.market === null ? '市场待确认' : column.label).length * 14 + 38),
     })),
-    ...(input.domesticOnlyScope ? [] : [{ key: 'total', label: '海外合计', numeric: true, width: '8.5%' }]),
-    ...(input.showValue ? [{ key: 'value', label: '估算货值', numeric: true, width: '9.5%' }] : []),
-    { key: 'status', label: '状态', width: '7%' },
+    ...(input.domesticOnlyScope || input.marketDetail ? [] : [{ key: 'total', label: '海外合计', numeric: true, width: 99 }]),
+    ...(input.showTransit ? [{ key: 'transit', label: '在途数量', numeric: true, width: 123, sortable: false }] : []),
+    ...(input.marketDetail ? [{ key: 'forecast', label: '分仓预测', sortable: false, width: '30%' }] : []),
+    ...(input.showValue ? [{ key: 'value', label: '估算货值', numeric: true, width: 125 }] : []),
+    { key: 'status', label: '状态', width: 102 },
     ACTION_COLUMN,
   ];
 }

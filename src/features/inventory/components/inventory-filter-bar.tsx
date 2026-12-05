@@ -7,13 +7,13 @@ import { FilterChip, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { ColumnsMenu, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
-import { buildInventoryListHref, marketScopeLabel, type InventoryQueryState } from '../model';
+import { buildInventoryListHref, marketScopeLabel, UNKNOWN_MARKET_TOKEN, type InventoryQueryState } from '../model';
 import type { InventoryWarehouseDto } from '../types';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 const SOURCE_OPTIONS = [
-  { value: 'all', label: '全部' },
+  { value: 'all', label: '全部来源' },
   { value: 'overseas', label: '海外库存（BigSeller）' },
   { value: 'domestic', label: '国内库存（聚水潭）' },
 ];
@@ -72,6 +72,9 @@ export function InventoryFilterBar({
       .map((warehouse) => ({ value: warehouse.id, label: warehouse.name })),
   ];
   const selectedWarehouse = warehouses.find((warehouse) => warehouse.id === query.warehouse) ?? null;
+  const markets = [...new Set(warehouses.filter((warehouse) => warehouse.status === 'confirmed')
+    .map((warehouse) => warehouse.market ?? UNKNOWN_MARKET_TOKEN))].sort();
+  if (query.market !== 'all' && !markets.includes(query.market)) markets.push(query.market);
   const hasFilters = Boolean(query.q) || query.warehouse !== 'all' || query.market !== 'all';
   const sortParams = { sort: query.sort, sortDir: query.sortDir };
   const clearHref = buildInventoryListHref({
@@ -171,6 +174,12 @@ export function InventoryFilterBar({
     }), { scroll: false }));
   }
 
+  function onMarketChange(market: string) {
+    startFilter(() => router.replace(buildInventoryListHref({
+      ...query, market, warehouse: 'all', row: '', page: 1,
+    }), { scroll: false }));
+  }
+
   function onClear() {
     if (!hasFilters) return;
     startFilter(() => router.replace(clearHref, { scroll: false }));
@@ -195,7 +204,19 @@ export function InventoryFilterBar({
           ariaLabel="来源范围"
           testId="inventory-source-scope"
         />
-        {domesticScope ? null : (
+        {!domesticScope && query.view === 'product' ? (
+          <SelectMenu
+            value={query.market}
+            onChange={onMarketChange}
+            options={[
+              { value: 'all', label: '全部市场' },
+              ...markets.map((value) => ({ value, label: marketScopeLabel(value) || '市场待确认' })),
+            ]}
+            ariaLabel="市场筛选"
+            testId="inventory-market-filter"
+          />
+        ) : null}
+        {!domesticScope && (query.view === 'warehouse' || query.warehouse !== 'all') ? (
           <SelectMenu
             value={query.warehouse}
             onChange={onWarehouseChange}
@@ -203,7 +224,7 @@ export function InventoryFilterBar({
             ariaLabel="仓库筛选"
             testId="inventory-warehouse-filter"
           />
-        )}
+        ) : null}
         <button
           type="button"
           className={`${surface.button} ${surface.buttonIcon}`}
@@ -236,9 +257,9 @@ export function InventoryFilterBar({
         </button>
         {pendingEntry}
         {suggestEntry ?? null}
-        <span className={surface.count} data-testid="inventory-counts">
-          {total === null ? '' : `共 ${total} 条`}
-        </span>
+        {query.view === 'warehouse' && total !== null ? (
+          <span className={surface.count} data-testid="inventory-counts">共 {total} 条</span>
+        ) : null}
       </div>
       {chips.length > 0 ? (
         <div className={surface.chips} data-testid="inventory-filter-chips">
