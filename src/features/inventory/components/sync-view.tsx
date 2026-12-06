@@ -10,9 +10,7 @@ import {
   buildSyncUrl,
   formatQuantity,
   formatTimestamp,
-  isActiveRunStatus,
   pendingBlocksWrites,
-  runStatusDisplay,
   selectedScopeWarehouseIds,
   type SyncQueryState,
   type Tone,
@@ -77,13 +75,8 @@ export function SyncView({
   priceCard?: ReactNode;
 }) {
   const selectedIds = selectedScopeWarehouseIds(overview);
-  const runs = overview.runs;
   const pending = overview.pendingAction;
   const pendingLocked = pendingBlocksWrites(pending);
-  const activeRuns = runs.filter((run) => isActiveRunStatus(run.status));
-  const activeRun = activeRuns.length > 0
-    ? { id: activeRuns[0].id, statusLabel: runStatusDisplay(activeRuns[0].status).label }
-    : null;
 
   /* 卡片「最近成功」= 最近一次成功批次时间；逐仓读不到时退回「最后全部成功」时间。 */
   const latestBatchSuccess = latestBatchSuccessAt(warehouseStates) ?? overview.scopeLastAllSuccessAt ?? null;
@@ -174,7 +167,6 @@ export function SyncView({
           overview={overview}
           loginEnabled={loginEnabled}
           selectedWarehouseIds={selectedIds}
-          activeRun={activeRun}
           pendingLocked={pendingLocked}
           viewer={viewer}
           lastSuccessText={lastSuccessText}

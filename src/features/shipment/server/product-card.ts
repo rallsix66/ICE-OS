@@ -53,7 +53,7 @@ function missingUnitCost(reason: string): ShipmentLinkedProductDto['unitCost'] {
  * - financial 为 null：主档正常但无采用价格版本 → 规格/单位照常，成本走缺失文案。
  */
 export function buildShipmentProductCard(
-  item: CatalogItemDto | null,
+  item: Pick<CatalogItemDto, 'itemId' | 'iceCode' | 'nameCn' | 'specification' | 'fields'> | null,
   financial: PreparedFinancial | null,
   fallback: ShipmentProductCardFallback,
 ): ShipmentLinkedProductDto {

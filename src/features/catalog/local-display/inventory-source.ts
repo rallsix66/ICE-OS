@@ -180,21 +180,23 @@ function isPendingLine(line: CatalogInventorySourceLine, groups: CatalogPendingT
   return false;
 }
 
-export function buildInventoryCatalogSource(raw: InventoryCatalogRaw): InventoryCatalogSource {
+export function buildInventoryCatalogSource(raw: InventoryCatalogRaw, selectedItems?: ReadonlySet<string>): InventoryCatalogSource {
   const warehouses = [...raw.warehouses].sort((a, b) => a.externalId.localeCompare(b.externalId));
   const readStateByWh = new Map(raw.readStates.map((state) => [state.warehouseId, state]));
   const warehouseByExternal = new Map(warehouses.map((warehouse) => [warehouse.externalId, warehouse]));
+  const externalByWarehouse = new Map(warehouses.map((warehouse) => [warehouse.warehouseId, warehouse.externalId]));
   const marketByExternal = new Map(warehouses.map((warehouse) => [warehouse.externalId, warehouse.market]));
 
   const mappingsByItem = new Map<string, InventoryCatalogRaw['mappings']>();
   for (const mapping of raw.mappings) {
+    if (selectedItems && !selectedItems.has(mapping.itemId)) continue;
     const list = mappingsByItem.get(mapping.itemId) ?? [];
     list.push(mapping);
     mappingsByItem.set(mapping.itemId, list);
   }
   const candidatesByItem = new Map<string, InventoryCatalogRaw['candidates']>();
   for (const candidate of raw.candidates) {
-    if (!candidate.itemId) continue;
+    if (!candidate.itemId || (selectedItems && !selectedItems.has(candidate.itemId))) continue;
     const list = candidatesByItem.get(candidate.itemId) ?? [];
     list.push(candidate);
     candidatesByItem.set(candidate.itemId, list);
@@ -202,6 +204,7 @@ export function buildInventoryCatalogSource(raw: InventoryCatalogRaw): Inventory
 
   const linesByItem = new Map<string, CatalogInventorySourceLine[]>();
   for (const row of raw.effectiveRows) {
+    if (selectedItems && !selectedItems.has(row.itemId)) continue;
     const line: CatalogInventorySourceLine = {
       warehouse: row.warehouseName,
       warehouseExternalId: row.warehouseExternalId,
@@ -233,14 +236,13 @@ export function buildInventoryCatalogSource(raw: InventoryCatalogRaw): Inventory
 
   const mappingKey = (warehouseExternalId: string, externalSku: string) => `${warehouseExternalId}\0${externalSku}`;
   const mappingKeys = new Set(raw.mappings.map((mapping) => {
-    const warehouse = [...warehouseByExternal.values()].find((entry) => entry.warehouseId === mapping.warehouseId);
-    return warehouse ? mappingKey(warehouse.externalId, mapping.externalSku) : '';
+    const externalId = externalByWarehouse.get(mapping.warehouseId);
+    return externalId ? mappingKey(externalId, mapping.externalSku) : '';
   }));
-  const sourceRowsByWarehouse = new Map<string, InventoryCatalogRaw['sourceRows']>();
+  const unmappedCounts = new Map<string, number>();
   for (const row of raw.sourceRows) {
-    const list = sourceRowsByWarehouse.get(row.warehouseExternalId) ?? [];
-    list.push(row);
-    sourceRowsByWarehouse.set(row.warehouseExternalId, list);
+    const key = mappingKey(row.warehouseExternalId, row.externalSku);
+    if (!mappingKeys.has(key)) unmappedCounts.set(key, (unmappedCounts.get(key) ?? 0) + 1);
   }
 
   const itemIds = new Set<string>([
@@ -276,14 +278,15 @@ export function buildInventoryCatalogSource(raw: InventoryCatalogRaw): Inventory
       const mappedSkus = (mappingsByItem.get(itemId) ?? [])
         .filter((mapping) => mapping.warehouseId === warehouse.warehouseId)
         .map((mapping) => mapping.externalSku);
-      const knownCodes = knownCodesByItem.get(itemId) ?? new Set<string>();
-      const pendingSourceRows = (sourceRowsByWarehouse.get(warehouse.externalId) ?? [])
-        .filter((row) => knownCodes.has(row.externalSku) && !mappingKeys.has(mappingKey(warehouse.externalId, row.externalSku)));
+      let pendingSourceRowCount = 0;
+      for (const sku of knownCodesByItem.get(itemId) ?? []) {
+        pendingSourceRowCount += unmappedCounts.get(mappingKey(warehouse.externalId, sku)) ?? 0;
+      }
       const state = warehouseState({
         state: readStateByWh.get(warehouse.warehouseId),
         adoptedRows: warehouseLines,
         mappedSkus,
-        pendingSourceRowCount: pendingSourceRows.length,
+        pendingSourceRowCount,
       });
       const pendingTotal = pendingForWarehouse.length > 0;
       const subtotal = pendingTotal ? { total: null as number | null, count: 0 } : sumOnHandLines(warehouseLines);
@@ -295,7 +298,7 @@ export function buildInventoryCatalogSource(raw: InventoryCatalogRaw): Inventory
       const knownSubtotalComplete = inventoryState === 'current'
         && warehouseLines.length > 0
         && subtotal.total !== null
-        && pendingSourceRows.length === 0;
+        && pendingSourceRowCount === 0;
       warehouseScopes[warehouse.name] = {
         confirmedOnHandTotal: subtotal.total === null ? null : formatQuantity(BigInt(subtotal.total)),
         estimatedValueCny: null,
@@ -305,11 +308,11 @@ export function buildInventoryCatalogSource(raw: InventoryCatalogRaw): Inventory
         inventoryState,
         pendingTotal,
         knownSubtotalComplete,
-        pendingSourceRowCount: pendingSourceRows.length,
+        pendingSourceRowCount,
         lastObservedAt: lastObservedAtOf(warehouseLines),
       };
       if (warehouseLines.length > 0) warehouseCoverage[warehouse.name].adoptedRows += warehouseLines.length;
-      if (pendingSourceRows.length > 0) warehouseCoverage[warehouse.name].pendingSourceRows += pendingSourceRows.length;
+      warehouseCoverage[warehouse.name].pendingSourceRows += pendingSourceRowCount;
     }
 
     const allScope: WarehouseScopeView = {

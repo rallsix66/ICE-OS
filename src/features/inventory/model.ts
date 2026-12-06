@@ -227,6 +227,10 @@ export function isActiveRunStatus(status: string | null | undefined): boolean {
   return runStatusDisplay(status).active;
 }
 
+export function activeInventorySyncRunId(runs: InventoryRunSummaryDto[]): string | null {
+  return runs.find((run) => isActiveRunStatus(run.status))?.id ?? null;
+}
+
 const TRIGGER_LABELS: Record<string, string> = {
   manual: '手动触发',
   schedule: '自动计划',

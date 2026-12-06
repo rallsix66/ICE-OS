@@ -17,7 +17,7 @@ export function CatalogShell({
   auxiliaryErrors,
   initialUrl,
   cacheContext,
-  pendingPreview = null,
+  pendingPreview,
   autoOpenPending = false,
 }: {
   payload: CatalogListClientPayload | null;
@@ -30,7 +30,7 @@ export function CatalogShell({
   initialUrl: CatalogUrlState;
   cacheContext: CatalogDetailCacheContext;
   /** 待处理索引的只读投影（弹窗内容）；null = 未接线/不可用，入口显示读取失败。 */
-  pendingPreview?: CatalogPendingPreview | null;
+  pendingPreview: Promise<CatalogPendingPreview | null>;
   /** /dashboard/catalog?pending=open：首屏自动打开待处理弹窗一次（不新增历史记录）。 */
   autoOpenPending?: boolean;
 }) {

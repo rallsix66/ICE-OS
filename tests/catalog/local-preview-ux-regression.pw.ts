@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { signInWithFixturePassword } from '../../scripts/test-support/fixture-password-login.mjs';
 
 /**
- * 商品库 UX 回归（v3 / repair-matrix V3-01/02/03/05；主套件固定 7 条，覆盖不减）。
+ * 商品库 UX 回归（v3 / repair-matrix V3-01/02/03/05，以及连续筛选与详情导航）。
  *
  * v3 关键变化（每处断言都对应合同，不弱化）：
  * - 统一弹窗 `catalog-detail-dialog`：无“在新标签页打开/技术档案”外部入口；旧 `/dashboard/catalog/<id>` 兼容进同一弹窗。
@@ -59,6 +59,34 @@ async function openEvidenceSubview(page: Page) {
 }
 
 test.describe('catalog ux regression (v3)', () => {
+  test('typing a search then immediately opening another product preserves the filtered list on return', async ({ page }) => {
+    await login(page);
+    const otherRow = page.locator('tr[data-testid^="catalog-row-"]:not([data-testid="catalog-row-WM0043"])').first();
+    await expect(otherRow).toBeVisible();
+    const clockTime = new Date();
+    await page.clock.install({ time: clockTime });
+    await page.clock.pauseAt(new Date(clockTime.getTime() + 1000));
+    await page.getByRole('searchbox').first().fill('WM0043');
+    await otherRow.getByRole('button', { name: '详情', exact: true }).click({ force: true });
+    await page.clock.resume();
+
+    await expect(dialog(page)).toBeVisible();
+    const detailUrl = new URL(page.url());
+    expect(detailUrl.searchParams.get('q')).toBe('WM0043');
+    expect(detailUrl.searchParams.get('detail')).toBeTruthy();
+    await closeDialog(page);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/dashboard\/catalog\?q=WM0043$/);
+    await expect(page.getByRole('searchbox').first()).toHaveValue('WM0043');
+    await expect(page.getByTestId('catalog-row-WM0043')).toBeVisible();
+    await expect(page.getByTestId('catalog-counts')).toHaveText(/共 1 \/ \d+ 款/);
+    await page.goForward();
+    await expect(dialog(page)).toBeVisible();
+    await expect(page).toHaveURL(detailUrl.href);
+    await page.goBack();
+    await expect(page.getByTestId('catalog-counts')).toHaveText(/共 1 \/ \d+ 款/);
+  });
+
   test('warehouse switch keeps warehouse, quantity and value in the same scope', async ({ page }) => {
     await login(page);
     await openDetailFromList(page, 'WM0043');
@@ -225,11 +253,12 @@ test.describe('catalog ux regression (v3)', () => {
       previousTop = rect?.y ?? previousTop;
     }
     await expect(page.getByTestId('catalog-page-label')).toHaveText(/第 6 \/ 7 页/);
-    await expect(page.locator('[data-testid^="catalog-row-"]')).toHaveCount(20);
+    const productRows = page.getByRole('table', { name: '商品列表' }).locator('tbody tr');
+    await expect(productRows).toHaveCount(20);
     expect(await page.evaluate(() => window.history.length), 'direct page selection must use replace').toBe(historyBefore);
     await page.getByRole('button', { name: '第 7 页', exact: true }).click();
     await expect(pagination.getByRole('button', { name: '下一页' })).toBeDisabled();
-    await expect(page.locator('[data-testid^="catalog-row-"]')).toHaveCount(6);
+    await expect(productRows).toHaveCount(6);
   });
 
   test('detail shell keeps its frame across tabs; keyboard, wheel, focus and Escape stay inside the dialog', async ({ page }) => {

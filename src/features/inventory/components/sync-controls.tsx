@@ -10,6 +10,7 @@ import styles from './sync-view.module.css';
 import { BigSellerLogin } from './bigseller-login';
 import { StatusPill } from './display';
 import {
+  activeInventorySyncRunId,
   buildManualSyncIntent,
   buildSettingsIntent,
   compareStableText,
@@ -34,7 +35,7 @@ import {
   subscribeLocalUnknown,
   type LocalViewerIdentity,
 } from '../client-pending';
-import { requestManualSyncAction, saveSyncSettingsAction } from '../server/actions';
+import { pollInventorySyncRun, requestManualSyncAction, saveSyncSettingsAction } from '../server/actions';
 import { useDialogFocusTrap } from '@/features/catalog/components/use-dialog-focus-trap';
 import { registerOriginalRequest } from './pending-recovery';
 import { PendingRecoveryPanel } from './pending-recovery';
@@ -57,7 +58,6 @@ const FAILURE_RUN_STATUSES = ['failed', 'partial', 'outcome_unknown', 'needs_log
 export function SyncControls({
   overview,
   selectedWarehouseIds,
-  activeRun,
   pendingLocked,
   viewer,
   lastSuccessText,
@@ -70,7 +70,6 @@ export function SyncControls({
 }: {
   overview: InventoryOverviewDto;
   selectedWarehouseIds: string[];
-  activeRun: { id: string; statusLabel: string } | null;
   pendingLocked: boolean;
   viewer: LocalViewerIdentity | null;
   /** 最近一次成功批次时间（逐仓最后完整成功批次取最新）；没有成功批次时为「尚无成功记录」。 */
@@ -120,16 +119,31 @@ export function SyncControls({
   const scopeChange = resolveScopeChange({ savedWarehouseIds: selectedWarehouseIds, draftWarehouseIds: selected });
   /** R15：库存同步程序未运行时，2026-10-29 遗留的旧计划不能再显示成“下次同步”。 */
   const workerRunning = Boolean(overview.worker?.online);
-  const syncRunActive = workerRunning && Boolean(activeRun);
+  const activeRunId = activeInventorySyncRunId(overview.runs);
+  const syncRunActive = workerRunning && Boolean(activeRunId);
   const syncBusy = busy === 'manual' || syncStatusRefreshing || syncRunActive;
   // 海外库存请求只负责排队，继续更新按钮状态直到后台任务结案。
   useEffect(() => {
     if (!syncRunActive || syncStatusRefreshing) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') startSyncStatusRefresh(() => router.refresh());
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [router, syncRunActive, syncStatusRefreshing]);
+    let cancelled = false;
+    async function poll() {
+      if (document.visibilityState === 'visible') {
+        // 探测失败时重新读取页面，沿用页面已有的权限和读取失败提示。
+        const nextRunId = await pollInventorySyncRun().catch(() => undefined);
+        if (cancelled) return;
+        if (nextRunId !== activeRunId) {
+          startSyncStatusRefresh(() => router.refresh());
+          return;
+        }
+      }
+      timer = window.setTimeout(poll, 5000);
+    }
+    let timer = window.setTimeout(poll, 5000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [router, activeRunId, syncRunActive, syncStatusRefreshing]);
   const scheduledEnabled = workerRunning && overview.settings.enabled;
   const nextRunText = !workerRunning
     ? '暂无执行计划'
@@ -172,8 +186,8 @@ export function SyncControls({
     /* 后台离线优先于历史遗留的排队任务：离线时不能把队列里的旧任务显示成「同步中」，也不能显示旧计划。 */
     statusLabel = '库存自动同步未运行';
     statusTone = 'amber';
-    if (activeRun) healthNotes.push('同步程序未运行，队列中的任务不会执行');
-  } else if (activeRun) {
+    if (activeRunId) healthNotes.push('同步程序未运行，队列中的任务不会执行');
+  } else if (activeRunId) {
     statusLabel = '同步中';
     statusTone = 'blue';
   } else if (overview.account.status === 'needs_login') {

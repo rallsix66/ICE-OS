@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { withAppDb, withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import { normalizeName, scopeObservationsForItemAudit, wouldMatchItemCandidate } from './candidate-service';
 import type { CatalogRequestReceipt } from './reconcile';
+import type { InventoryCatalogRaw } from './local-display/inventory-source';
 import type { CatalogItemDto, CatalogItemRevisionDto, FieldObservation, PreparedBaseline, PreparedFrozenObservations, PreparedFinancial, SourceSystem } from './types';
 
 export interface CatalogRelease {
@@ -37,20 +38,22 @@ export function intentHash(action: string, value: unknown): string {
 type ItemRow = { item_id: string; revision: number; ice_code_snapshot: string | null; new_product_confirmed: boolean;
   name_cn: string; fields: Record<string, FieldObservation>; evidence_ref: string; bigseller: string; jushuitan: string };
 type RevisionRow = ItemRow & { reason: string; actor_id: string; recorded_at: Date };
-function itemDto(row: ItemRow): CatalogItemDto {
+function itemFacts(row: Omit<ItemRow, 'bigseller' | 'jushuitan'>): Omit<CatalogItemDto, 'humanChoices'> {
   const missing: FieldObservation = { state: 'not_read', raw: null, reason: 'Not present in accepted projection', evidenceRef: row.evidence_ref };
   return { itemId: row.item_id, revision: row.revision, iceCode: row.ice_code_snapshot,
     codeState: row.ice_code_snapshot === null ? 'awaiting_code' : 'coded', newProductConfirmed: row.new_product_confirmed,
     nameCn: row.name_cn, fields: row.fields, specification: row.fields.specification ?? missing,
-    barcodeRefs: [row.fields.barcode ?? missing], humanChoices: { bigseller: Number(row.bigseller), jushuitan: Number(row.jushuitan) },
+    barcodeRefs: [row.fields.barcode ?? missing],
     sourceRecordId: null, sourceIdentityVerified: false, relationshipUsable: false, provenanceRefs: [row.evidence_ref] };
+}
+function itemDto(row: ItemRow): CatalogItemDto {
+  return { ...itemFacts(row), humanChoices: { bigseller: Number(row.bigseller), jushuitan: Number(row.jushuitan) } };
 }
 function revisionDto(row: RevisionRow): CatalogItemRevisionDto {
   return { ...itemDto(row), revisionAudit: { reason: row.reason, actorId: row.actor_id,
     recordedAt: row.recorded_at.toISOString(), evidenceRef: row.evidence_ref } };
 }
-const choiceCountsJoin = `LEFT JOIN (
-  SELECT d.selected_item_id AS item_id,
+const choiceCountsSelect = `SELECT d.selected_item_id AS item_id,
     count(*) FILTER (WHERE n.system = 'bigseller')::bigint AS bigseller,
     count(*) FILTER (WHERE n.system = 'jushuitan')::bigint AS jushuitan
   FROM catalog.decision_evidence d
@@ -58,17 +61,18 @@ const choiceCountsJoin = `LEFT JOIN (
   JOIN catalog.observation_batch b ON b.id = o.batch_id
   JOIN catalog.source_dataset ds ON ds.id = b.dataset_id
   JOIN catalog.source_namespace n ON n.id = ds.namespace_id
-  WHERE d.entry_kind = 'candidate_snapshot' AND d.selected_item_id IS NOT NULL
-  GROUP BY d.selected_item_id
-) choice_counts ON choice_counts.item_id = i.id`;
+  WHERE d.entry_kind = 'candidate_snapshot' AND d.selected_item_id IS NOT NULL`;
+const choiceCountsJoin = `LEFT JOIN (${choiceCountsSelect} GROUP BY d.selected_item_id) choice_counts ON choice_counts.item_id = i.id`;
 
-const itemSelect = `SELECT i.id AS item_id,r.revision,r.ice_code_snapshot,i.new_product_confirmed,r.name_cn,r.fields,r.evidence_ref,
+const itemFields = 'i.id AS item_id,r.revision,r.ice_code_snapshot,i.new_product_confirmed,r.name_cn,r.fields,r.evidence_ref';
+const currentItemsFrom = `FROM catalog.catalog_item i
+ JOIN catalog.item_current c ON c.item_id = i.id
+ JOIN catalog.item_revision r ON r.item_id = i.id`;
+const itemSelect = `SELECT ${itemFields},
  r.reason,r.actor_id,r.recorded_at,
  coalesce(choice_counts.bigseller, 0)::text AS bigseller,
  coalesce(choice_counts.jushuitan, 0)::text AS jushuitan
- FROM catalog.catalog_item i
- JOIN catalog.item_current c ON c.item_id = i.id
- JOIN catalog.item_revision r ON r.item_id = i.id
+ ${currentItemsFrom}
  ${choiceCountsJoin}`;
 
 /** 全部版本行（含历史审计原值）；只由服务端使用，日常投影另经 history-display 收敛。 */
@@ -290,6 +294,27 @@ export const catalogRepository = {
   },
   async list(identity: DbIdentity, options: { baselinePublishedOnly?: boolean } = {}): Promise<CatalogItemDto[]> {
     return withAppDb(identity, (c) => catalogRepository.listOnClient(c, identity, options));
+  },
+  /** 列表先筛选/排序，人工对应次数在页码确定后只查这一页。 */
+  async listItemFacts(identity: DbIdentity, options: { baselinePublishedOnly?: boolean } = {}): Promise<Array<Omit<CatalogItemDto, 'humanChoices'>>> {
+    return withAppDb(identity, async (c) => {
+      await c.query('SELECT catalog.require_admin()');
+      const baseline = options.baselinePublishedOnly ? 'AND i.first_release_id IS NOT NULL' : '';
+      const { rows } = await c.query<Omit<ItemRow, 'bigseller' | 'jushuitan'>>(
+        `SELECT ${itemFields} ${currentItemsFrom} WHERE r.revision=c.revision ${baseline} ORDER BY r.name_cn,i.id`,
+      );
+      return rows.map(itemFacts);
+    });
+  },
+  async listChoiceCounts(identity: DbIdentity, itemIds: string[]): Promise<Map<string, CatalogItemDto['humanChoices']>> {
+    if (!itemIds.length) return new Map();
+    return withAppDb(identity, async (c) => {
+      await c.query('SELECT catalog.require_admin()');
+      const { rows } = await c.query<Pick<ItemRow, 'item_id' | 'bigseller' | 'jushuitan'>>(
+        `${choiceCountsSelect} AND d.selected_item_id=ANY($1::uuid[]) GROUP BY d.selected_item_id`, [itemIds],
+      );
+      return new Map(rows.map((row) => [row.item_id, { bigseller: Number(row.bigseller), jushuitan: Number(row.jushuitan) }]));
+    });
   },
   async get(identity: DbIdentity, itemId: string, revision?: number): Promise<CatalogItemDto | null> {
     return withAppDb(identity, async (c) => {
@@ -593,10 +618,11 @@ export const catalogRepository = {
     });
   },
   /** 统一库存数据源（BigSeller 正式接入）：列表一次读，服务端聚合；只读事务。 */
-  async inventoryCatalogSources(identity: DbIdentity): Promise<unknown | null> {
+  async inventoryCatalogSources(identity: DbIdentity): Promise<InventoryCatalogRaw | null> {
     return withReadOnlyAppDb(identity, async (c) => {
-      const { rows } = await c.query<{ result: unknown }>('SELECT catalog.read_inventory_catalog_sources() AS result');
-      return rows[0]?.result ?? null;
+      const { rows } = await c.query<{ result: InventoryCatalogRaw | null }>('SELECT catalog.read_inventory_catalog_sources() AS result');
+      const raw = rows[0]?.result;
+      return raw && typeof raw === 'object' ? raw : null;
     });
   },
   /** 仓库 id/名称（用于把列表 URL 的仓库名解析成库存模块的仓 id）。 */

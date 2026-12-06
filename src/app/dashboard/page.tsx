@@ -70,7 +70,7 @@ export default async function DashboardHomePage() {
 
   let data;
   try {
-    data = await getBusinessOverviewData({ includeRisks: true });
+    data = await getBusinessOverviewData({ includeDetails: true });
   } catch (error) {
     return (
       <ReadFailurePanel

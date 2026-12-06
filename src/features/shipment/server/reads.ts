@@ -380,7 +380,7 @@ async function loadSummaryCards(
   source: ShipmentMarketSummarySource,
 ): Promise<Map<string, ShipmentLinkedProductDto>> {
   const [catalogItems, financial] = await Promise.all([
-    catalogRepository.list(identity),
+    catalogRepository.listItemFacts(identity),
     catalogRepository.baselineAmountsMap(identity),
   ]);
   const productsById = new Map(catalogItems.map((item) => [item.itemId, item]));

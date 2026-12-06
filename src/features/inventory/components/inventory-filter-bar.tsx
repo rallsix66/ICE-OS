@@ -50,9 +50,10 @@ export function InventoryFilterBar({
   const router = useRouter();
   const [term, setTerm] = useState(query.q);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [searchPending, startSearch] = useTransition();
-  const [, startFilter] = useTransition();
+  const latestFilters = useRef(query);
+  const [filtersPending, startFilter] = useTransition();
   const [refreshPending, startRefresh] = useTransition();
+  useEffect(() => { latestFilters.current = query; }, [query]);
   // URL 是唯一事实：清空标签/前进后退时同步输入框；输入中的值未被导航覆盖（等值即保留）。
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 受控输入需要跟随 URL 外部变化
@@ -75,17 +76,8 @@ export function InventoryFilterBar({
   const markets = [...new Set(warehouses.filter((warehouse) => warehouse.status === 'confirmed')
     .map((warehouse) => warehouse.market ?? UNKNOWN_MARKET_TOKEN))].sort();
   if (query.market !== 'all' && !markets.includes(query.market)) markets.push(query.market);
-  const hasFilters = Boolean(query.q) || query.warehouse !== 'all' || query.market !== 'all';
+  const hasFilters = Boolean(query.q || term.trim()) || query.warehouse !== 'all' || query.market !== 'all';
   const sortParams = { sort: query.sort, sortDir: query.sortDir };
-  const clearHref = buildInventoryListHref({
-    q: '',
-    warehouse: 'all',
-    market: 'all',
-    view: query.view,
-    source: query.source,
-    page: 1,
-    ...sortParams,
-  });
   const chips: Array<{ key: string; label: string; href: string }> = [];
   if (query.q) {
     chips.push({
@@ -113,76 +105,49 @@ export function InventoryFilterBar({
     if (timerRef.current) clearTimeout(timerRef.current);
   }, []);
 
-  function applySearch(nextTerm: string) {
+  function applyFilters(nextTerm: string, patch: Partial<Pick<InventoryQueryState, 'source' | 'warehouse' | 'market' | 'focus'>> = {}) {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const href = buildInventoryListHref({
-      q: nextTerm.trim(),
-      warehouse: query.warehouse,
-      market: query.market,
-      view: query.view,
-      source: query.source,
-      focus: query.focus,
-      page: 1,
-      sort: query.sort,
-      sortDir: query.sortDir,
-    });
-    startSearch(() => router.replace(href, { scroll: false }));
+    const next = { ...latestFilters.current, ...patch, q: nextTerm.trim(), row: '', page: 1 };
+    latestFilters.current = next;
+    startFilter(() => router.replace(buildInventoryListHref(next), { scroll: false }));
   }
 
   function onSearchChange(value: string) {
     setTerm(value);
     if (timerRef.current) clearTimeout(timerRef.current);
     if (value.trim() === '') {
-      applySearch('');
+      applyFilters('');
       return;
     }
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      applySearch(value);
+      applyFilters(value);
     }, SEARCH_DEBOUNCE_MS);
   }
 
   function onSourceChange(next: string) {
     const nextDomestic = next === 'domestic';
-    startFilter(() => router.replace(buildInventoryListHref({
-      q: query.q,
-      warehouse: nextDomestic ? 'all' : query.warehouse,
-      market: nextDomestic ? 'all' : query.market,
-      view: query.view,
+    applyFilters(term, {
       source: next === 'overseas' || next === 'domestic' ? next : 'all',
-      focus: query.focus,
-      page: 1,
-      sort: query.sort,
-      sortDir: query.sortDir,
-    }), { scroll: false }));
+      ...(nextDomestic ? { warehouse: 'all', market: 'all' } : {}),
+    });
   }
 
   function onWarehouseChange(next: string) {
-    startFilter(() => router.replace(buildInventoryListHref({
-      q: query.q,
-      warehouse: next,
-      market: query.market,
-      view: query.view,
-      source: query.source,
-      focus: query.focus,
-      page: 1,
-      sort: query.sort,
-      sortDir: query.sortDir,
-    }), { scroll: false }));
+    applyFilters(term, { warehouse: next });
   }
 
   function onMarketChange(market: string) {
-    startFilter(() => router.replace(buildInventoryListHref({
-      ...query, market, warehouse: 'all', row: '', page: 1,
-    }), { scroll: false }));
+    applyFilters(term, { market, warehouse: 'all' });
   }
 
   function onClear() {
     if (!hasFilters) return;
-    startFilter(() => router.replace(clearHref, { scroll: false }));
+    setTerm('');
+    applyFilters('', { warehouse: 'all', market: 'all', focus: '' });
   }
 
   return (
@@ -194,7 +159,7 @@ export function InventoryFilterBar({
           placeholder="搜索商品名称 / 货号 / 69 编码 / 来源 SKU"
           ariaLabel="搜索商品名称、货号、69 编码或来源 SKU"
           testId="inventory-search"
-          pending={searchPending}
+          pending={filtersPending && term.trim() !== query.q}
         />
         <SelectMenu
           value={query.source}

@@ -328,9 +328,6 @@ export async function readProductSourceModuleFacts(): Promise<ModuleRead<Product
       failureKind: kind,
     };
   }
-  // 最新待应用快照已读到的候选货号：只读接到原商品，不写事项、不要求先采用整批。
-  // 读取失败只影响候选展示，不影响既有事项清单。
-  const pendingCandidates = await readPendingSourceCodeCandidates().catch(() => new Map<string, PendingSourceCodeCandidate>());
   // 同一商品已有 item 级缺号待办时，不再重复显示同商品的 batch 级缺码候选事项。
   const itemLevelMissing = new Set(
     rows
@@ -342,6 +339,13 @@ export async function readProductSourceModuleFacts(): Promise<ModuleRead<Product
     && row.itemId !== null
     && itemLevelMissing.has(row.itemId)
   ));
+  // 只有缺货号类事项会使用待应用快照派生的候选货号。
+  const needsCandidates = visibleRows.some((row) => row.itemId && (
+    row.detail.pendingCode === true || row.issueKind === 'missing_code' || row.issueKind === 'missing_code_candidate'
+  ));
+  const pendingCandidates = needsCandidates
+    ? await readPendingSourceCodeCandidates()
+    : new Map<string, PendingSourceCodeCandidate>();
   return {
     status: 'covered',
     facts: {

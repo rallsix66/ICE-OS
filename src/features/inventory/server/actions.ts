@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { callAppRpc } from '@/lib/database/app-db';
 import type { DbIdentity } from '@/lib/database/app-db';
 import {
+  activeInventorySyncRunId,
   buildConfirmMappingsIntent,
   buildDisableMappingIntent,
   buildManualSyncIntent,
@@ -1727,10 +1728,12 @@ export async function replaceInventoryMappingAction(input: {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * 读取辅助：概览（供页面在动作后刷新；也导出给服务端页面复用）
- * ------------------------------------------------------------------ */
-
+/** 已打开的同步页只检查海外库存任务；结案或后台离线后再刷新来源卡片。 */
+export async function pollInventorySyncRun(): Promise<string | null> {
+  const identity = await requireInventoryAdmin();
+  const overview = await getInventorySyncOverview(identity);
+  return overview.worker?.online ? activeInventorySyncRunId(overview.runs) : null;
+}
 
 /* ------------------------------------------------------------------ *
  * 商品库存「待处理」弹窗：完整清单懒加载 + 同 SKU 其他仓已确认绑定

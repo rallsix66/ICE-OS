@@ -9,11 +9,7 @@ import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import { StatusPill } from '@/features/inventory/components/display';
 import type { Tone } from '@/features/inventory/model';
 import { formatTimestamp, shipmentFailureReason } from '../model';
-import type {
-  ShipmentGroupingReviewsDto,
-  ShipmentRefreshResultDto,
-  ShipmentSourceStatusDto,
-} from '../types';
+import type { ShipmentRefreshResultDto, ShipmentSourceStatusDto } from '../types';
 import { refreshShipmentSource } from '../server/actions';
 
 /**
@@ -24,8 +20,6 @@ import { refreshShipmentSource } from '../server/actions';
  * - 「待处理」入口已从来源卡移除（拆票/合票复核统一在物流在途页工具栏处理），
  *   这里只保留「立即同步」「查看物流在途」两个来源操作；
  * - 刷新来源仍是唯一写动作，读取状态统一在本页；库存同步 worker 不在这里启停。
- *
- * 兼容说明：调用方（数据同步页）仍可传 reviews/reviewsError，本卡不再渲染，也不再读取它们。
  */
 export function ShipmentSyncSource({
   status,
@@ -33,9 +27,6 @@ export function ShipmentSyncSource({
 }: {
   status: ShipmentSourceStatusDto | null;
   error: string | null;
-  /** 保留兼容：待处理行已删除，本轮不再使用。 */
-  reviews?: ShipmentGroupingReviewsDto | null;
-  reviewsError?: string | null;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);

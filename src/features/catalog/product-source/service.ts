@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { cache } from 'react';
 import { requireCatalogAdmin } from '../authorization';
 import { withAppDb } from '@/lib/database/app-db';
 import { storePrivateArtifact } from '../evidence-store';
@@ -256,6 +257,9 @@ async function loadPlanInputs(identity: { profileUserId: string }): Promise<Plan
 function reader(): ProductSourceReader {
   return createLocalSnapshotReader();
 }
+
+// 待处理索引里的候选货号和工厂公式状态共用本次页面读取的快照。
+const previewSnapshotReader = cache(() => createLocalSnapshotReader({ reuseLoadedSnapshots: true }));
 
 async function currentSourceSnapshots(localReader: ProductSourceReader) {
   return (await localReader.listSnapshots()).filter((snapshot) => snapshot.sourceUrl === SOURCE_PROFILE.sourceUrl);
@@ -770,7 +774,7 @@ export interface PendingSourceCodeCandidate {
  * 只读：不写数据库、不应用批次；校验/生成失败只降级「本次更新」，不影响来源面板其它部分。
  */
 async function loadPendingSnapshotPlan(): Promise<PendingSnapshotPlan | null> {
-  const localReader = reader();
+  const localReader = previewSnapshotReader();
   const snapshots = await currentSourceSnapshots(localReader);
   if (!snapshots.length) return null;
   const overview = await overviewRaw();
@@ -989,7 +993,7 @@ export type FactoryFormulaErrorReadState =
  */
 export async function readFactoryFormulaErrorState(): Promise<FactoryFormulaErrorReadState> {
   try {
-    const localReader = reader();
+    const localReader = previewSnapshotReader();
     const summaries = await currentSourceSnapshots(localReader);
     const latest = [...summaries]
       .reverse()

@@ -8,7 +8,12 @@ import { buildCandidates, buildDifferences } from './candidate-service';
 import { appendNonPriceRevisionSchema, assignInitialCodeSchema, importFrozenObservationsSchema, publishBaselineSchema } from './schema';
 import { assignNewItemCode, appendNewItemRevision, getNewItemWriteContext, recoverNewItemRequest } from './new-item/service';
 import { newItemIntent, newItemRepository } from './new-item/repository';
-import { buildCatalogDisplayOverview, buildCatalogDisplayFallbackFromItems, CatalogDisplayReadError, getCatalogItemInventory, prepareBsSampleImportPayload } from './local-display/service';
+import {
+  basisDocumentSha256, buildCatalogDisplayOverview, buildCatalogDisplayRow, catalogMaterialStatus,
+  classifyCatalogDisplayReadError, CatalogDisplayReadError, getCatalogItemInventory, prepareBsSampleImportPayload, specText,
+} from './local-display/service';
+import { buildInventoryCatalogSource, emptyInventoryView, type InventoryCatalogSource } from './local-display/inventory-source';
+import { adoptedUnitCostFromFinancial } from './local-display/adopted-price';
 import { observedText, toCatalogListClientPayload } from './local-display/list-client-types';
 import { applyWarehouseScopeToDisplayRow } from './local-display/client-scope';
 import { sortRows, type SortState } from '@/ui/ice-v4/table-sort';
@@ -79,6 +84,18 @@ export async function getCatalogAdminObservationsPage(offset: number, limit: num
 
 const CATALOG_LIST_PAGE_SIZE = 20;
 
+function catalogListFailure(error: unknown, amountAllowed: boolean) {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+  return {
+    itemsLoadFailed: true as const,
+    itemsLoadError: code === '42501' ? '主商品资料读取被拒绝（权限不足）' : '主商品资料读取失败',
+    displayStatus: 'read_failed' as const,
+    displayError: null,
+    itemCount: 0, filteredCount: 0, page: 1, pageCount: 1,
+    amountAllowed, payload: null, auxiliaryErrors: [] as string[],
+  };
+}
+
 export type CatalogListQuery = {
   q: string;
   warehouse: string;
@@ -94,27 +111,14 @@ export async function getCatalogListPage({
 }: CatalogListQuery = { q: '', warehouse: 'all', page: 1, sort: null }) {
   const identity = await requireCatalogAdmin();
   const amountAllowed = await requireCatalogAdmin('amount:read').then(() => true).catch(() => false);
-  let items: Awaited<ReturnType<typeof catalogRepository.list>>;
+  let items: Awaited<ReturnType<typeof catalogRepository.listItemFacts>>;
   try {
-    items = await catalogRepository.list(identity, { baselinePublishedOnly: true });
+    items = await catalogRepository.listItemFacts(identity, { baselinePublishedOnly: true });
   } catch (error) {
-    const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: string }).code) : '';
-    return {
-      itemsLoadFailed: true as const,
-      itemsLoadError: code === '42501' ? '主商品资料读取被拒绝（权限不足）' : '主商品资料读取失败',
-      displayStatus: 'read_failed' as const,
-      displayError: null,
-      itemCount: 0,
-      filteredCount: 0,
-      page: 1,
-      pageCount: 1,
-      amountAllowed,
-      payload: null,
-      auxiliaryErrors: [] as string[],
-    };
+    return catalogListFailure(error, amountAllowed);
   }
   const auxiliaryErrors: string[] = [];
-  const [sourceSearchTokens, bsNotCreatedIds] = await Promise.all([
+  const [sourceSearchTokens, bsNotCreatedIds, financials, inventoryRead, basisHash] = await Promise.all([
     q ? catalogRepository.sourceSearchTokensByItem(identity).catch(() => {
       auxiliaryErrors.push('已确认来源 SKU 检索索引读取失败；主资料仍可用，来源 SKU 搜索可能不完整。');
       return new Map<string, string[]>();
@@ -123,61 +127,97 @@ export async function getCatalogListPage({
       auxiliaryErrors.push('BS 未建档标记读取失败；主资料仍可用，状态标记可能不完整。');
       return new Set<string>();
     }),
+    amountAllowed ? catalogRepository.baselineAmountsMap(identity).catch(() => null) : null,
+    catalogRepository.inventoryCatalogSources(identity).then(
+      (raw) => ({ ok: true as const, raw }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    basisDocumentSha256().catch(() => null),
   ]);
-  let display: Awaited<ReturnType<typeof buildCatalogDisplayOverview>> = null;
-  let displayStatus: 'loaded' | 'not_imported' | 'read_failed' | 'forbidden' = 'not_imported';
-  let displayError: string | null = null;
-  try {
-    display = await buildCatalogDisplayOverview(identity, { amountAllowed, preload: { items, bsNotCreatedIds } });
-    displayStatus = display ? 'loaded' : 'not_imported';
-  } catch (error) {
-    if (error instanceof CatalogDisplayReadError) {
-      displayStatus = error.code === 'forbidden' ? 'forbidden' : error.code === 'not_available' ? 'not_imported' : 'read_failed';
-      displayError = error.message;
-    } else {
-      displayStatus = 'read_failed';
-      displayError = 'BigSeller 库存读取失败';
-    }
-  }
-  display ??= await buildCatalogDisplayFallbackFromItems(identity, items, amountAllowed, bsNotCreatedIds);
-
   const query = q.toLowerCase();
-  const filtered = query ? display.rows.filter(({ item, specificationText }) => {
+  const filtered = query ? items.filter((item) => {
     const englishName = observedText(item.fields.englishName) ?? '';
     const barcode = observedText(item.fields.barcode) ?? observedText(item.barcodeRefs[0]) ?? '';
     const tokens = sourceSearchTokens.get(item.itemId)?.join(' ') ?? '';
-    return `${item.nameCn} ${item.iceCode ?? ''} ${specificationText} ${englishName} ${barcode} ${tokens}`.toLowerCase().includes(query);
-  }) : display.rows;
+    return `${item.nameCn} ${item.iceCode ?? ''} ${specText(item)} ${englishName} ${barcode} ${tokens}`.toLowerCase().includes(query);
+  }) : items;
   const sorted = sortRows(filtered, sort, {
-    identity: (row) => row.item.nameCn,
-    spec: (row) => row.specificationText,
-    status: (row) => row.materialStatus,
-    price: (row) => {
-      if (row.adoptedUnitCost?.state !== 'priced') return null;
-      const amount = Number(row.adoptedUnitCost.amountCny);
+    identity: (item) => item.nameCn,
+    spec: specText,
+    status: (item) => catalogMaterialStatus(item, bsNotCreatedIds.has(item.itemId)),
+    price: (item) => {
+      const cost = adoptedUnitCostFromFinancial(financials?.get(item.itemId));
+      if (cost.state !== 'priced') return null;
+      const amount = Number(cost.amountCny);
       return Number.isFinite(amount) ? amount : null;
-    },
-    stock: (row) => {
-      const scoped = warehouse === 'all' ? row : applyWarehouseScopeToDisplayRow(row, warehouse);
-      const { coveredWarehouseCount, scopeWarehouseCount } = scoped.inventory;
-      return scopeWarehouseCount > 0 ? coveredWarehouseCount / scopeWarehouseCount : null;
     },
   });
   const filteredCount = sorted.length;
   const pageCount = Math.max(1, Math.ceil(filteredCount / CATALOG_LIST_PAGE_SIZE));
   const page = Math.min(requestedPage, pageCount);
   const start = (page - 1) * CATALOG_LIST_PAGE_SIZE;
-  const pageRows = sorted.slice(start, start + CATALOG_LIST_PAGE_SIZE);
-  const scopedRows = warehouse === 'all'
-    ? pageRows
-    : pageRows.map((row) => applyWarehouseScopeToDisplayRow(row, warehouse));
-  const payload = toCatalogListClientPayload(display, scopedRows);
-  const imageVersions = pageRows.length > 0
-    ? await getCatalogListImageVersions(identity, pageRows.map((row) => row.item.itemId)).catch(() => {
-      auxiliaryErrors.push('商品图片读取失败；主资料仍可用。');
-      return new Map<string, string>();
-    })
-    : new Map<string, string>();
+  // 库存覆盖率需要逐仓计算，先按全部匹配商品排序；其它排序只构建当前页的库存。
+  const stockSort = sort?.key === 'stock';
+  const displayItems = stockSort ? sorted : sorted.slice(start, start + CATALOG_LIST_PAGE_SIZE);
+  let source: InventoryCatalogSource | null = null;
+  let observationAt: string | null = null;
+  let displayStatus: 'loaded' | 'not_imported' | 'read_failed' | 'forbidden' = 'not_imported';
+  let displayError: string | null = null;
+  try {
+    if (!inventoryRead.ok) throw inventoryRead.error;
+    if (inventoryRead.raw) {
+      if (basisHash === null) throw new Error('商品库依据读取失败');
+      source = buildInventoryCatalogSource(inventoryRead.raw, new Set(displayItems.map((item) => item.itemId)));
+      // 列表批次标签始终沿用主档顺序中第一个有库存观测的商品，与本页和搜索无关。
+      const latestByItem = new Map<string, string>();
+      for (const { itemId, observedAt } of inventoryRead.raw.effectiveRows) {
+        if (observedAt && observedAt > (latestByItem.get(itemId) ?? '')) latestByItem.set(itemId, observedAt);
+      }
+      for (const item of items) {
+        observationAt = latestByItem.get(item.itemId) ?? null;
+        if (observationAt) break;
+      }
+      displayStatus = 'loaded';
+    }
+  } catch (error) {
+    const failure = classifyCatalogDisplayReadError(error);
+    displayStatus = failure.code === 'not_available' ? 'not_imported' : failure.code;
+    displayError = failure.message;
+  }
+  const empty = emptyInventoryView(source);
+  const pageItems = stockSort ? sortRows(displayItems, sort, {
+    stock: (item) => {
+      const inventory = source?.byItem.get(item.itemId) ?? empty;
+      const scoped = warehouse === 'all' ? null : inventory.warehouseScopes[warehouse];
+      if (scoped) return scoped.confirmedLineCount > 0 ? 1 : 0;
+      return inventory.scopeWarehouseCount > 0 ? inventory.coveredWarehouseCount / inventory.scopeWarehouseCount : null;
+    },
+  }).slice(start, start + CATALOG_LIST_PAGE_SIZE) : displayItems;
+  const pageIds = pageItems.map((item) => item.itemId);
+  let choiceCounts, imageVersions;
+  try {
+    [choiceCounts, imageVersions] = await Promise.all([
+      catalogRepository.listChoiceCounts(identity, pageIds),
+      pageIds.length ? getCatalogListImageVersions(identity, pageIds).catch(() => {
+        auxiliaryErrors.push('商品图片读取失败；主资料仍可用。');
+        return new Map<string, string>();
+      }) : new Map<string, string>(),
+    ]);
+  } catch (error) {
+    return catalogListFailure(error, amountAllowed);
+  }
+  const pageRows = pageItems.map((item) => {
+    const humanChoices = choiceCounts.get(item.itemId) ?? { bigseller: 0, jushuitan: 0 };
+    const row = buildCatalogDisplayRow({ ...item, humanChoices }, financials?.get(item.itemId) ?? null, source, amountAllowed, bsNotCreatedIds.has(item.itemId));
+    return warehouse === 'all' ? row : applyWarehouseScopeToDisplayRow(row, warehouse);
+  });
+  const payload = toCatalogListClientPayload({
+    basisDocumentSha256: basisHash ?? '',
+    exportLabel: source?.sourceLabel ?? null,
+    warehouseOptions: source?.warehouseOptions ?? [],
+    rows: pageRows,
+    observationAt,
+  });
   return {
     itemsLoadFailed: false as const,
     payload: { ...payload, imageVersions: Object.fromEntries(imageVersions) },

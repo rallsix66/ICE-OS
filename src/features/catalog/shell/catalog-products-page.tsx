@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Loader2, Package, RefreshCw } from 'lucide-react';
@@ -133,12 +133,12 @@ export function CatalogProductsPage({
   filteredCount: number;
   pageCount: number;
   auxiliaryErrors?: string[];
-  issuesPreview?: CatalogPendingPreview | null;
+  issuesPreview: Promise<CatalogPendingPreview | null>;
   /** /dashboard/catalog?pending=open：首屏自动打开待处理弹窗一次。 */
   autoOpenPending?: boolean;
   url: UrlApi;
 }) {
-  const { q: query, warehouse, page: currentPage, sort, setQuery, setWarehouse, setPage, setSort, listPending, resetFilters, openDetail } = url;
+  const { q: query, warehouse, page: currentPage, sort, setQuery, setWarehouse, setPage, setSort, listPending, resetFilters } = url;
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
   const paginationRef = useRef<HTMLElement | null>(null);
@@ -152,6 +152,7 @@ export function CatalogProductsPage({
     });
   }
   const table = useTableControls({ storageKey: TABLE_STORAGE_KEY, columns: COLUMNS });
+  const openDetail = (itemId: string) => url.openDetail(itemId, { q: searchDraft.text.trim() });
 
   const retry = useCallback(() => {
     if (retrying) return;
@@ -307,14 +308,20 @@ export function CatalogProductsPage({
         >
           清空
         </button>
-        <CatalogPendingEntry
-          preview={issuesPreview ?? null}
-          retrying={retrying}
-          onRetry={retry}
-          autoOpen={autoOpenPending}
-          detailOpen={Boolean(url.detail)}
-          onOpenDetail={openDetail}
-        />
+        <Suspense fallback={(
+          <button type="button" className={`${sharedStyles.button} ${styles.toolbarButton}`} disabled aria-busy="true">
+            待处理读取中
+          </button>
+        )}>
+          <CatalogPendingEntry
+            previewRead={issuesPreview}
+            retrying={retrying}
+            onRetry={retry}
+            autoOpen={autoOpenPending}
+            detailOpen={Boolean(url.detail)}
+            onOpenDetail={openDetail}
+          />
+        </Suspense>
         <span className={sharedStyles.count} data-testid="catalog-counts">
           {filteredCount === itemCount ? `共 ${filteredCount} 款` : `共 ${filteredCount} / ${itemCount} 款`}
         </span>
