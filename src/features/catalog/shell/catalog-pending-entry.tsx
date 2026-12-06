@@ -2,7 +2,7 @@
 
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
 import type { CatalogPendingPreview } from '../issues/service';
 import type { CatalogPendingItem } from '../issues/types';
@@ -22,14 +22,14 @@ import styles from './catalog-pending-entry.module.css';
  */
 
 export function CatalogPendingEntry({
-  preview,
+  previewRead,
   retrying,
   onRetry,
   autoOpen = false,
   detailOpen,
   onOpenDetail,
 }: {
-  preview: CatalogPendingPreview | null;
+  previewRead: Promise<CatalogPendingPreview | null>;
   retrying: boolean;
   onRetry: () => void;
   /** /dashboard/catalog?pending=open 时自动打开一次（经营总览直达）；不新增历史记录。 */
@@ -37,6 +37,7 @@ export function CatalogPendingEntry({
   detailOpen: boolean;
   onOpenDetail: (itemId: string) => void;
 }) {
+  const preview = use(previewRead);
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const autoOpenedRef = useRef(false);
@@ -52,11 +53,11 @@ export function CatalogPendingEntry({
   useEffect(() => {
     if (!autoOpen || autoOpenedRef.current) return;
     if (!ok || preview.issueCount === 0) return;
-    autoOpenedRef.current = true;
     const frame = requestAnimationFrame(() => {
-      containerRef.current
-        ?.querySelector<HTMLButtonElement>('button[data-testid="catalog-pending-open"]')
-        ?.click();
+      const trigger = containerRef.current?.querySelector<HTMLButtonElement>('button[data-testid="catalog-pending-open"]');
+      if (!trigger) return;
+      autoOpenedRef.current = true;
+      trigger.click();
     });
     return () => cancelAnimationFrame(frame);
   }, [autoOpen, ok, preview]);

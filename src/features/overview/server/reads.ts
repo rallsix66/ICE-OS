@@ -37,11 +37,10 @@ const PRODUCT_PAGE_MAX = 25;
 
 export interface HomePageData {
   aggregate: HomeAggregateResult;
-  risks: OverviewRisks | null;
-  pending: HomePendingItem[];
-  /** 物流在途待复核数据（本页「需要处理」→物流分类当场打开同一复核弹窗）。 */
-  groupingReviews: ShipmentGroupingReviewsDto | null;
-  groupingReviewsError: string | null;
+  details: {
+    risks: Promise<OverviewRisks | null>;
+    pending: Promise<HomePendingData>;
+  } | null;
   amountsVisible: boolean;
   costReadFailed: boolean;
   domesticAvailable: boolean;
@@ -53,6 +52,12 @@ export interface HomePageData {
   transitItemCount: number;
   /** 同步页「待处理」总数与商品库存可处理范围的差额（已排除仓）；读不到待绑定数量时为 0（不显示该补充说明）。 */
   excludedWarehouseUnmappedRows: number;
+}
+
+export interface HomePendingData {
+  items: HomePendingItem[];
+  groupingReviews: ShipmentGroupingReviewsDto | null;
+  groupingReviewsError: string | null;
 }
 
 async function loadAllProductSummary(identity: Awaited<ReturnType<typeof requireInventoryAdmin>>) {
@@ -318,49 +323,40 @@ function buildPending(input: {
   return items;
 }
 
-export async function getBusinessOverviewData({ includeRisks = false } = {}): Promise<HomePageData> {
+export async function getBusinessOverviewData({ includeDetails = false } = {}): Promise<HomePageData> {
   const identity = await requireInventoryAdmin();
 
+  const productsRead = loadAllProductSummary(identity).catch((error: unknown) => {
+    // 商品汇总是首页数量的主来源，读取失败显示整页失败提示。
+    throw new Error(`OVERVIEW_PRODUCT_SUMMARY_FAILED:${error instanceof Error ? error.message : 'unknown'}`);
+  });
+
   // 金额列单独走 amount:read；无权限不读成本、不显示金额。
-  let amountsVisible = false;
-  try {
-    await requireCatalogAdmin('amount:read');
-    amountsVisible = true;
-  } catch {
-    amountsVisible = false;
-  }
-
-  let products: { rows: InventoryProductSummaryRowDto[]; total: number; unmappedOverseasRows: number };
-  try {
-    products = await loadAllProductSummary(identity);
-  } catch (error) {
-    // 商品汇总是首页数量的主来源：读不到时整页给明确失败态，不用 0 代替。
-    throw new Error(`OVERVIEW_PRODUCT_SUMMARY_FAILED:${(error as Error)?.message ?? 'unknown'}`);
-  }
-
-  const [domesticSettled, overviewSettled, statesSettled, shipmentSettled, sourceSettled, reviewsSettled, costSettled, catalogIssuesSettled, forecastSettled] = await Promise.allSettled([
+  const amountsAllowed = requireCatalogAdmin('amount:read').then(() => true, () => false);
+  const costRead = amountsAllowed.then((allowed) => allowed ? catalogRepository.baselineAmountsMap(identity) : new Map());
+  const mainReads = Promise.allSettled([
     getInventoryDomesticSnapshot(identity),
-    getInventorySyncOverview(identity),
     getInventoryWarehouseStates(identity),
     getShipmentHomeSummary(),
     getShipmentSourceStatus(),
-    getShipmentGroupingReviews(),
-    amountsVisible ? catalogRepository.baselineAmountsMap(identity) : Promise.resolve(new Map()),
-    getCatalogIssueToolbarModel(),
-    includeRisks ? getInventoryForecastRows(identity) : Promise.resolve(null),
+    costRead,
   ]);
+  const overviewRead = getInventorySyncOverview(identity).catch(() => null);
+  const pendingReads = includeDetails ? Promise.allSettled([
+    overviewRead,
+    getShipmentGroupingReviews(),
+    getCatalogIssueToolbarModel(),
+  ]) : null;
+  const forecastRead = includeDetails ? getInventoryForecastRows(identity).catch(() => null) : null;
+
+  const [products, [domesticSettled, statesSettled, shipmentSettled, sourceSettled, costSettled], amountsVisible] =
+    await Promise.all([productsRead, mainReads, amountsAllowed]);
 
   const domestic = domesticSettled.status === 'fulfilled' ? domesticSettled.value : null;
-  const overview = overviewSettled.status === 'fulfilled' ? overviewSettled.value : null;
   const states = statesSettled.status === 'fulfilled' ? statesSettled.value : [];
   const shipment = shipmentSettled.status === 'fulfilled' ? shipmentSettled.value : null;
   const sourceStatus = sourceSettled.status === 'fulfilled' ? sourceSettled.value : null;
-  const reviews = reviewsSettled.status === 'fulfilled' ? reviewsSettled.value : null;
   const costReadFailed = amountsVisible && costSettled.status === 'rejected';
-  // 商品库待处理：只有 state=ok 才有确定数量；未启用/无权限/读取失败都不补 0。
-  const catalogIssues = catalogIssuesSettled.status === 'fulfilled' ? catalogIssuesSettled.value : null;
-  const catalogIssueCount = catalogIssues?.state === 'ok' ? catalogIssues.issueCount : null;
-  const catalogIssueError = catalogIssueCount === null;
 
   const costMap: Record<string, string> = {};
   if (amountsVisible && costSettled.status === 'fulfilled') {
@@ -371,21 +367,10 @@ export async function getBusinessOverviewData({ includeRisks = false } = {}): Pr
   }
 
   const domesticFileDate = latestFileDate(domestic?.fileDates);
-  const overseasTime = latestObservationAt(states) ?? overview?.scopeLastAllSuccessAt ?? null;
+  const observationAt = latestObservationAt(states);
+  const overview = !includeDetails || observationAt === null ? await overviewRead : null;
+  const overseasTime = observationAt ?? overview?.scopeLastAllSuccessAt ?? null;
   const transitTime = sourceStatus?.lastSuccess?.readAt ?? shipment?.latestReadAt ?? null;
-
-  // 库存待对应数量：口径 = 商品库存页「待处理」的同一批「未对应来源行」（参与仓范围）。
-  // 这里直接取商品汇总读取同时返回的 unmappedOverseasRows（同一 022 读模型、同一参与仓范围），
-  // 不再为首页多跑一次 5 页待绑定队列（实测约 1s，会把首页从 ~1.1s 拖到 ~2.4s）；
-  // 与商品库存页徽标（队列过滤后）实测同为 141，验收脚本会比对两页数字。
-  const pendingBindings: PendingBindingsReadResult = overview && Number.isFinite(products.unmappedOverseasRows)
-    ? { state: 'ok', rows: [], total: products.unmappedOverseasRows }
-    : {
-      state: 'read_failed',
-      rows: [],
-      total: null,
-      error: '库存同步状态未读取，无法确认待绑定数量；可刷新本页重试。',
-    };
 
   const aggregate = aggregateHome({
     amountsVisible,
@@ -423,9 +408,8 @@ export async function getBusinessOverviewData({ includeRisks = false } = {}): Pr
       markets: [],
     },
     transitItems: shipment?.items ?? [],
-    // 估值说明里的「未对应来源行」与首页「库存待对应」同一口径（商品库存页待绑定读取）；
-    // 待绑定读取失败时退回商品汇总同范围的 unmapped 数（仍是已知值，不写 0）。
-    mappingQueueTotal: pendingBindings.state === 'ok' ? pendingBindings.total : products.unmappedOverseasRows,
+    // 商品汇总已返回参与同步仓中的未对应来源行数。
+    mappingQueueTotal: products.unmappedOverseasRows,
     marketLabels: MARKET_LABELS,
     domesticFileDate,
     overseasTime,
@@ -436,28 +420,39 @@ export async function getBusinessOverviewData({ includeRisks = false } = {}): Pr
     ? '在途来源读取失败，未显示在途数量与货值（可到数据同步页重试）'
     : null;
 
-  const pending = buildPending({
-    pendingBindings,
-    reviewsPending: reviews ? reviews.pending.length : null,
-    reviewsError: reviewsSettled.status === 'rejected',
-    aggregate,
-    overview,
-    sourceStatus,
-    transitAvailable: Boolean(shipment),
-    amountsVisible,
-    costReadFailed,
-    catalogIssueCount,
-    catalogIssueError,
+  const pending = pendingReads?.then(([overviewSettled, reviewsSettled, catalogIssuesSettled]): HomePendingData => {
+    const syncOverview = overviewSettled.status === 'fulfilled' ? overviewSettled.value : null;
+    const reviews = reviewsSettled.status === 'fulfilled' ? reviewsSettled.value : null;
+    const catalogIssues = catalogIssuesSettled.status === 'fulfilled' ? catalogIssuesSettled.value : null;
+    const catalogIssueCount = catalogIssues?.state === 'ok' ? catalogIssues.issueCount : null;
+    const pendingBindings: PendingBindingsReadResult = syncOverview && Number.isFinite(products.unmappedOverseasRows)
+      ? { state: 'ok', rows: [], total: products.unmappedOverseasRows }
+      : { state: 'read_failed', rows: [], total: null, error: '库存同步状态未读取，无法确认待绑定数量；可刷新本页重试。' };
+    return {
+      items: buildPending({
+        pendingBindings,
+        reviewsPending: reviews ? reviews.pending.length : null,
+        reviewsError: reviewsSettled.status === 'rejected',
+        aggregate,
+        overview: syncOverview,
+        sourceStatus,
+        transitAvailable: Boolean(shipment),
+        amountsVisible,
+        costReadFailed,
+        catalogIssueCount,
+        catalogIssueError: catalogIssueCount === null,
+      }),
+      groupingReviews: reviews,
+      groupingReviewsError: reviewsSettled.status === 'rejected' ? '物流待复核读取失败' : null,
+    };
   });
+  const risks = forecastRead?.then((forecast) => forecast === null
+    ? null
+    : buildOverviewRisks(forecast, aggregate.products, shipment?.summary.products ?? []));
 
   return {
     aggregate,
-    risks: forecastSettled.status === 'fulfilled' && forecastSettled.value !== null
-      ? buildOverviewRisks(forecastSettled.value, aggregate.products, shipment?.summary.products ?? [])
-      : null,
-    pending,
-    groupingReviews: reviews,
-    groupingReviewsError: reviewsSettled.status === 'rejected' ? '物流待复核读取失败' : null,
+    details: risks && pending ? { risks, pending } : null,
     // 金额权限与成本读取状态分开：不要再把成本失败显示成「无金额权限」。
     amountsVisible,
     costReadFailed,
@@ -469,8 +464,8 @@ export async function getBusinessOverviewData({ includeRisks = false } = {}): Pr
     transitTicketCount: shipment?.summary.ticketCount ?? 0,
     transitItemCount: shipment?.summary.itemCount ?? 0,
     // 同步页队列总数 − 商品库存可处理数 = 已排除仓；待绑定读取失败时无法得出，保持 0（页面不显示该补充句）。
-    excludedWarehouseUnmappedRows: overview && pendingBindings.state === 'ok'
-      ? Math.max(0, overview.mappingQueueTotal - pendingBindings.total)
+    excludedWarehouseUnmappedRows: overview && Number.isFinite(products.unmappedOverseasRows)
+      ? Math.max(0, overview.mappingQueueTotal - products.unmappedOverseasRows)
       : 0,
   };
 }

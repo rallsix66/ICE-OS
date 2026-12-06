@@ -24,6 +24,8 @@ const SNAPSHOT_FILE = /^[^/\\]+\.json$/;
 export interface LocalSnapshotReaderOptions {
   /** Directory that directly contains `*.json` snapshot files. */
   rootDir?: string;
+  /** Share a single directory read for a short-lived, read-only operation. */
+  reuseLoadedSnapshots?: boolean;
 }
 
 export function defaultSourceSnapshotRoot(): string | null {
@@ -93,6 +95,8 @@ export function createLocalSnapshotReader(options: LocalSnapshotReaderOptions = 
     });
     return loaded;
   };
+  let loaded: Promise<LoadedSnapshot[]> | undefined;
+  const readAll = options.reuseLoadedSnapshots ? () => (loaded ??= loadAll()) : loadAll;
 
   return {
     profileKey: SOURCE_PROFILE_KEY,
@@ -102,7 +106,7 @@ export function createLocalSnapshotReader(options: LocalSnapshotReaderOptions = 
       detail: '读取已落盘的来源快照（真实飞书读取或受控模拟生成）；本读取器不直接访问飞书。',
     }),
     async listSnapshots(): Promise<SourceSnapshotSummary[]> {
-      const loaded = await loadAll();
+      const loaded = await readAll();
       return loaded.map(({ fileName, snapshot }) => ({
         snapshotKey: snapshot.snapshotKey,
         sourceUrl: snapshot.collection.url,
@@ -116,7 +120,7 @@ export function createLocalSnapshotReader(options: LocalSnapshotReaderOptions = 
       if (!/^[a-f0-9]{64}$/.test(snapshotKey)) {
         throw new ProductSourceReaderError('SOURCE_SNAPSHOT_NOT_FOUND', '快照键格式非法');
       }
-      const loaded = await loadAll();
+      const loaded = await readAll();
       const found = loaded.find(({ snapshot }) => snapshot.snapshotKey === snapshotKey);
       if (!found) throw new ProductSourceReaderError('SOURCE_SNAPSHOT_NOT_FOUND', `快照不存在：${snapshotKey}`);
       return found.snapshot;

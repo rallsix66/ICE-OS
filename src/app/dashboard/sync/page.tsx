@@ -6,7 +6,7 @@ import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { SyncView } from '@/features/inventory/components/sync-view';
 import { PriceSourceCard } from '@/features/inventory/components/price-source-card';
 import { ShipmentSyncSource } from '@/features/shipment/components/shipment-sync-source';
-import { getShipmentGroupingReviews, getShipmentSourceStatus } from '@/features/shipment/server/reads';
+import { getShipmentSourceStatus } from '@/features/shipment/server/reads';
 import {
   classifyReadFailure,
   errorMessageOf,
@@ -21,7 +21,6 @@ import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domest
 import { isBigSellerLoginEnabled } from '@/features/inventory/server/bigseller-login';
 import { ProductLibraryUpdate } from '@/features/catalog/components/product-library-update';
 import { getProductSourcePanel } from '@/features/catalog/product-source/service';
-import type { ProductSourcePanelDto } from '@/features/catalog/product-source/panel-types';
 import type {
   InventoryDomesticSnapshotDto,
   InventoryOverviewDto,
@@ -75,21 +74,12 @@ export default async function SyncPage({
     return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard/catalog" backLabel="返回 ICE 商品库" />;
   }
 
-  // 总览、逐仓状态与国内快照并行读取：首屏来源行优先，互不拖慢。
-  const [overviewSettled, warehouseStatesSettled, domesticSettled] = await Promise.allSettled([
+  const [overviewSettled, warehouseStatesSettled, domesticSettled, shipmentSource, productSource] = await Promise.allSettled([
     getInventorySyncOverview(identity),
     getInventoryWarehouseStates(identity),
     getInventoryDomesticSnapshot(identity),
-  ]);
-  // 第十二轮：飞书物流在途来源（读取状态统一放本页；失败只降级这一块，不影响库存同步）。
-  // 第十四轮：拆票/合票待复核数与同页复核弹窗共用物流在途的同一份读取。
-  const [shipmentSourceSettled, shipmentReviewsSettled] = await Promise.all([
-    getShipmentSourceStatus()
-      .then((value) => ({ ok: true as const, value }))
-      .catch((error: unknown) => ({ ok: false as const, error: errorMessageOf(error) })),
-    getShipmentGroupingReviews()
-      .then((value) => ({ ok: true as const, value }))
-      .catch((error: unknown) => ({ ok: false as const, error: errorMessageOf(error) })),
+    getShipmentSourceStatus(),
+    getProductSourcePanel(),
   ]);
   if (overviewSettled.status === 'rejected') {
     return (
@@ -113,24 +103,8 @@ export default async function SyncPage({
     ? domesticSettled.value
     : null;
 
-  // 只有显式 ?run= 时保留参数兼容，但首页不再渲染任务历史/逐仓诊断。
-  const shipmentStatus = shipmentSourceSettled.ok ? shipmentSourceSettled.value : null;
-  const shipmentError = shipmentSourceSettled.ok ? null : shipmentSourceSettled.error;
-
-  // 飞书商品资料来源（日常入口）：读取状态/计划/待应用结果 + 复用现有面板与动作。
-  // 读取失败只降级这一块，不影响库存同步与物流在途来源；不显示 0、不伪造空批次。
-  let productSourceDto: ProductSourcePanelDto | null = null;
-  let productSourceReason: 'forbidden' | 'read_failed' = 'read_failed';
-  try {
-    productSourceDto = await getProductSourcePanel();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : '';
-    productSourceReason = /无权|权限|停用|登录|FORBIDDEN|DENIED|42501/i.test(message) ? 'forbidden' : 'read_failed';
-  }
-
-  // 本轮：四张来源卡不再承载「待处理」入口，卡片只保留来源状态与来源操作；
-  // 待处理统一在各自业务页（商品库存 / 物流在途 / 商品库）里处理，避免同一事项两套入口。
-  const shipmentReviews = shipmentReviewsSettled.ok ? shipmentReviewsSettled.value : null;
+  const productSourceForbidden = productSource.status === 'rejected' && productSource.reason instanceof Error
+    && /无权|权限|停用|登录|FORBIDDEN|DENIED|42501/i.test(productSource.reason.message);
 
   return (
     <SyncView
@@ -144,17 +118,15 @@ export default async function SyncPage({
       shipmentCard={(
         <ShipmentSyncSource
           key="sync-shipment"
-          status={shipmentStatus}
-          error={shipmentError}
-          reviews={shipmentReviews}
-          reviewsError={shipmentReviewsSettled.ok ? null : shipmentReviewsSettled.error}
+          status={shipmentSource.status === 'fulfilled' ? shipmentSource.value : null}
+          error={shipmentSource.status === 'rejected' ? errorMessageOf(shipmentSource.reason) : null}
         />
       )}
       productLibraryCard={(
         <ProductLibraryUpdate
           key="sync-product-library"
-          dto={productSourceDto}
-          fallbackReason={productSourceReason}
+          dto={productSource.status === 'fulfilled' ? productSource.value : null}
+          fallbackReason={productSourceForbidden ? 'forbidden' : 'read_failed'}
           initialPanel={sp.panel === 'product-update'}
         />
       )}

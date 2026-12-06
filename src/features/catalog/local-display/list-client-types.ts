@@ -52,13 +52,15 @@ function toListView(view: CatalogInventoryItemView): CatalogInventoryListView {
 }
 
 export function toCatalogListClientPayload(
-  display: CatalogDisplayOverview,
+  display: Pick<CatalogDisplayOverview, 'basisDocumentSha256' | 'exportLabel' | 'warehouseOptions' | 'rows'> & { observationAt?: string | null },
   rows: CatalogDisplayRow[] = display.rows,
 ): CatalogListClientPayload {
   return {
     basisDocumentSha256: display.basisDocumentSha256,
     exportLabel: display.exportLabel,
-    observationAt: display.rows.find((row) => row.inventory.lastObservedAt)?.inventory.lastObservedAt ?? null,
+    observationAt: display.observationAt === undefined
+      ? display.rows.find((row) => row.inventory.lastObservedAt)?.inventory.lastObservedAt ?? null
+      : display.observationAt,
     warehouseOptions: display.warehouseOptions,
     rows: rows.map((row) => ({
       itemId: row.item.itemId,

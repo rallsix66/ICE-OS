@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { ArrowRight, Boxes, ChevronDown, Clock3, Ship, Warehouse } from 'lucide-react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
@@ -8,7 +9,8 @@ import pendingStyles from '@/ui/ice-v4/pending-entry.module.css';
 import { formatTimestamp } from '@/features/inventory/model';
 import type { HomeStage } from '../aggregate';
 import { formatCnyAmount, formatHomeQuantity } from '../model';
-import type { HomePageData } from '../server/reads';
+import type { HomePageData, HomePendingData } from '../server/reads';
+import type { OverviewRisks } from '../risks';
 import { HomeInfoPopover } from './home-info-popover';
 import { HomeInventoryRisks } from './home-inventory-risks';
 import { HomeMarketDistribution } from './home-market-distribution';
@@ -145,56 +147,89 @@ export function BusinessOverviewPage({ data }: { data: HomePageData }) {
         />
       </section>
 
-      <HomeInventoryRisks risks={data.risks} valuationAvailable={showAmounts} />
+      {data.details && (
+        <Suspense fallback={<OverviewSectionLoading title="库存风险监测" />}>
+          <OverviewRisksSection risks={data.details.risks} valuationAvailable={showAmounts} />
+        </Suspense>
+      )}
       <HomeMarketDistribution markets={aggregate.markets} showAmounts={showAmounts} />
-
-      <section className={styles.panel} aria-label="待处理" id="home-pending" data-testid="home-pending-section">
-        {data.pending.length === 0 ? (
-          <div className={interactions.pendingEmpty}>
-            <h2 className={interactions.pendingTitle}>待处理</h2>
-            <span className={interactions.pendingToggleMeta}>暂无待处理事项</span>
-          </div>
-        ) : (
-          <details className={interactions.pendingDisclosure}>
-            <summary className={interactions.pendingToggle}>
-              <span className={interactions.pendingTitle}>待处理</span>
-              <span className={interactions.pendingToggleMeta}>
-                {formatHomeQuantity(data.pending.length)} 项
-                <span className={interactions.pendingExpand}>展开</span>
-                <span className={interactions.pendingCollapse}>收起</span>
-                <ChevronDown size={17} aria-hidden="true" />
-              </span>
-            </summary>
-            <ul className={pendingStyles.groupItems} data-testid="home-pending-list">
-              {data.pending.map((item) => {
-                const rowProps = {
-                  'data-testid': 'home-pending-item',
-                  'data-key': item.key,
-                  'data-category': item.category,
-                  'data-action': item.action,
-                };
-                return item.action === 'missing-cost' ? (
-                  <HomeMissingCost key={item.key} item={item} rowProps={rowProps} items={aggregate.valuation.missingCostProducts} />
-                ) : (
-                  <PendingItem
-                    key={item.key}
-                    rowProps={rowProps}
-                    title={item.title}
-                    detail={item.detail}
-                    action={item.action === 'review' ? (
-                      <HomePendingReview reviews={data.groupingReviews} error={data.groupingReviewsError} label={item.actionLabel} />
-                    ) : (
-                      <Link className={`${surface.button} ${surface.buttonSmall}`} href={item.href} data-testid={`home-pending-action-${item.key}`}>
-                        {item.actionLabel}
-                      </Link>
-                    )}
-                  />
-                );
-              })}
-            </ul>
-          </details>
-        )}
-      </section>
+      {data.details && (
+        <Suspense fallback={<OverviewSectionLoading title="待处理" />}>
+          <OverviewPendingSection pending={data.details.pending} missingCostProducts={aggregate.valuation.missingCostProducts} />
+        </Suspense>
+      )}
     </div>
+  );
+}
+
+function OverviewSectionLoading({ title }: { title: string }) {
+  return (
+    <section className={styles.panel} aria-label={title} aria-busy="true">
+      <header className={styles.panelHead}><h2>{title}</h2></header>
+      <p role="status">正在读取…</p>
+    </section>
+  );
+}
+
+async function OverviewRisksSection({ risks, valuationAvailable }: {
+  risks: Promise<OverviewRisks | null>;
+  valuationAvailable: boolean;
+}) {
+  return <HomeInventoryRisks risks={await risks} valuationAvailable={valuationAvailable} />;
+}
+
+async function OverviewPendingSection({ pending, missingCostProducts }: {
+  pending: Promise<HomePendingData>;
+  missingCostProducts: HomePageData['aggregate']['valuation']['missingCostProducts'];
+}) {
+  const { items, groupingReviews, groupingReviewsError } = await pending;
+  return (
+    <section className={styles.panel} aria-label="待处理" id="home-pending" data-testid="home-pending-section">
+      {items.length === 0 ? (
+        <div className={interactions.pendingEmpty}>
+          <h2 className={interactions.pendingTitle}>待处理</h2>
+          <span className={interactions.pendingToggleMeta}>暂无待处理事项</span>
+        </div>
+      ) : (
+        <details className={interactions.pendingDisclosure}>
+          <summary className={interactions.pendingToggle}>
+            <span className={interactions.pendingTitle}>待处理</span>
+            <span className={interactions.pendingToggleMeta}>
+              {formatHomeQuantity(items.length)} 项
+              <span className={interactions.pendingExpand}>展开</span>
+              <span className={interactions.pendingCollapse}>收起</span>
+              <ChevronDown size={17} aria-hidden="true" />
+            </span>
+          </summary>
+          <ul className={pendingStyles.groupItems} data-testid="home-pending-list">
+            {items.map((item) => {
+              const rowProps = {
+                'data-testid': 'home-pending-item',
+                'data-key': item.key,
+                'data-category': item.category,
+                'data-action': item.action,
+              };
+              return item.action === 'missing-cost' ? (
+                <HomeMissingCost key={item.key} item={item} rowProps={rowProps} items={missingCostProducts} />
+              ) : (
+                <PendingItem
+                  key={item.key}
+                  rowProps={rowProps}
+                  title={item.title}
+                  detail={item.detail}
+                  action={item.action === 'review' ? (
+                    <HomePendingReview reviews={groupingReviews} error={groupingReviewsError} label={item.actionLabel} />
+                  ) : (
+                    <Link className={`${surface.button} ${surface.buttonSmall}`} href={item.href} data-testid={`home-pending-action-${item.key}`}>
+                      {item.actionLabel}
+                    </Link>
+                  )}
+                />
+              );
+            })}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }

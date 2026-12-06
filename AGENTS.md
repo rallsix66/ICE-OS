@@ -16,6 +16,8 @@ Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js
 
 ## 入口与状态
 
+- **页面响应速度第一轮（2026-12-05）**：列表与详情切换、商品库搜索、经营总览与数据同步变更已在本地验证，正式站待发布。见[验证记录](docs/tasks/current-task.md#页面响应速度第一轮2026-12-05)。
+
 - **商品详情和手动同步（2026-12-02）**：详情切仓与列表筛选独立，Web 手动检查商品库需要对实例的 `source-snapshots` 有写权限。见[验证与部署要求](docs/tasks/current-task.md#商品详情和手动同步2026-12-02)。
 
 - **飞书成本价格与图片（2026-12-02）**：Web 实例配置 `PRODUCT_SOURCE_LARK_CLI_RUNNER`，与商品和物流后台各自的配置分别核对。见[手动读取任务记录](docs/tasks/current-task.md#飞书成本价格与图片手动读取2026-12-02)。

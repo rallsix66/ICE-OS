@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const listMock = vi.fn();
+const choiceCountsMock = vi.fn();
 const bsNotCreatedMock = vi.fn();
 const sourceSearchTokensMock = vi.fn();
 const baselineAmountsMapMock = vi.fn();
@@ -17,7 +18,8 @@ vi.mock('./price-source/reads', () => ({
 
 vi.mock('./repository', () => ({
   catalogRepository: {
-    list: (...args: unknown[]) => listMock(...args),
+    listItemFacts: (...args: unknown[]) => listMock(...args),
+    listChoiceCounts: (...args: unknown[]) => choiceCountsMock(...args),
     bsNotCreatedItemIds: (...args: unknown[]) => bsNotCreatedMock(...args),
     sourceSearchTokensByItem: (...args: unknown[]) => sourceSearchTokensMock(...args),
     baselineAmountsMap: (...args: unknown[]) => baselineAmountsMapMock(...args),
@@ -56,6 +58,7 @@ describe('getCatalogListPage (unified inventory source)', () => {
   beforeEach(() => {
     vi.resetModules();
     listMock.mockReset().mockResolvedValue([item]);
+    choiceCountsMock.mockReset().mockResolvedValue(new Map());
     bsNotCreatedMock.mockReset().mockResolvedValue(new Set());
     sourceSearchTokensMock.mockReset().mockResolvedValue(new Map());
     baselineAmountsMapMock.mockReset().mockResolvedValue(new Map());
@@ -73,6 +76,7 @@ describe('getCatalogListPage (unified inventory source)', () => {
     expect(page.itemCount).toBe(1);
     expect(page.displayStatus).toBe('loaded');
     expect(page.payload?.warehouseOptions).toEqual(['菲律宾-新创启辰自建仓']);
+    expect(listMock).toHaveBeenCalledWith({ userId: 'admin' }, { baselinePublishedOnly: true });
     expect(page.payload?.rows[0].inventory.knownSubtotal).toBe('4');
     expect(page.payload?.imageVersions).toEqual({ [item.itemId]: '1795734276.123456' });
     expect(imageVersionsMock).toHaveBeenCalledExactlyOnceWith({ userId: 'admin' }, [item.itemId]);
@@ -155,12 +159,70 @@ describe('getCatalogListPage (unified inventory source)', () => {
     }));
     listMock.mockResolvedValue(items);
     sourceSearchTokensMock.mockResolvedValue(new Map([[items[21].itemId, ['LEGACY-SKU-21']]]));
+    choiceCountsMock.mockResolvedValue(new Map([[items[21].itemId, { bigseller: 3, jushuitan: 1 }]]));
     inventoryCatalogSourcesMock.mockResolvedValue(rawSource());
     const { getCatalogListPage } = await import('./service');
     const page = await getCatalogListPage({ q: 'legacy-sku-21', warehouse: 'all', page: 2, sort: null });
     expect(page).toMatchObject({ itemCount: 22, filteredCount: 1, page: 1, pageCount: 1 });
     expect(page.payload?.rows.map(({ itemId }) => itemId)).toEqual([items[21].itemId]);
+    expect(page.payload?.rows[0].humanChoices).toEqual({ bigseller: 3, jushuitan: 1 });
+    expect(choiceCountsMock).toHaveBeenCalledExactlyOnceWith({ userId: 'admin' }, [items[21].itemId]);
     expect(JSON.stringify(page.payload)).not.toContain('LEGACY-SKU-21');
+  });
+
+  it('reports a failed choice-count read as a main-data failure', async () => {
+    choiceCountsMock.mockRejectedValue(Object.assign(new Error('forbidden'), { code: '42501' }));
+    inventoryCatalogSourcesMock.mockResolvedValue(rawSource());
+    const { getCatalogListPage } = await import('./service');
+    const page = await getCatalogListPage();
+    expect(page).toMatchObject({ itemsLoadFailed: true, payload: null, itemsLoadError: expect.stringContaining('权限') });
+  });
+
+  it('keeps the catalog-wide observation time even when no search result has inventory', async () => {
+    const target = { ...item, itemId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', iceCode: 'NO-STOCK' };
+    listMock.mockResolvedValue([item, target]);
+    const raw = rawSource();
+    inventoryCatalogSourcesMock.mockResolvedValue(raw);
+    const display = await import('./local-display/service');
+    const buildRow = vi.spyOn(display, 'buildCatalogDisplayRow');
+    try {
+      const { getCatalogListPage } = await import('./service');
+      const page = await getCatalogListPage({ q: 'no-stock', warehouse: 'all', page: 1, sort: null });
+      expect(buildRow.mock.calls.map(([product]) => product.itemId)).toEqual([target.itemId]);
+      expect(page.payload?.rows[0].inventory.hasCurrentData).toBe(false);
+      expect(page.payload?.observationAt).toBe(raw.effectiveRows[0].observedAt);
+    } finally {
+      buildRow.mockRestore();
+    }
+  });
+
+  it('sorts warehouse coverage and authorized prices across pages and never reads denied prices', async () => {
+    const items = Array.from({ length: 22 }, (_, index) => ({
+      ...item, itemId: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, '0')}`,
+    }));
+    listMock.mockResolvedValue(items);
+    const raw = rawSource();
+    raw.effectiveRows[0].itemId = items[21].itemId;
+    raw.mappings[0].itemId = items[21].itemId;
+    inventoryCatalogSourcesMock.mockResolvedValue(raw);
+    baselineAmountsMapMock.mockResolvedValue(new Map([[items[20].itemId, {
+      cost: { state: 'observed', meaning: 'value', raw: '8.90' }, sourceRow: 21,
+    }]]));
+    const { getCatalogListPage } = await import('./service');
+    const query = { q: '', page: 1, warehouse: raw.warehouses[0].name };
+    const stock = await getCatalogListPage({ ...query, sort: { key: 'stock', dir: 'desc' } });
+    expect(stock.payload?.rows[0].itemId).toBe(items[21].itemId);
+    const price = await getCatalogListPage({ ...query, sort: { key: 'price', dir: 'desc' } });
+    expect(price.payload?.rows[0].itemId).toBe(items[20].itemId);
+    baselineAmountsMapMock.mockClear();
+    requireAdminMock.mockImplementation(async (scope?: string) => {
+      if (scope === 'amount:read') throw new Error('denied');
+      return { userId: 'admin' };
+    });
+    const denied = await getCatalogListPage({ ...query, sort: { key: 'price', dir: 'desc' } });
+    expect(baselineAmountsMapMock).not.toHaveBeenCalled();
+    expect(denied.payload?.rows.map((row) => row.itemId)).toEqual(items.slice(0, 20).map((row) => row.itemId));
+    expect(denied.payload?.rows.every((row) => row.adoptedUnitCost === null)).toBe(true);
   });
 
   it('keeps products without inventory in a selected warehouse and returns that warehouse projection', async () => {

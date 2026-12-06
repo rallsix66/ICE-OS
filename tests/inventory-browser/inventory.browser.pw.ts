@@ -53,6 +53,30 @@ async function saveSettingsAndWait(page: Page) {
 
 test.describe.configure({ mode: 'serial' });
 
+test('typing a search then immediately switching warehouse keeps both filters', async ({ page }) => {
+  await login(page);
+  await page.goto('/dashboard/inventory?view=warehouse');
+  const warehouse = page.getByTestId('inventory-warehouse-filter');
+  await expect(warehouse).toBeVisible();
+  const search = page.getByTestId('inventory-search').getByRole('searchbox');
+  const clockTime = new Date();
+  await page.clock.install({ time: clockTime });
+  await page.clock.pauseAt(new Date(clockTime.getTime() + 1000));
+  await search.fill('WM0043');
+  await warehouse.click({ force: true });
+  const option = page.getByTestId('inventory-warehouse-filter-listbox').getByRole('option').nth(1);
+  const warehouseId = await option.getAttribute('data-value');
+  expect(warehouseId).toBeTruthy();
+  await option.click({ force: true });
+  await page.clock.fastForward(350);
+  await page.clock.resume();
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'WM0043' && url.searchParams.get('warehouse') === warehouseId);
+  await expect(warehouse).toHaveAttribute('data-value', warehouseId!);
+  await expect(search).toHaveValue('WM0043');
+  await expect(page.getByTestId('inventory-chip-q')).toContainText('WM0043');
+  await expect(page.getByTestId('inventory-chip-warehouse')).toBeVisible();
+});
+
 test('1. 数据同步页显示真实账号、范围、逐仓进度与任务详情（含观测/身份/文件校验）', async ({ page }) => {
   await login(page);
   await page.goto('/dashboard/sync');

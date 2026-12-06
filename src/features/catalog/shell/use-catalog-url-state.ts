@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   buildCatalogListPath,
   buildCatalogUrl,
@@ -25,12 +25,8 @@ function readFromLocation(): CatalogUrlState {
 export function useCatalogUrlState(initial: CatalogUrlState) {
   const router = useRouter();
   const [listPending, startListNavigation] = useTransition();
-  const [serverState, setServerState] = useState(initial);
-  const [state, setState] = useState(initial);
-  if (serverState !== initial) {
-    setServerState(initial);
-    setState(initial);
-  }
+  const searchParams = useSearchParams();
+  const state = useMemo(() => parseCatalogSearchParams(searchParams), [searchParams]);
   const stateRef = useRef(state);
   // 查询尚未返回时，下一次搜索、切仓或排序沿用已提交的列表条件。
   const requestedList = useRef<Pick<CatalogUrlState, 'q' | 'warehouse' | 'page' | 'sort'> | null>(null);
@@ -40,6 +36,7 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
   }, [state, listPending]);
 
   const detailPushed = useRef(false);
+  const returnList = useRef<CatalogUrlState | null>(null);
   const scrollY = useRef<number | null>(null);
   /** 最近一次已知的完整 URL（pathname + search）；守卫取消历史变化时用它 pushState 回原位。 */
   const currentUrlRef = useRef<string>(typeof window === 'undefined' ? '' : `${window.location.pathname}${window.location.search}`);
@@ -75,10 +72,22 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
         window.history.pushState(null, '', currentUrlRef.current);
         return;
       }
-      const next = readFromLocation();
+      if (window.location.pathname !== '/dashboard/catalog') return;
+      const locationState = readFromLocation();
+      const next = !locationState.detail && returnList.current ? returnList.current : locationState;
       stateRef.current = next;
       syncUrlRef();
-      setState(next);
+      if (!next.detail && returnList.current) {
+        // 后退先恢复真实的上一页，再请求输入时尚未提交的筛选。
+        const restoredUrl = currentUrlRef.current;
+        const listPath = buildCatalogListPath(next);
+        window.requestAnimationFrame(() => {
+          if (window.location.pathname + window.location.search === restoredUrl) {
+            returnList.current = null;
+            startListNavigation(() => router.replace(listPath, { scroll: false }));
+          }
+        });
+      }
       if (!next.detail && scrollY.current !== null) {
         const y = scrollY.current;
         scrollY.current = null;
@@ -88,18 +97,21 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [syncUrlRef]);
+  }, [router, syncUrlRef]);
 
   // Canonicalize the address bar for out-of-range/invalid parameters (e.g. page=abc, page=-2,
   // warehouse=all) as soon as the client has a state to build the canonical URL from.
   useEffect(() => {
-    const canonical = buildCatalogUrl(state);
+    const actual = readFromLocation();
+    // 列表读取可将超范围页码收敛到最后一页。详情和历史版本始终以浏览器地址为准。
+    const sameFilters = buildCatalogListPath({ ...actual, page: initial.page }) === buildCatalogListPath(initial);
+    const canonical = buildCatalogUrl(sameFilters && actual.page > initial.page ? { ...actual, page: initial.page } : actual);
     const current = `${window.location.pathname}${window.location.search}`;
     if (current !== canonical) {
       window.history.replaceState(null, '', canonical);
     }
     syncUrlRef();
-  }, [state, syncUrlRef]);
+  }, [initial, syncUrlRef]);
 
   const apply = useCallback((patch: Partial<CatalogUrlState>, mode: 'push' | 'replace') => {
     const next = { ...stateRef.current, ...patch };
@@ -117,7 +129,6 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
       next.from = safeCatalogReturnHref(next.from);
     }
     commit(next, mode);
-    setState(next);
   }, [commit]);
 
   const navigateList = useCallback((patch: Partial<CatalogUrlState>) => {
@@ -140,10 +151,16 @@ export function useCatalogUrlState(initial: CatalogUrlState) {
     apply({ detailWarehouse: warehouse.trim() || 'all' }, 'replace');
   }, [apply]);
 
-  const openDetail = useCallback((detail: string, options: { from?: string } = {}) => {
+  const openDetail = useCallback((detail: string, options: { q?: string; from?: string } = {}) => {
     if (scrollY.current === null) scrollY.current = window.scrollY;
     detailPushed.current = true;
-    apply({ detail, detailWarehouse: '', revision: 0, revisionInvalid: false, evidence: false, from: options.from ?? '' }, 'push');
+    const list = { ...stateRef.current, ...requestedList.current };
+    if (options.q !== undefined && options.q !== list.q) {
+      list.q = options.q;
+      list.page = 1;
+    }
+    returnList.current = buildCatalogListPath(list) === buildCatalogListPath(stateRef.current) ? null : list;
+    apply({ ...list, detail, detailWarehouse: '', revision: 0, revisionInvalid: false, evidence: false, from: options.from ?? '' }, 'push');
   }, [apply]);
 
   /**

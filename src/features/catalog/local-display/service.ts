@@ -16,7 +16,7 @@ import type {
   WarehouseScopeView,
 } from './display-types';
 export type { CatalogDisplayOverview, CatalogDisplayRow, CatalogDisplayValuationState } from './display-types';
-import { buildInventoryCatalogSource, emptyInventoryView, type InventoryCatalogRaw, type InventoryCatalogSource } from './inventory-source';
+import { buildInventoryCatalogSource, emptyInventoryView, type InventoryCatalogSource } from './inventory-source';
 import { buildDetailInventoryProjectionTokenFromRows } from '../shell/catalog-detail-cache';
 import { requireCatalogAdmin } from '../authorization';
 import { loadPreparedBsSampleInventory, type PreparedBsSampleInventory } from '../sources/bs-sample-inventory-adapter';
@@ -47,7 +47,7 @@ export const basisDocumentSha256 = cache(async function basisDocumentSha256(): P
  * 解析不出规格时返回 ''，由列表组件兜底显示「规格待补」。
  * 导出仅用于「列表文本 = 详情文本」一致性单测。
  */
-export function specText(item: CatalogItemDto): string {
+export function specText(item: Pick<CatalogItemDto, 'specification' | 'nameCn'>): string {
   if (item.specification.state === 'parse_failed') return '规格解析失败';
   return resolveSpecification({ specification: item.specification, nameCn: item.nameCn }).text;
 }
@@ -75,7 +75,12 @@ function inventoryProjectionsForItem(lines: CatalogInventorySourceLine[], wareho
   return out;
 }
 
-function buildRow(
+export function catalogMaterialStatus(item: Pick<CatalogItemDto, 'newProductConfirmed' | 'iceCode'>, notCreatedBs: boolean): string {
+  if (item.newProductConfirmed && !item.iceCode) return '新品，待补货号';
+  return notCreatedBs ? 'BS尚未建档' : '资料已承接';
+}
+
+export function buildCatalogDisplayRow(
   item: CatalogItemDto,
   financial: PreparedFinancial | null,
   source: InventoryCatalogSource | null,
@@ -88,9 +93,6 @@ function buildRow(
   for (const [name, scope] of Object.entries(inventory.warehouseScopes)) {
     warehouseOnHand[name] = scope.confirmedOnHandTotal;
   }
-  let materialStatus = '资料已承接';
-  if (item.newProductConfirmed && !item.iceCode) materialStatus = '新品，待补货号';
-  else if (notCreatedBs) materialStatus = 'BS尚未建档';
   return {
     item,
     specificationText: specText(item),
@@ -114,11 +116,11 @@ function buildRow(
       scopeWarehouseCount: inventory.scopeWarehouseCount,
     },
     inventory,
-    materialStatus,
+    materialStatus: catalogMaterialStatus(item, notCreatedBs),
   };
 }
 
-function classifyReadError(error: unknown): CatalogDisplayReadError {
+export function classifyCatalogDisplayReadError(error: unknown): CatalogDisplayReadError {
   const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: string }).code) : '';
   if (code === '42501' || code === 'INSUFFICIENT_PRIVILEGE') return new CatalogDisplayReadError('forbidden', '当前账号无权读取库存数据', error);
   if (code === '42883' || code === 'PGRST202') {
@@ -129,33 +131,27 @@ function classifyReadError(error: unknown): CatalogDisplayReadError {
 
 export async function loadInventoryCatalogSource(identity: DbIdentity): Promise<InventoryCatalogSource | null> {
   const raw = await catalogRepository.inventoryCatalogSources(identity);
-  if (!raw || typeof raw !== 'object') return null;
-  return buildInventoryCatalogSource(raw as InventoryCatalogRaw);
+  return raw ? buildInventoryCatalogSource(raw) : null;
 }
-
-type DisplayPreload = {
-  items?: Awaited<ReturnType<typeof catalogRepository.list>>;
-  bsNotCreatedIds?: Set<string>;
-};
 
 export async function buildCatalogDisplayOverview(
   identity: DbIdentity,
-  options: { amountAllowed: boolean; preload?: DisplayPreload },
+  options: { amountAllowed: boolean },
 ): Promise<CatalogDisplayOverview | null> {
   let source: InventoryCatalogSource | null;
   try {
     source = await loadInventoryCatalogSource(identity);
   } catch (error) {
-    throw classifyReadError(error);
+    throw classifyCatalogDisplayReadError(error);
   }
   if (!source) return null;
   let items: Awaited<ReturnType<typeof catalogRepository.list>>;
   let bsNotCreatedIds: Set<string>;
   try {
-    items = options.preload?.items ?? await catalogRepository.list(identity, { baselinePublishedOnly: true });
-    bsNotCreatedIds = options.preload?.bsNotCreatedIds ?? await catalogRepository.bsNotCreatedItemIds(identity);
+    items = await catalogRepository.list(identity, { baselinePublishedOnly: true });
+    bsNotCreatedIds = await catalogRepository.bsNotCreatedItemIds(identity);
   } catch (error) {
-    throw classifyReadError(error);
+    throw classifyCatalogDisplayReadError(error);
   }
   const financialByItem = new Map<string, PreparedFinancial | null>();
   if (options.amountAllowed) {
@@ -166,7 +162,7 @@ export async function buildCatalogDisplayOverview(
       /* 价格读取失败不影响库存与主资料；价格单元格按缺价显示。 */
     }
   }
-  const displayRows = items.map((item) => buildRow(
+  const displayRows = items.map((item) => buildCatalogDisplayRow(
     item,
     financialByItem.get(item.itemId) ?? null,
     source,
@@ -191,48 +187,6 @@ export async function buildCatalogDisplayOverview(
       pendingTotalItemCount: displayRows.filter((row) => row.inventory.hasPendingTotal).length,
       pendingSourceRowCount: Object.values(source.warehouseCoverage).reduce((sum, entry) => sum + entry.pendingSourceRows, 0),
     },
-  };
-}
-
-export async function buildCatalogDisplayFallbackFromItems(
-  identity: DbIdentity,
-  items: CatalogItemDto[],
-  amountAllowed: boolean,
-  bsNotCreatedIds: Set<string>,
-): Promise<CatalogDisplayOverview> {
-  let financialByItem = new Map<string, PreparedFinancial | null>();
-  if (amountAllowed) {
-    try {
-      financialByItem = await catalogRepository.baselineAmountsMap(identity);
-    } catch {
-      /* 缺价显示“成本待补充”，不影响主资料。 */
-    }
-  }
-  const displayRows = items.map((item) => buildRow(
-    item,
-    financialByItem.get(item.itemId) ?? null,
-    null,
-    amountAllowed,
-    bsNotCreatedIds.has(item.itemId),
-  ));
-  const basisHash = await basisDocumentSha256().catch(() => '');
-  return {
-    basisDocumentSha256: basisHash,
-    exportLabel: null,
-    warehouseOptions: [],
-    coverage: {
-      pricedItemCount: displayRows.filter((row) => row.adoptedUnitCost?.state === 'priced').length,
-      valuedItemCount: 0,
-      missingPriceIceCodes: displayRows.filter((row) => row.adoptedUnitCost?.state === 'missing' || row.adoptedUnitCost?.state === 'parse_failed').map((row) => row.item.iceCode ?? '(缺码)'),
-      bsConfirmedLines: 0,
-      bsUnselectedLines: 0,
-      inventoryLineCount: 0,
-      coveredItemCount: 0,
-      pendingTotalItemCount: 0,
-      pendingSourceRowCount: 0,
-    },
-    warehouseCoverage: {},
-    rows: displayRows,
   };
 }
 

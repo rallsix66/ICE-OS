@@ -100,15 +100,13 @@ export default async function CatalogPage({
   const pendingParam = Array.isArray(sp.pending) ? sp.pending[0] : sp.pending;
   const autoOpenPending = pendingParam === 'open';
 
-  // 并行读取主资料与待处理预览；待处理读取失败不影响商品列表。
-  const [listResult, issuesPreview] = await Promise.all([
-    getCatalogListPage(initialUrl).then(
-      (value) => ({ ok: true as const, value }),
-      (error: unknown) => ({ ok: false as const, error }),
-    ),
-    // 只读派生索引（不得抛错）：未启用/无权限/读取失败只影响工具栏入口提示，不影响列表本体。
-    getCatalogIssuePendingPreview().catch(() => null),
-  ]);
+  // 待处理和列表同时读取，工具栏的独立加载区接收待处理结果。
+  const listRead = getCatalogListPage(initialUrl);
+  const issuesPreview = getCatalogIssuePendingPreview().catch(() => null);
+  const listResult = await listRead.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
 
   const cacheContext = {
     principalKey: activeUser.id,
