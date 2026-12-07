@@ -74,10 +74,11 @@ def test_legacy_column_names_are_exact_aliases(tmp_path):
 def test_bigseller_english_export_headers_preserve_source_values(tmp_path):
     header = ['SKU Name', 'Title', 'GTIN', 'Warehouse', 'On Hand', 'Order Allocated',
               'Available for whole warehouse', 'Promo Reserved', 'On The Way',
-              'On The Way Total Cost', 'Weighted Average Cost', 'Total Cost', 'SKU Type']
+              'On The Way Total Cost', 'Forecasted Daily Sales', 'Estimated Available-for-Sale Days',
+              'Weighted Average Cost', 'Total Cost', 'SKU Type']
     parsed = parse(build(tmp_path, header, [
         ['001 Brush', 'Test title', '0123456789012', WH_A['name'], 32, 5, 25, 2, 12,
-         '100.00', '2.50', '80.00', 'Single SKU'],
+         '100.00', 2.5, 10, '2.50', '80.00', 'Single SKU'],
     ]))
 
     row, = parsed['rows']
@@ -92,6 +93,8 @@ def test_bigseller_english_export_headers_preserve_source_values(tmp_path):
     assert row['warehouseAvailableText'] == '25'
     assert row['activityReservedText'] == '2'
     assert row['inTransitText'] == '12'
+    assert row['forecastDailySales'] == 2.5
+    assert row['estimatedSellableDays'] == 10
     assert row['totalCostText'] == '80.00'
 
 
