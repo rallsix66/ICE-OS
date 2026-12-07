@@ -335,7 +335,11 @@ describe('双视图 DTO 与页面展示模型接线（model.ts 既有 helper）'
       unit: '个',
       onHand: 0,
       warehouseAvailable: 12,
+      forecastDailySales: 0,
+      estimatedSellableDays: null,
     });
+    expect(row.forecastDailySales).toBe(0);
+    expect(row.estimatedSellableDays).toBeNull();
     const title = warehouseRowTitleDisplay(row);
     expect(title.title).toBe('ICE LERSKIN双色泥膜');
     expect(title.pendingOwner).toBe(false);
@@ -353,7 +357,11 @@ describe('双视图 DTO 与页面展示模型接线（model.ts 既有 helper）'
       sourceName: 'ICE LERSKIN 护发精油套盒20m*4瓶(泰国特供版)',
       externalSku: '757577407359',
       onHand: null,
+      forecastDailySales: 7.07,
+      estimatedSellableDays: 580,
     });
+    expect(unmapped.forecastDailySales).toBe(7.07);
+    expect(unmapped.estimatedSellableDays).toBe(580);
     const title = warehouseRowTitleDisplay(unmapped);
     expect(title.title).toBe('ICE LERSKIN 护发精油套盒20m*4瓶(泰国特供版)');
     expect(title.pendingOwner).toBe(true);

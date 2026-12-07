@@ -13,6 +13,7 @@ import type { HomePageData, HomePendingData } from '../server/reads';
 import type { OverviewRisks } from '../risks';
 import { HomeInfoPopover } from './home-info-popover';
 import { HomeInventoryRisks } from './home-inventory-risks';
+import { DomesticRiskLink, HomeRiskPanel } from './home-risk-panel';
 import { HomeMarketDistribution } from './home-market-distribution';
 import { HomeMissingCost } from './home-missing-cost';
 import { HomePendingReview } from './home-pending-review';
@@ -36,6 +37,7 @@ function StageCard({
   showAmounts,
   amountStateText,
   warning,
+  zeroAvailableCount,
 }: {
   kind: keyof typeof stageInfo;
   stage: HomeStage;
@@ -45,6 +47,7 @@ function StageCard({
   showAmounts: boolean;
   amountStateText: string;
   warning?: string | null;
+  zeroAvailableCount?: number;
 }) {
   const { title, icon: Icon, href } = stageInfo[kind];
   const quantity = available ? stage.quantity : null;
@@ -67,6 +70,7 @@ function StageCard({
           </dd>
         </div>
       </dl>
+      {zeroAvailableCount !== undefined ? <DomesticRiskLink count={zeroAvailableCount} /> : null}
       {pending || warning ? (
         <p className={styles.stageWarn} role="status" data-testid={kind === 'overseas' ? 'home-stage-overseas-pending' : undefined}>
           {warning ?? `含 ${stage.pendingTotalProducts} 款已知小计，合计待核`}
@@ -125,6 +129,7 @@ export function BusinessOverviewPage({ data }: { data: HomePageData }) {
           showAmounts={showAmounts}
           amountStateText={amountStateText}
           warning={data.domesticReason}
+          zeroAvailableCount={data.domesticMonitor?.available ? data.domesticMonitor.rows.length : undefined}
         />
         <StageCard
           kind="transit"
@@ -148,9 +153,11 @@ export function BusinessOverviewPage({ data }: { data: HomePageData }) {
       </section>
 
       {data.details && (
-        <Suspense fallback={<OverviewSectionLoading title="库存风险监测" />}>
-          <OverviewRisksSection risks={data.details.risks} valuationAvailable={showAmounts} />
-        </Suspense>
+        <HomeRiskPanel domestic={data.domesticMonitor}>
+          <Suspense fallback={<p className={styles.riskEmpty} role="status">正在读取海外库存风险…</p>}>
+            <OverviewRisksSection risks={data.details.risks} valuationAvailable={showAmounts} />
+          </Suspense>
+        </HomeRiskPanel>
       )}
       <HomeMarketDistribution markets={aggregate.markets} showAmounts={showAmounts} />
       {data.details && (

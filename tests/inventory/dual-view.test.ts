@@ -174,6 +174,21 @@ function summaryDto(rows: InventoryProductSummaryRowDto[]): InventoryProductSumm
 }
 
 describe('仓库明细：国内行映射与合并', () => {
+  it('分仓预测在全部匹配行上排序后分页，保留未对应的 0，未知排最后', () => {
+    const overseas = overseasRows([
+      overseasRow({ externalSku: 'A', forecastDailySales: 2.5, estimatedSellableDays: 12 }),
+      overseasRow({ externalSku: 'B', status: 'unmapped', itemId: null, forecastDailySales: 0, estimatedSellableDays: null }),
+      overseasRow({ externalSku: 'C', forecastDailySales: null, estimatedSellableDays: 0 }),
+    ]);
+    const sorted = (sort: 'forecastDailySales' | 'estimatedSellableDays', page: number) =>
+      mergeWarehouseRowsPage({ query: query({ sort, sortDir: 'asc', page, limit: 2 }), overseas, domestic: null })
+        .rows.map((row) => row.externalSku);
+    expect(sorted('forecastDailySales', 1)).toEqual(['B', 'A']);
+    expect(sorted('forecastDailySales', 2)).toEqual(['C']);
+    expect(sorted('estimatedSellableDays', 1)).toEqual(['C', 'A']);
+    expect(sorted('estimatedSellableDays', 2)).toEqual(['B']);
+  });
+
   it('已核对选择且关联商品 = adopted；未关联 = unmapped 并说明原因', () => {
     const adopted = domesticRowToWarehouseRow(domesticRow());
     expect(adopted.source).toBe('domestic');

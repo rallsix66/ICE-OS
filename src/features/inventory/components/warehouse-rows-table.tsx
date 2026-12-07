@@ -19,6 +19,7 @@ import type { InventoryWarehouseRowDto } from '../types';
 import type { WarehouseRowsPageResult } from '../dual-view';
 import { columnOf } from './inventory-columns';
 import { useInventoryDetail } from './detail-context';
+import { forecastText } from './product-summary-facts';
 
 /** 展示层短状态：只留绑定与数据有无，不用 model 里的括号长句。 */
 function shortRowStatus(row: InventoryWarehouseRowDto): { text: string; tone: Tone } {
@@ -53,7 +54,7 @@ function valueText(row: InventoryWarehouseRowDto): string {
 }
 
 /**
- * 仓库明细表：商品 / 仓库 / 可售 / 估算货值 / 状态 / 操作（URL 排序，先排序再切页）。
+ * 仓库明细表按来源行展示，先排序再切页。
  * 整行点击与「详情」按钮都打开同一详情抽屉。
  */
 export function WarehouseRowsTable({
@@ -62,12 +63,14 @@ export function WarehouseRowsTable({
   controls,
   columns,
   showValue,
+  showForecast,
 }: {
   query: InventoryQueryState;
   page: WarehouseRowsPageResult;
   controls: TableControls;
   columns: TableColumn[];
   showValue: boolean;
+  showForecast: boolean;
 }) {
   const api = useInventoryDetail();
   const router = useRouter();
@@ -111,12 +114,14 @@ export function WarehouseRowsTable({
         </div>
       ) : (
         <div className={styles.tableScroll} tabIndex={0} data-testid="inventory-table-scroll">
-          <table className={`${styles.table} ${styles.fixedTable}`}>
+          <table className={`${styles.table} ${styles.fixedTable} ${showForecast ? styles.warehouseForecastTable : ''}`}>
             <thead>
               <tr>
                 <SortableTh column={columnOf(columns, 'name')} controls={controls} sort={sort} onSort={handleSort} className={styles.stickyCol} sticky />
                 {controls.isVisible('warehouse') ? <SortableTh column={columnOf(columns, 'warehouse')} controls={controls} sort={sort} onSort={handleSort} sticky /> : null}
                 {controls.isVisible('available') ? <SortableTh column={columnOf(columns, 'available')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
+                {showForecast && controls.isVisible('forecastDailySales') ? <SortableTh column={columnOf(columns, 'forecastDailySales')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
+                {showForecast && controls.isVisible('estimatedSellableDays') ? <SortableTh column={columnOf(columns, 'estimatedSellableDays')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {showValue && controls.isVisible('value') ? <SortableTh column={columnOf(columns, 'value')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {controls.isVisible('status') ? <SortableTh column={columnOf(columns, 'status')} controls={controls} sort={sort} onSort={handleSort} sticky /> : null}
                 <SortableTh column={columnOf(columns, 'actions')} controls={controls} className={`${styles.stickyAction} ${styles.actionHead} ${styles.numericHead}`} sticky />
@@ -156,6 +161,8 @@ export function WarehouseRowsTable({
                         <span>{availableText}</span>
                       </td>
                     ) : null}
+                    {showForecast && controls.isVisible('forecastDailySales') ? <td className={styles.numCell}>{forecastText(row.forecastDailySales)}</td> : null}
+                    {showForecast && controls.isVisible('estimatedSellableDays') ? <td className={styles.numCell}>{forecastText(row.estimatedSellableDays)}</td> : null}
                     {showValue && controls.isVisible('value') ? (
                       <td className={styles.numCell} data-testid="inventory-row-value">
                         {valueText(row)}

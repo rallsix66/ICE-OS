@@ -497,6 +497,12 @@ function RowFacts({
       <dl className={demoStyles.detailList}>
         <div><dt>实物库存</dt><dd>{quantity.primary}</dd></div>
         <div><dt>{isDomestic ? '可用数（原表）' : '可售库存'}</dt><dd>{quantity.secondary ?? '—'}</dd></div>
+        {!isDomestic && (
+          <>
+            <div><dt>预测日销量</dt><dd>{forecastText(row.forecastDailySales)}</dd></div>
+            <div><dt>预计可售天数</dt><dd>{forecastText(row.estimatedSellableDays)}</dd></div>
+          </>
+        )}
         <div><dt>{isDomestic ? '运营云仓可用（原文）' : '订单锁定'}</dt><dd>{isDomestic ? (row.cloudAvailableText ?? '—') : formatQuantityOr(row.orderLocked, '—')}</dd></div>
         <div><dt>{isDomestic ? '文件日期' : '活动预留'}</dt><dd>{isDomestic ? (row.fileDate ?? '见原表') : formatQuantityOr(row.activityReserved, '—')}</dd></div>
         <div><dt>{isDomestic ? '原表行号' : '来源在途'}</dt><dd>{isDomestic ? (row.excelRow ?? '—') : formatQuantityOr(row.inTransit, '—')}</dd></div>

@@ -1033,6 +1033,8 @@ export function normalizeWarehouseRow(raw: unknown): InventoryWarehouseRowDto {
     excelRow: asIntOrNull(pick(record, 'excelRow', 'excel_row')),
     mappingStatus: pickStringOrNull(record, 'mappingStatus', 'mapping_status'),
     itemRevision: asIntOrNull(pick(record, 'itemRevision', 'item_revision')),
+    forecastDailySales: asNumberOrNull(pick(record, 'forecastDailySales', 'forecast_daily_sales')),
+    estimatedSellableDays: asNumberOrNull(pick(record, 'estimatedSellableDays', 'estimated_sellable_days')),
     rawOnHand: asTextOrNull(pick(record, 'rawOnHand', 'raw_on_hand')),
     lastKnownQty: asNumberOrNull(pick(record, 'lastKnownQty', 'last_known_qty')),
     lastKnownAt: asStringOrNull(pick(record, 'lastKnownAt', 'last_known_at', 'lastKnownObservedAt')),

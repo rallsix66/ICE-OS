@@ -273,59 +273,77 @@
 }
 
 .marketSummary {
+  display: grid;
+  gap: 16px;
   margin: 0;
-}
-
-.marketSummaryHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 16px;
-  margin-bottom: 10px;
-  color: var(--ice-ui-muted);
-  font-size: var(--ice-ui-meta-size);
-}
-
-.marketSummaryHead p {
-  margin: 0;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--home-line);
+  border-radius: 10px;
+  background: light-dark(#f8f9fc, var(--ice-ui-subtle));
 }
 
 .marketSummaryTotal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-meta-size);
+  font-weight: 550;
 }
 
 .marketSummaryTotal strong {
   color: var(--ice-ui-text);
-  font-size: var(--ice-ui-label-size);
+  font-size: clamp(28px, 2.6vw, 38px);
+  font-weight: 680;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
 }
 
-.marketCards {
+.marketSummaryTotal small {
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-label-size);
+  font-weight: 550;
+  letter-spacing: 0;
+}
+
+.marketShareBar {
+  display: flex;
+  height: 20px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.marketShareBar > span {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.marketShareBar > span + span {
+  box-shadow: inset 1px 0 light-dark(#ffffffa6, #141925b3);
+}
+
+.marketLegend {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 10px 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.marketCard {
+.marketLegend > li {
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 4px;
-  padding: 11px 12px;
-  border: 1px solid color-mix(in srgb, var(--market-accent) 22%, var(--ice-ui-surface));
-  border-radius: var(--ice-ui-radius);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--market-accent) 9%, var(--ice-ui-surface)), var(--ice-ui-surface) 90%);
-  line-height: 1.4;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--home-line);
+  border-radius: 7px;
+  background: var(--ice-ui-surface);
 }
 
-.marketCardName {
+.marketLegendName {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -335,39 +353,34 @@
   overflow-wrap: anywhere;
 }
 
-.marketCardName i {
-  width: 7px;
-  height: 7px;
+.marketLegendName i {
+  width: 9px;
+  height: 9px;
   flex: 0 0 auto;
-  border-radius: 50%;
+  border-radius: 3px;
   background: var(--market-accent);
 }
 
-.marketCardValue {
-  min-width: 0;
-  color: var(--ice-ui-text);
-  font-size: var(--ice-ui-subtitle-size);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.marketCardValue small,
-.marketCardShare {
-  color: var(--ice-ui-muted);
-  font-size: var(--ice-ui-meta-size);
-  font-weight: 500;
-}
-
-.marketCardShare {
+.marketLegendValues {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
-  gap: 2px 8px;
+  gap: 1px 8px;
+  color: var(--ice-ui-text);
+  font-size: var(--ice-ui-label-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 
-.marketCardShare strong {
+.marketLegendValues small {
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-meta-size);
+}
+
+.marketLegendValues strong {
   color: var(--market-accent);
-  font-variant-numeric: tabular-nums;
+  font-weight: 650;
 }
 
 .table .tableAction {

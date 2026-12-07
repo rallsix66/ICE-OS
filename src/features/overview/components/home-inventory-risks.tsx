@@ -43,29 +43,7 @@ export function HomeInventoryRisks({
       : '暂无符合条件的仓库 SKU。';
 
   return (
-    <section aria-labelledby="home-risk-title" className={styles.panel}>
-      <header className={styles.panelHead}>
-        <h2 id="home-risk-title">库存风险监测</h2>
-        <HomeInfoPopover title="筛选规则">
-          <dl>
-            <div>
-              <dt>缺货风险</dt>
-              <dd>预测日销量大于零的仓库 SKU，按预计可售天数从短到长排序。同天数时，预测日销量较高的优先。</dd>
-            </div>
-            <div>
-              <dt>积压风险</dt>
-              <dd>
-                有实物且预测日销量大于零的仓库 SKU 中，取可售天数最长的四分之一，
-                {member && !valuationAvailable ? '按可售天数从长到短排序。' : '再按本仓已知货值从高到低排序。'}
-              </dd>
-            </div>
-          </dl>
-          <p className={interactions.valueNote}>
-            {member ? '排行只统计当前账号获授的海外仓库。' : null}
-            每类最多 10 款商品，同一商品只展示排名最高的仓库 SKU。
-          </p>
-        </HomeInfoPopover>
-      </header>
+    <>
       <div className={interactions.riskToolbar}>
         <DetailTabs
           tabs={tabs}
@@ -79,26 +57,47 @@ export function HomeInventoryRisks({
           idPrefix="home-risk-tab"
           panelIdPrefix="home-risk-panel"
         />
-        {hasSecondPage ? (
-          <nav className={interactions.riskPages} aria-label="库存风险榜排名">
-            <button
-              className={actionButtonClassName}
-              type="button"
-              aria-current={currentPage === 0 ? 'page' : undefined}
-              onClick={() => setPage(0)}
-            >
-              第 1–5 名
-            </button>
-            <button
-              className={actionButtonClassName}
-              type="button"
-              aria-current={currentPage === 1 ? 'page' : undefined}
-              onClick={() => setPage(1)}
-            >
-              第 6–{rows.length} 名
-            </button>
-          </nav>
-        ) : null}
+        <div className={interactions.riskTools}>
+          <HomeInfoPopover title="筛选规则">
+            <dl>
+              <div>
+                <dt>缺货风险</dt>
+                <dd>预测日销量大于零的仓库 SKU，按预计可售天数从短到长排序。同天数时，预测日销量较高的优先。</dd>
+              </div>
+              <div>
+                <dt>积压风险</dt>
+                <dd>
+                  有实物且预测日销量大于零的仓库 SKU 中，取可售天数最长的四分之一，
+                  {member && !valuationAvailable ? '按可售天数从长到短排序。' : '再按本仓已知货值从高到低排序。'}
+                </dd>
+              </div>
+            </dl>
+            <p className={interactions.valueNote}>
+              {member ? '排行只统计当前账号获授的海外仓库。' : null}
+              每类最多 10 款商品，同一商品只展示排名最高的仓库 SKU。
+            </p>
+          </HomeInfoPopover>
+          {hasSecondPage ? (
+            <nav className={interactions.riskPages} aria-label="库存风险榜排名">
+              <button
+                className={actionButtonClassName}
+                type="button"
+                aria-current={currentPage === 0 ? 'page' : undefined}
+                onClick={() => setPage(0)}
+              >
+                第 1–5 名
+              </button>
+              <button
+                className={actionButtonClassName}
+                type="button"
+                aria-current={currentPage === 1 ? 'page' : undefined}
+                onClick={() => setPage(1)}
+              >
+                第 6–{rows.length} 名
+              </button>
+            </nav>
+          ) : null}
+        </div>
       </div>
       <div
         role="tabpanel"
@@ -155,6 +154,6 @@ export function HomeInventoryRisks({
           </table>
         ) : <p className={styles.riskEmpty}>{emptyMessage}</p>}
       </div>
-    </section>
+    </>
   );
 }

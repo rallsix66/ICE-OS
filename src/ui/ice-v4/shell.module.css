@@ -6,6 +6,29 @@ div.workspaceShell {
   line-height: 1.55;
 }
 
+.brand {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 7px;
+  color: #f5f7ff;
+}
+
+.brandMark {
+  display: block;
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.brandText {
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  line-height: 1;
+}
+
 .workspaceShell .nav > a {
   position: relative;
   font-size: var(--ice-ui-label-size);
@@ -97,7 +120,7 @@ div.workspaceShell {
 
   .workspaceShell .sidebar {
     width: var(--ice-sidebar-width);
-    padding-bottom: 52px;
+    padding-bottom: 36px;
     transition: width 190ms var(--ice-ui-ease-out);
   }
 
@@ -196,6 +219,21 @@ div.workspaceShell {
 }
 
 @media (max-width: 900px) {
+  .brand {
+    min-height: 28px;
+    gap: 7px;
+    padding-inline: 0;
+  }
+
+  .brandMark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .brandText {
+    font-size: 21px;
+  }
+
   .navStatus {
     position: absolute;
     inset-inline-end: 4px;

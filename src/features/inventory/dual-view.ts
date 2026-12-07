@@ -235,6 +235,8 @@ function warehouseSortValue(
   if (sort === 'warehouse') return row.warehouseName;
   if (sort === 'onHand') return row.onHand;
   if (sort === 'available') return row.warehouseAvailable;
+  if (sort === 'forecastDailySales') return row.forecastDailySales ?? null;
+  if (sort === 'estimatedSellableDays') return row.estimatedSellableDays ?? null;
   if (sort === 'status') return warehouseStatusRank(row);
   return null;
 }

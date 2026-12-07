@@ -1067,6 +1067,10 @@
   min-width: 720px;
 }
 
+.warehouseForecastTable {
+  min-width: 1100px;
+}
+
 .fixedTable.matrixTable {
   min-width: 1100px;
 }
