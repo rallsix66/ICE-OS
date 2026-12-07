@@ -73,6 +73,7 @@ const CATALOG_SQL = [
   'db/catalog/040_shipment_association_rule_impact.sql',
   'db/catalog/041_inventory_snapshot_reads.sql',
   'db/catalog/042_operation_records.sql',
+  'db/catalog/065_shipment_duplicate_reviews.sql',
 ];
 
 function requireEnv(name) {
