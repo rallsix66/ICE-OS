@@ -45,30 +45,33 @@ export function HomeMarketDistribution({
         <div className={styles.marketDistribution}>
           {total > 0 ? (
             <figure className={styles.marketSummary} aria-labelledby="market-share-label" aria-describedby="market-share-basis">
-              <figcaption className={styles.marketSummaryHead}>
-                <div className={styles.marketSummaryTotal}>
-                  <span id="market-share-label">海外已知库存货值</span>
-                  <strong>{tenThousands.format(total / 10_000)} 万元</strong>
-                </div>
-                <p id="market-share-basis">货值占比按本市场已知库存货值除以海外已知库存总货值计算。</p>
+              <figcaption className={styles.marketSummaryTotal}>
+                <span id="market-share-label">海外已知库存货值</span>
+                <strong>{tenThousands.format(total / 10_000)} <small>万元</small></strong>
               </figcaption>
-              <ul className={styles.marketCards} data-testid="home-market-value-cards">
+              <span id="market-share-basis" className="sr-only">按各市场占海外已知库存货值的比例展示。</span>
+              <div className={styles.marketShareBar} aria-hidden="true" data-testid="home-market-share-bar">
+                {displayRows.map((row) => row.share !== null && row.share > 0 && (
+                  <span
+                    key={row.market ?? '__unknown__'}
+                    data-market={row.market ?? ''}
+                    style={{ flexGrow: row.share, backgroundColor: row.color }}
+                  />
+                ))}
+              </div>
+              <ul className={styles.marketLegend} data-testid="home-market-value-cards">
                 {displayRows.map((row) => (
                   <li
                     key={row.market ?? '__unknown__'}
-                    className={styles.marketCard}
                     style={{ '--market-accent': row.color } as CSSProperties}
                   >
-                    <div className={styles.marketCardName}>
+                    <div className={styles.marketLegendName}>
                       <i aria-hidden />
                       <span>{row.label}</span>
                     </div>
-                    <strong className={styles.marketCardValue}>
-                      {row.value === null ? '—' : <>{tenThousands.format(row.value / 10_000)} <small>万元</small></>}
-                    </strong>
-                    <div className={styles.marketCardShare}>
-                      <span>货值占比</span>
-                      <strong>{row.share === null ? '—' : percent.format(row.share)}</strong>
+                    <div className={styles.marketLegendValues}>
+                      <span>{row.value === null ? '—' : <>{tenThousands.format(row.value / 10_000)} <small>万元</small></>}</span>
+                      <strong><span className="sr-only">货值占比 </span>{row.share === null ? '—' : percent.format(row.share)}</strong>
                     </div>
                   </li>
                 ))}

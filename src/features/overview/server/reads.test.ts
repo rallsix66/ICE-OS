@@ -61,6 +61,7 @@ it('starts the overview reads in parallel and returns the core data while pendin
 
   const data = await dataRead;
   expect(data.aggregate.times.overseas).toBe('2026-12-05T01:00:00Z');
+  expect(data.domesticMonitor?.available).toBe(false);
   syncRead.resolve(sync);
   forecastRead.resolve([]);
   expect(await data.details?.risks).toMatchObject({ shortage: [], excess: [] });
@@ -74,6 +75,7 @@ it('loads only the reads needed by valuation and retains the excluded warehouse 
   const data = await getBusinessOverviewData();
   expect(data.excludedWarehouseUnmappedRows).toBe(3);
   expect(data.details).toBeNull();
+  expect(data.domesticMonitor).toBeNull();
   expect(reads.catalogIssues).not.toHaveBeenCalled();
   expect(reads.reviews).not.toHaveBeenCalled();
   expect(reads.forecast).not.toHaveBeenCalled();

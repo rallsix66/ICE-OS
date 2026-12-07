@@ -19,13 +19,17 @@ export const ACTION_COLUMN: TableColumn = {
   resizable: false,
 };
 
-export function warehouseTableColumns(showValue: boolean): TableColumn[] {
+export function warehouseTableColumns(showValue: boolean, showForecast: boolean): TableColumn[] {
   return [
-    { key: 'name', label: '商品', hideable: false, width: '28%' },
-    { key: 'warehouse', label: '仓库', width: '22%' },
-    { key: 'available', label: '可售', numeric: true, width: '11%' },
-    ...(showValue ? [{ key: 'value', label: '估算货值', numeric: true, width: '11%' }] : []),
-    { key: 'status', label: '状态', width: '11%' },
+    { key: 'name', label: '商品', hideable: false, width: showForecast ? '23%' : '28%' },
+    { key: 'warehouse', label: '仓库', width: showForecast ? '15%' : '22%' },
+    { key: 'available', label: '可售', numeric: true, width: showForecast ? 84 : '11%' },
+    ...(showForecast ? [
+      { key: 'forecastDailySales', label: '预测日销量', numeric: true, width: 145 },
+      { key: 'estimatedSellableDays', label: '预计可售天数', numeric: true, width: 158 },
+    ] : []),
+    ...(showValue ? [{ key: 'value', label: '估算货值', numeric: true, width: showForecast ? 128 : '11%' }] : []),
+    { key: 'status', label: '状态', width: showForecast ? 85 : '11%' },
     ACTION_COLUMN,
   ];
 }

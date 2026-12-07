@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -153,8 +154,8 @@ export function IceV4WorkspaceShell({
   return (
     <div className={`${styles.app} ${shellStyles.workspaceShell}`} data-sidebar-collapsed={sidebarCollapsed || undefined}>
       <aside className={`${styles.sidebar} ${shellStyles.sidebar}`}>
-        <div className={`${styles.brand} ${shellStyles.brand}`}>
-          <span className={styles.brandMark}>i</span>
+        <div className={shellStyles.brand} role="img" aria-label="ICE">
+          <Image className={shellStyles.brandMark} src="/favicon.ico" alt="" width={34} height={34} unoptimized />
           <span className={shellStyles.brandText}>ICE</span>
         </div>
         <nav id="ice-v4-sidebar-nav" aria-label="工作台导航" className={`${styles.navigation} ${shellStyles.nav}`}>

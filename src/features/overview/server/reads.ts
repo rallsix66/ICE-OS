@@ -18,6 +18,7 @@ import { getShipmentGroupingReviews, getShipmentHomeSummary, getShipmentSourceSt
 import type { InventoryProductSummaryRowDto, InventoryWarehouseReadStateV2Dto } from '@/features/inventory/types';
 import type { ShipmentGroupingReviewsDto, ShipmentSourceStatusDto } from '@/features/shipment/types';
 import { aggregateHome, type HomeAggregateResult } from '../aggregate';
+import { buildDomesticMonitor, type DomesticMonitor } from '../domestic-monitor';
 import { MARKET_LABELS } from '../markets';
 import type { HomePendingItem } from '../model';
 import { buildOverviewRisks, type OverviewRisks } from '../risks';
@@ -44,6 +45,7 @@ export interface HomePageData {
   amountsVisible: boolean;
   costReadFailed: boolean;
   domesticAvailable: boolean;
+  domesticMonitor: DomesticMonitor | null;
   domesticReason: string | null;
   domesticFileDate: string | null;
   transitAvailable: boolean;
@@ -457,6 +459,7 @@ export async function getBusinessOverviewData({ includeDetails = false } = {}): 
     amountsVisible,
     costReadFailed,
     domesticAvailable: Boolean(domestic?.available),
+    domesticMonitor: includeDetails ? buildDomesticMonitor(domestic) : null,
     domesticReason: domestic?.available ? null : (domestic?.reason ?? '国内冻结快照未读取'),
     domesticFileDate,
     transitAvailable: Boolean(shipment),

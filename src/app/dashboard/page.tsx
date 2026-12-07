@@ -6,6 +6,7 @@ import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { classifyReadFailure } from '@/features/inventory/model';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { BusinessOverviewPage } from '@/features/overview/components/business-overview-page';
+import { buildDomesticMonitor } from '@/features/overview/domestic-monitor';
 import { getBusinessOverviewData } from '@/features/overview/server/reads';
 import { MemberOverviewPage } from '@/features/member-overview/components/member-overview-page';
 import { getMemberOverviewSections } from '@/features/member-overview/server/reads';
@@ -61,6 +62,7 @@ export default async function DashboardHomePage() {
         canViewInventory={canViewInventory}
         canViewShipment={canViewShipment}
         domestic={domestic}
+        domesticMonitor={domestic ? buildDomesticMonitor(domestic) : null}
         inventory={sections.inventory}
         shipment={sections.shipment}
         risks={sections.risks}

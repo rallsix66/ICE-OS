@@ -695,6 +695,9 @@ export interface InventoryWarehouseRowDto {
   orderLocked: number | null;
   /** 可售库存（国内=原表「可用数」解析值；不并入实际数量）。 */
   warehouseAvailable: number | null;
+  /** 海外仓当前批次的来源预测，国内快照不提供。 */
+  forecastDailySales?: number | null;
+  estimatedSellableDays?: number | null;
   activityReserved: number | null;
   inTransit: number | null;
   /** 观测时间：海外=来源导出完成时间；国内=null（原表未注明精确观测时间）。 */

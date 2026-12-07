@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildDomesticMonitor } from './domestic-monitor';
 import {
   aggregateHome,
   paginateHomeProducts,
@@ -782,6 +783,37 @@ describe('商品概览搜索', () => {
     const source = rows.slice();
     searchHomeProducts(source, 'gel');
     expect(source).toEqual(rows);
+  });
+});
+
+describe('国内零可用监测', () => {
+  it('只按同一商品已确认的来源行归集，可用数缺失或有正数的商品不会报零', () => {
+    const monitor = buildDomesticMonitor(domesticSnapshot([
+      domesticRow({ itemId: 'A', iceCode: 'WM01', itemNameCn: '洁面乳', availableQty: 0, actualQty: 6 }),
+      domesticRow({ itemId: 'A', availableQty: 0, actualQty: 4, fileDate: '2026-10-16' }),
+      domesticRow({ itemId: 'A', reviewState: 'pending', availableQty: 2, actualQty: 100 }),
+      domesticRow({ itemId: 'B', availableQty: 0 }),
+      domesticRow({ itemId: 'B', availableQty: null }),
+      domesticRow({ itemId: 'C', availableQty: 3 }),
+      domesticRow({ itemId: null, availableQty: 0 }),
+      domesticRow({ itemId: 'D', availableQty: 0, quantityState: 'missing', actualQty: null }),
+    ]));
+    expect(monitor.unknownAvailableProducts).toBe(1);
+    expect(monitor.rows).toHaveLength(2);
+    expect(monitor.rows).toContainEqual({
+      itemId: 'A', iceCode: 'WM01', productName: '洁面乳', available: 0, onHand: 10,
+      fileDates: ['2026-10-16', '2026-11-01'],
+    });
+    expect(monitor.rows.find((row) => row.itemId === 'D')?.onHand).toBeNull();
+  });
+
+  it('快照不可用时保留具体原因，成功读取且无零可用商品时返回空列表', () => {
+    const reason = '国内冻结快照文件缺失，未读取数量';
+    expect(buildDomesticMonitor(domesticSnapshot([], { available: false, reason }))).toMatchObject({ available: false, reason });
+    expect(buildDomesticMonitor(null).available).toBe(false);
+    expect(buildDomesticMonitor(domesticSnapshot([domesticRow({ itemId: 'C', availableQty: 6 })]))).toEqual({
+      available: true, reason: null, fileDates: ['2026-11-01'], unknownAvailableProducts: 0, rows: [],
+    });
   });
 });
 

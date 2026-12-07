@@ -5,6 +5,8 @@ import { EmptyState, PageHeading } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { formatHomeQuantity } from '@/features/overview/model';
 import { HomeInventoryRisks } from '@/features/overview/components/home-inventory-risks';
+import { HomeRiskPanel, DomesticRiskLink } from '@/features/overview/components/home-risk-panel';
+import type { DomesticMonitor } from '@/features/overview/domestic-monitor';
 import { formatTimestamp } from '@/features/inventory/model';
 import type { InventoryDomesticSnapshotDto } from '@/features/inventory/types';
 import { marketLabel } from '@/features/access/types';
@@ -378,6 +380,7 @@ export function MemberOverviewPage({
   canViewInventory,
   canViewShipment,
   domestic = null,
+  domesticMonitor = null,
   inventory,
   shipment,
   risks = null,
@@ -386,6 +389,7 @@ export function MemberOverviewPage({
   canViewInventory: boolean;
   canViewShipment: boolean;
   domestic?: Pick<InventoryDomesticSnapshotDto, 'available' | 'reason' | 'linkedItemCount' | 'fileDates'> | null;
+  domesticMonitor?: DomesticMonitor | null;
   inventory: MemberOverviewSection<MemberInventorySummaryDto>;
   shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
   risks?: MemberOverviewSections['risks'];
@@ -422,6 +426,7 @@ export function MemberOverviewPage({
               ) : (
                 <div className={styles.error} role="status">{domestic.reason ?? '国内库存快照读取失败'}</div>
               )}
+              {domesticMonitor?.available ? <DomesticRiskLink count={domesticMonitor.rows.length} /> : null}
             </section>
           ) : null}
           {canViewInventory ? (
@@ -440,8 +445,10 @@ export function MemberOverviewPage({
               <span>当前账号未获授物流市场，暂不显示物流在途。</span>
             </section>
           )}
-          {canViewInventory ? (
-            <HomeInventoryRisks risks={risks?.rows ?? null} valuationAvailable={risks?.valuationAvailable ?? false} member />
+          {canViewInventory || domesticMonitor ? (
+            <HomeRiskPanel domestic={domesticMonitor}>
+              {canViewInventory ? <HomeInventoryRisks risks={risks?.rows ?? null} valuationAvailable={risks?.valuationAvailable ?? false} member /> : null}
+            </HomeRiskPanel>
           ) : null}
         </>
       )}

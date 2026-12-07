@@ -97,6 +97,78 @@
   margin-bottom: 8px;
 }
 
+.riskHead { align-items: center; }
+
+.riskScopes {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: 8px;
+  background: var(--ice-ui-subtle);
+}
+
+.riskScopes button {
+  padding: 4px 12px;
+  border-radius: 5px;
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-label-size);
+  font-weight: 600;
+  cursor: pointer;
+  scroll-margin-top: 90px;
+}
+
+.riskScopes button[aria-pressed='true'] {
+  color: var(--ice-ui-accent);
+  background: var(--ice-ui-surface);
+  box-shadow: 0 1px 3px rgb(32 45 74 / 12%);
+}
+
+.riskPanels { display: grid; }
+.riskPanels > div { grid-area: 1 / 1; min-width: 0; }
+.riskPanels > [inert] { visibility: hidden; }
+
+.zeroLink {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: start;
+  width: fit-content;
+  color: var(--ice-ui-accent);
+  font-size: var(--ice-ui-label-size);
+  text-underline-offset: 3px;
+}
+
+.riskTools, .domesticPages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.domesticRiskHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 14px 0 10px;
+}
+
+.domesticRiskHead h3 {
+  margin: 0;
+  font-size: var(--ice-ui-subtitle-size);
+  font-weight: 600;
+}
+
+.domesticRiskHead h3 span { margin-left: 5px; }
+.domesticRiskHead span, .domesticNote, .domesticPages span {
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-meta-size);
+}
+.domesticPages { justify-content: flex-end; margin-top: 10px; }
+.domesticNote { margin: 8px 0; }
+
 .riskPages {
   display: flex;
   align-items: center;

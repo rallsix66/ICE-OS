@@ -732,13 +732,15 @@ export type InventorySortKey =
   | 'warehouse'
   | 'onHand'
   | 'available'
+  | 'forecastDailySales'
+  | 'estimatedSellableDays'
   | 'value'
   | 'status'
   | 'domestic'
   | 'total'
   | `market-${string}`;
 
-const INVENTORY_SORT_KEYS = new Set(['name', 'warehouse', 'onHand', 'available', 'value', 'status', 'domestic', 'total']);
+const INVENTORY_SORT_KEYS = new Set(['name', 'warehouse', 'onHand', 'available', 'forecastDailySales', 'estimatedSellableDays', 'value', 'status', 'domestic', 'total']);
 const MARKET_SORT_KEY_PATTERN = /^market-(unknown|[A-Za-z0-9_-]{1,24})$/;
 
 export function parseInventorySortKey(raw: string | null | undefined): InventorySortKey {

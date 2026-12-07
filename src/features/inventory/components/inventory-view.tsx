@@ -144,7 +144,8 @@ export function InventoryView({
   const failedCount = warehouseStates.filter((state) => state.warehouseStatus === 'confirmed' && state.failed).length;
   const showValueColumn = showValue === true;
 
-  const warehouseColumns = warehouseTableColumns(showValueColumn);
+  const showWarehouseForecast = allowOverseas && !domesticScope;
+  const warehouseColumns = warehouseTableColumns(showValueColumn, showWarehouseForecast);
   const marketDetail = !domesticScope && effectiveFilters.market !== 'all';
   const summaryColumns = summaryTableColumns({
     merged: productSummary, domesticOnlyScope: domesticScope, showValue: showValueColumn, showTransit, marketDetail,
@@ -315,6 +316,7 @@ export function InventoryView({
               controls={warehouseControls}
               columns={warehouseColumns}
               showValue={showValueColumn}
+              showForecast={showWarehouseForecast}
             />
           ) : null}
           {query.view === 'product' && productSummary ? (
