@@ -81,7 +81,7 @@ EXACT_ALIASES: dict[str, tuple[str, ...]] = {
 AMOUNT_FIELD_ORDER = ('total_cost', 'weighted_cost', 'in_transit_cost')
 FORECAST_ALIASES = {
     'forecastDailySales': ('预测日销量', 'forecastdailysales', 'forecasteddailysales'),
-    'estimatedSellableDays': ('预计可售天数', 'estimatedsellabledays', 'estimateddaysofsale'),
+    'estimatedSellableDays': ('预计可售天数', 'estimatedsellabledays', 'estimateddaysofsale', 'estimatedavailable-for-saledays'),
 }
 
 MAX_HEADER_SCAN_ROWS = 15
