@@ -31,6 +31,7 @@ import {
   normalizeAssociationRulePreview,
   normalizeAutoReaderStatus,
   normalizeDetail,
+  normalizeDuplicateShipmentReviews,
   normalizeGroupingContext,
   normalizeGroupingReviewDetail,
   normalizeGroupingReviews,
@@ -681,8 +682,11 @@ export async function getShipmentGroupingContext(): Promise<ShipmentGroupingCont
 /** 第十二轮：页面「待复核」与生效中人工分组（恢复按飞书判断的入口）。 */
 export async function getShipmentGroupingReviews(): Promise<ShipmentGroupingReviewsDto> {
   const identity = await requireShipmentAdmin();
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_grouping_reviews', []);
-  return normalizeGroupingReviews(raw);
+  const [grouping, duplicates] = await Promise.all([
+    callReadRpc<unknown>(identity, 'catalog.read_shipment_grouping_reviews', []),
+    callReadRpc<unknown>(identity, 'catalog.read_shipment_duplicate_reviews', []),
+  ]);
+  return { ...normalizeGroupingReviews(grouping), duplicateReviews: normalizeDuplicateShipmentReviews(duplicates) };
 }
 
 /**

@@ -170,7 +170,7 @@ function buildPending(input: {
     items.push({
       key: 'shipment-review',
       category: '物流待复核',
-      title: `${reviewsPending} 项拆票/合票待复核`,
+      title: `${reviewsPending} 项货票待复核`,
       href: '/dashboard/in-transit',
       action: 'review',
       actionLabel: '复核货票',
@@ -433,7 +433,7 @@ export async function getBusinessOverviewData({ includeDetails = false } = {}): 
     return {
       items: buildPending({
         pendingBindings,
-        reviewsPending: reviews ? reviews.pending.length : null,
+        reviewsPending: reviews ? reviews.pending.length + (reviews.duplicateReviews?.pending.length ?? 0) : null,
         reviewsError: reviewsSettled.status === 'rejected',
         aggregate,
         overview: syncOverview,

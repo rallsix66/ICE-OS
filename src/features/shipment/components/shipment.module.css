@@ -1702,6 +1702,10 @@
   overflow-wrap: anywhere;
 }
 
+.reviewSourceText {
+  white-space: pre-wrap;
+}
+
 .reviewItems {
   display: grid;
   gap: 2px;

@@ -9,6 +9,7 @@ import {
 import { applyGroupingInterpretationHash } from '../grouping';
 import { runShipmentRefresh, type ShipmentRefreshDeps } from './refresh-pipeline';
 import type { ShipmentSnapshotRawDto } from './normalize';
+import type { DuplicateShipmentGroup } from './parse';
 
 const HEADERS = ['产品', '数量', '国家', '报关方式', '运单号', '采购单号', '物流情况', '预计到货时间'];
 
@@ -83,10 +84,13 @@ function baseDeps(overrides: Partial<ShipmentRefreshDeps> = {}) {
     ingest: IngestShipmentSnapshot[];
     failures: unknown[];
     reviews: unknown[];
-  } = { ingest: [], failures: [], reviews: [] };
+    duplicatePending: DuplicateShipmentGroup[][];
+  } = { ingest: [], failures: [], reviews: [], duplicatePending: [] };
   const deps: ShipmentRefreshDeps = {
     readBy: '11111111-1111-4111-8111-111111111101',
     readSource: async () => fakeRead(),
+    duplicateSignatures: async () => [],
+    replaceDuplicatePending: async (groups) => { calls.duplicatePending.push(groups); },
     identityIndex: async () => [],
     grouping: async () => groupingContext(),
     previousSnapshotRaw: async () => null,
@@ -151,6 +155,46 @@ describe('runShipmentRefresh（手动刷新与后台定时读取共用流程）'
     const result = await runShipmentRefresh(deps);
     expect(result.ok).toBe(true);
     expect(calls.ingest[0]?.tickets[0]?.matchedShipmentId).toBe(SHIPMENT_A);
+  });
+
+  it('同号首次留待确认，采纳后整批入库，撤销并修正来源后还能读取上一份合票快照', async () => {
+    const segmentA = ['产品A', 100, '泰国', '海运', 'WB-A', 'PO-DUP', '', '已到货上架'];
+    const segmentB = ['产品B', 80, '泰国', '海运', 'WB-B', 'PO-DUP', '运输中', ''];
+    const independent = ['产品C', 20, '泰国', '海运', 'WB-C', 'PO-OTHER', '', ''];
+    const source = fakeRead([HEADERS, segmentA, independent, segmentB]);
+    const initial = baseDeps({ readSource: async () => source });
+    const result = await runShipmentRefresh(initial.deps);
+    expect(result.errorCode).toBe('SOURCE_DUPLICATE_SHIPMENT_REVIEW');
+    expect(initial.calls.ingest).toHaveLength(0);
+    expect(initial.calls.failures).toHaveLength(1);
+    const [group] = initial.calls.duplicatePending[0];
+    expect(group.tickets.map((ticket) => ticket.sourceRowStart)).toEqual([2, 4]);
+
+    const approved = baseDeps({
+      readSource: async () => source,
+      duplicateSignatures: async () => [group.signature],
+    });
+    expect((await runShipmentRefresh(approved.deps)).ok).toBe(true);
+    expect(approved.calls.duplicatePending).toEqual([[]]);
+    const [snapshot] = approved.calls.ingest;
+    expect(snapshot.collection.appliedDuplicateSignatures).toEqual([group.signature]);
+    expect(snapshot.tickets).toHaveLength(2);
+    const merged = snapshot.tickets.find((ticket) => ticket.ticketNo === 'PO-DUP');
+    expect(merged?.items.map((item) => [item.shippedQuantity, item.sourceReceiptBasis])).toEqual([
+      [100, 'status_arrived_full'], [80, 'status_in_transit_zero'],
+    ]);
+
+    const corrected = baseDeps({
+      readSource: async () => fakeRead([HEADERS, segmentA, independent]),
+      previousSnapshotRaw: async () => ({
+        snapshotId: PREVIOUS_SNAPSHOT_ID,
+        collection: { ...snapshot.collection },
+        values: snapshot.raw.values,
+        merges: snapshot.raw.merges,
+      }),
+    });
+    expect((await runShipmentRefresh(corrected.deps)).ok).toBe(true);
+    expect(corrected.calls.ingest).toHaveLength(1);
   });
 
   it('失败：读取失败只登记失败（保留上一份成功数据的语义在数据库侧），不调用入库', async () => {

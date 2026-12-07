@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
@@ -15,6 +15,7 @@ import styles from './shipment.module.css';
 import {
   resolveShipmentGroupingReview,
   restoreShipmentGroupingJudgement,
+  setShipmentDuplicateDecision,
 } from '../server/actions';
 import {
   GROUPING_DECISION_LABELS,
@@ -24,7 +25,9 @@ import {
   groupingReviewSummary,
   mergeActiveOverrides,
 } from '../grouping-review-summary';
+import { shipmentStatusLabel } from '../model';
 import type {
+  ShipmentDuplicateReviewDto,
   ShipmentGroupingActiveOverrideDto,
   ShipmentGroupingDecision,
   ShipmentGroupingReviewDto,
@@ -75,6 +78,89 @@ function TicketCard({ side }: { side: ShipmentGroupingReviewTicketSide }) {
   );
 }
 
+function DuplicateReviewItem({
+  review,
+  active,
+  expanded,
+  busy,
+  disabled,
+  onToggle,
+  onDecision,
+}: {
+  review: ShipmentDuplicateReviewDto;
+  active: boolean;
+  expanded: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+  onDecision: () => void;
+}) {
+  const purchaseOrder = review.tickets[0]?.purchaseOrder;
+  const numberLabel = purchaseOrder ? '采购单号' : '运单号';
+  return (
+    <PendingItem
+      rowProps={{
+        'data-testid': active ? 'shipment-duplicate-decision' : 'shipment-duplicate-review',
+        'data-review-id': review.id,
+      }}
+      title={active ? '重复单号自动合票' : '重复单号待确认'}
+      detail={`${review.market ?? '市场未提供'} · ${numberLabel} ${review.ticketNo} · ${review.tickets.length} 段记录`}
+      action={(
+        <button type="button" className={actionButtonClassName} aria-expanded={expanded} onClick={onToggle}>
+          {expanded ? '收起' : active ? '查看合票范围' : '对照货票'}
+        </button>
+      )}
+    >
+      {expanded ? (
+        <div className={styles.reviewComparison}>
+          <div className={styles.reviewGrid}>
+            {review.tickets.map((ticket) => (
+              <div className={styles.reviewSide} key={ticket.sourceRowStart}>
+                <h3>飞书第 {ticket.sourceRowStart}{ticket.sourceRowEnd > ticket.sourceRowStart ? `–${ticket.sourceRowEnd}` : ''} 行</h3>
+                <div className={styles.reviewTicket} data-testid="shipment-duplicate-segment">
+                  <div className={styles.reviewTicketHead}>
+                    <strong>{review.market ?? '市场未提供'}</strong>
+                    <span>{shipmentStatusLabel(ticket.statusClass)}</span>
+                  </div>
+                  {ticket.purchaseOrder ? <p className={styles.reviewTicketMeta}>采购单号 {ticket.purchaseOrder}</p> : null}
+                  <p className={`${styles.reviewTicketMeta} ${styles.reviewSourceText}`}>
+                    运单号 {ticket.waybillsText ?? '未填写'}
+                  </p>
+                  {ticket.transportText ? (
+                    <p className={`${styles.reviewTicketMeta} ${styles.reviewSourceText}`}>运输进度 {ticket.transportText}</p>
+                  ) : null}
+                  {ticket.arrivalText ? (
+                    <p className={`${styles.reviewTicketMeta} ${styles.reviewSourceText}`}>到货说明 {ticket.arrivalText}</p>
+                  ) : null}
+                  <ul className={styles.reviewItems} aria-label="商品及发货数量">
+                    {ticket.items.map((item) => (
+                      <li key={item.sourceRow}>
+                        <span>{item.productNameRaw}</span>
+                        <span>{item.shippedQuantity.toLocaleString('zh-CN')}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className={styles.reviewActions}>
+            <button
+              type="button"
+              className={actionButtonClassName}
+              onClick={onDecision}
+              disabled={disabled}
+              data-testid={active ? 'shipment-duplicate-revoke' : 'shipment-duplicate-confirm'}
+            >
+              {busy ? '正在重新同步' : active ? '撤销自动合票' : '确认为同一票，以后自动合并'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </PendingItem>
+  );
+}
+
 /**
  * 「待复核」入口 + 复核弹窗（同步卡 / 物流在途页共用同一组件）。
  *
@@ -104,6 +190,7 @@ export function ShipmentGroupingReviewEntry({
   const [open, setOpen] = useState(false);
   const [expandedReviewId, setExpandedReviewId] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [refreshing, startRefresh] = useTransition();
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -115,6 +202,9 @@ export function ShipmentGroupingReviewEntry({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const scrollRef = useRef(0);
   const pending = (reviews?.pending ?? []).filter((review) => !savedIds.includes(review.id));
+  const duplicatePending = reviews?.duplicateReviews?.pending ?? [];
+  const duplicateActive = reviews?.duplicateReviews?.active ?? [];
+  const pendingCount = pending.length + duplicatePending.length;
   // 服务端 props 的 activeOverrides 与本地新增行按 reviewId 去重；已恢复的立即隐藏。
   const overrides = mergeActiveOverrides(reviews?.activeOverrides ?? [], localOverrides, restoredIds);
   const localReviewIds = new Set(localOverrides.map((override) => override.reviewId));
@@ -243,7 +333,31 @@ export function ShipmentGroupingReviewEntry({
     }
   }
 
-  const entry = variant === 'custom' && trigger ? trigger(openModal, pending.length) : variant === 'count' ? (
+  async function decideDuplicate(reviewId: string, approved: boolean) {
+    if (busyId || refreshing) return;
+    setBusyId(reviewId);
+    setActionError('');
+    setNotice(null);
+    try {
+      const result = await setShipmentDuplicateDecision(reviewId, approved);
+      if (!result.saved) {
+        setActionError(result.errorMessage ?? '决定保存失败，请刷新后重试。');
+      } else {
+        const savedText = approved ? '已确认自动合票。' : '已撤销自动合票。';
+        setExpandedReviewId('');
+        setNotice(result.refreshOk
+          ? { tone: 'ok', text: approved ? `${savedText}来源已同步。` : savedText }
+          : { tone: 'warn', text: `${savedText}本次同步未完成。${result.errorMessage ?? '请查看同步状态。'}` });
+      }
+      startRefresh(() => router.refresh());
+    } catch {
+      setActionError('请求未完成，请刷新后查看决定及同步状态。');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  const entry = variant === 'custom' && trigger ? trigger(openModal, pendingCount) : variant === 'count' ? (
     <button
       type="button"
       ref={triggerRef}
@@ -253,7 +367,7 @@ export function ShipmentGroupingReviewEntry({
       aria-haspopup="dialog"
       title="打开物流在途待复核"
     >
-      {reviews ? `${pending.length} 项` : '—'}
+      {reviews ? `${pendingCount} 项` : '—'}
     </button>
   ) : (
     <button
@@ -265,7 +379,7 @@ export function ShipmentGroupingReviewEntry({
       aria-haspopup="dialog"
     >
       待复核
-      <span className={styles.reviewCountText} data-testid="shipment-review-count">{pending.length} 项</span>
+      <span className={styles.reviewCountText} data-testid="shipment-review-count">{pendingCount} 项</span>
     </button>
   );
 
@@ -283,7 +397,7 @@ export function ShipmentGroupingReviewEntry({
         >
           <section
             id="shipment-review-dialog"
-            className={`${pendingStyles.dialog} ${styles.reviewModal}${pending.length > 0 ? ` ${styles.reviewModalWithPending}` : ''}`}
+            className={`${pendingStyles.dialog} ${styles.reviewModal}${pendingCount > 0 ? ` ${styles.reviewModalWithPending}` : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="shipment-review-modal-title"
@@ -294,7 +408,7 @@ export function ShipmentGroupingReviewEntry({
                 <h2 id="shipment-review-modal-title" className={pendingStyles.dialogTitle}>物流在途待处理</h2>
                 {reviews && !error ? (
                   <p className={pendingStyles.dialogSub} data-testid="shipment-review-subtitle">
-                    {pending.length} 项待处理
+                    {pendingCount} 项待处理
                   </p>
                 ) : null}
               </div>
@@ -337,10 +451,22 @@ export function ShipmentGroupingReviewEntry({
                 <p className={styles.detailEmpty}>读取中</p>
               ) : (
                 <>
-                  {pending.length === 0 ? (
+                  {pendingCount === 0 ? (
                     <p className={pendingStyles.emptyText} data-testid="shipment-review-empty">暂无待处理事项</p>
                   ) : (
                     <ul className={pendingStyles.groupItems}>
+                      {duplicatePending.map((review) => (
+                        <DuplicateReviewItem
+                          key={review.id}
+                          review={review}
+                          active={false}
+                          expanded={expandedReviewId === review.id}
+                          busy={busyId === review.id}
+                          disabled={Boolean(busyId) || refreshing}
+                          onToggle={() => setExpandedReviewId(expandedReviewId === review.id ? '' : review.id)}
+                          onDecision={() => void decideDuplicate(review.id, true)}
+                        />
+                      ))}
                       {pending.map((review) => {
                         const summary = groupingReviewSummary(review);
                         const expanded = expandedReviewId === review.id;
@@ -409,9 +535,21 @@ export function ShipmentGroupingReviewEntry({
                     </ul>
                   )}
 
-                  {overrides.length > 0 ? (
+                  {overrides.length > 0 || duplicateActive.length > 0 ? (
                     <div className={styles.reviewOverrides} data-testid="shipment-review-overrides">
                       <PendingGroup title="已有人工决定">
+                        {duplicateActive.map((review) => (
+                          <DuplicateReviewItem
+                            key={review.id}
+                            review={review}
+                            active
+                            expanded={expandedReviewId === review.id}
+                            busy={busyId === review.id}
+                            disabled={Boolean(busyId) || refreshing}
+                            onToggle={() => setExpandedReviewId(expandedReviewId === review.id ? '' : review.id)}
+                            onDecision={() => void decideDuplicate(review.id, false)}
+                          />
+                        ))}
                         {overrides.map((override) => {
                           const isLocal = localReviewIds.has(override.reviewId) && !(reviews?.activeOverrides ?? [])
                             .some((server) => server.reviewId === override.reviewId);
