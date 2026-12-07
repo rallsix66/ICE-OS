@@ -404,9 +404,25 @@ async function loadSummaryCards(
  * 汇总 DTO，不组装商品卡片、不读成本，金额权限不会因此被打开。
  */
 export async function getMemberShipmentMarketSource(): Promise<ShipmentMarketSummarySource> {
-  const identity = await requireShipmentReader();
+  return readShipmentMarketSource(await requireShipmentReader());
+}
+
+async function readShipmentMarketSource(identity: DbIdentity): Promise<ShipmentMarketSummarySource> {
   const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
   return normalizeMarketSummary(raw);
+}
+
+/** 当前商品页的在途合计，沿用成员物流市场和每票发货时点的价格。 */
+export async function getShipmentSummaryForProducts(
+  identity: DbIdentity,
+  products: ReadonlyArray<{ itemId: string; iceCode: string | null; nameCn: string }>,
+  showValue: boolean,
+): Promise<ShipmentMarketSummaryDto> {
+  const source = await readShipmentMarketSource(identity);
+  const cards = new Map(products.map((product) => [product.itemId, buildShipmentProductCard(null, null, product)]));
+  const items = source.items.filter((item) => item.productId !== null && cards.has(item.productId));
+  const selected = await attachSummaryPricing(identity, { ...source, items }, showValue);
+  return buildShipmentMarketSummary(selected, cards);
 }
 
 /** 商品汇总批量取已关联的在途数量。报价只读取当前弹窗商品，权限与物流在途页一致。 */
@@ -417,8 +433,7 @@ export async function getInventoryProductTransit(
   showValue: boolean,
   authorizedMarkets?: readonly string[],
 ): Promise<InventoryProductTransit> {
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
-  const source = normalizeMarketSummary(raw);
+  const source = await readShipmentMarketSource(identity);
   const selected = new Set(itemIds);
   const items = source.items.filter((item) => item.productId && selected.has(item.productId));
   if (!detailItemId || !showValue || !source.latestReadAt) {

@@ -218,6 +218,11 @@ const DEPENDENT_SQL = [
     requires: ['catalog.inventory_run_row'],
     requiresFunctions: ['catalog.read_inventory_sale_forecasts(uuid[])', 'catalog.read_inventory_warehouse_rows(text,text,text)'],
   },
+  {
+    path: 'db/catalog/066_integration_calls.sql',
+    requires: [],
+    requiresFunctions: ['catalog.is_admin()'],
+  },
 ];
 
 async function applyCatalogSql(run) {

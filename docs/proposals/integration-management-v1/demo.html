@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>接口管理 · ICEOS 本地演示</title>
+  <link rel="stylesheet" href="./demo.css">
+  <script src="./demo.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="mast-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">i</span>ICEOS</div>
+      <span class="mast-line"></span>
+      <nav class="primary-nav" aria-label="工作台一级导航">
+        <a href="#integrations" data-primary="integrations" aria-current="page">接口管理</a>
+        <a href="#operations/calls" data-primary="operations">操作记录</a>
+      </nav>
+      <span class="prototype"><span aria-hidden="true"></span>本地演示</span>
+    </div>
+  </header>
+  <main>
+    <div class="breadcrumbs">工作台 <b aria-hidden="true">›</b> <strong id="breadcrumb-current">接口管理 › REST API</strong></div>
+    <header class="hero">
+      <div class="hero-copy"><h1 id="page-title">REST API</h1>
+        <p id="page-description">按标准货号或页码查询商品的国内、海外和在途库存，以及授权可见的货值。</p>
+      </div>
+    </header>
+    <div class="toolbar" id="integration-toolbar">
+      <nav class="views" aria-label="接口管理视图">
+        <a class="view active" href="#integrations/rest" data-view="rest" aria-current="page"><span class="text-icon" aria-hidden="true">{ }</span>REST API</a>
+        <a class="view" href="#integrations/mcp" data-view="mcp"><span class="text-icon" aria-hidden="true">⌘</span>MCP 工具</a>
+      </nav>
+      <label class="scenario">模拟授权
+        <select id="scenario">
+          <option value="full" selected>完整库存与货值</option>
+          <option value="limited">仅海外数量</option>
+          <option value="unconfigured">接入未就绪</option>
+        </select>
+      </label>
+    </div>
+    <nav id="operations-nav" class="operations-nav" aria-label="操作记录栏目" hidden>
+      <a href="#operations/calls" aria-current="page">接口调用</a>
+    </nav>
+
+    <section data-panel="rest" aria-label="REST API">
+      <div class="detail-layout">
+        <article class="card access-contract">
+          <div class="card-head"><h2>开放内容与权限</h2><span class="role-tag">只读 · 模拟授权</span></div>
+          <div class="code-head"><span class="method">GET</span><strong>商品库存查询</strong><button class="copy" data-copy="rest-path">复制地址</button></div>
+          <pre id="rest-path" class="path">http://127.0.0.1:3018/api/integrations/crm/v1/product-inventory</pre>
+          <p>REST 响应的 products 数组按商品列出国内实物、海外实物和剩余在途库存。</p>
+          <div class="perm-table"><table><thead><tr><th>数据内容</th><th>结果字段</th><th>查看</th><th>货值</th><th>可读范围</th></tr></thead><tbody data-permission-body></tbody></table></div>
+          <p class="scope-note" data-scope-note></p>
+          <details class="disclosure field-guide">
+            <summary><span class="disclosure-icon fields-icon" aria-hidden="true"></span>返回字段说明</summary>
+            <dl class="field-definitions">
+              <div><dt><code>quantity</code></dt><dd>该库存来源的数量。</dd></div>
+              <div><dt><code>valueCny</code></dt><dd>人民币估算货值，仅在拥有该来源的金额权限时返回。</dd></div>
+              <div><dt><code>status</code> <code>valueStatus</code></dt><dd>分别表示数量和货值的完整性。<code>known</code> 为已知，<code>partial</code> 为已知小计，<code>unknown</code> 为待核。</dd></div>
+              <div><dt><code>fileDates</code> <code>observedAt</code></dt><dd>国内库存显示快照文件日期，海外和在途库存显示各自的观测时间。</dd></div>
+            </dl>
+          </details>
+        </article>
+        <article class="card simulator">
+          <div class="card-head"><h2>试查商品</h2><span class="role-tag">模拟调用</span></div>
+          <p>输入示例货号，查看当前授权范围内的库存和人民币货值。</p>
+          <form data-query-form="rest"><label>标准货号<input name="iceCode" value="DEMO001" placeholder="留空按页读取" maxlength="50"></label><label class="page-label">页码<input name="page" type="number" value="1" min="1" max="2147483647" required></label><button class="primary" type="submit">查询商品</button></form>
+          <div class="code-head"><strong>商品查询结果</strong><span class="result-status" data-result-status="rest" aria-live="polite"></span></div>
+          <div class="human-result" data-human-result="rest"></div>
+          <div class="receipt"><span data-receipt="rest"></span><a class="text-link" data-result-link="rest" hidden>查看本次调用记录 →</a></div>
+          <details class="disclosure raw">
+            <summary><span class="disclosure-icon" aria-hidden="true">{ }</span>查看原始返回</summary>
+            <pre class="response" data-result="rest" tabindex="0"></pre>
+          </details>
+        </article>
+        <article class="card connection-guide">
+          <div class="card-head"><h2>REST 接入说明</h2></div>
+          <div class="code-head"><strong>请求示例</strong><button class="copy" data-copy="rest-curl">复制示例</button></div>
+          <pre id="rest-curl" class="code-block">curl --get "$ICEOS_URL/api/integrations/crm/v1/product-inventory" \
+  -H "Authorization: Bearer $ICEOS_CRM_API_TOKEN" \
+  --data-urlencode "iceCode=DEMO001"</pre>
+          <dl class="fields"><div><dt>iceCode</dt><dd>完整货号，区分大小写，留空时按页读取。</dd></div><div><dt>page</dt><dd>默认第 1 页，每页最多 50 个商品。</dd></div></dl>
+        </article>
+      </div>
+    </section>
+    <section data-panel="mcp" hidden aria-label="MCP 工具">
+      <div class="detail-layout">
+        <article class="card access-contract">
+          <div class="card-head"><h2>开放内容与权限</h2><span class="role-tag">只读 · 模拟授权</span></div>
+          <div class="code-head"><span class="method post">POST</span><strong>MCP 服务地址</strong><button class="copy" data-copy="mcp-path">复制地址</button></div>
+          <pre id="mcp-path" class="path">http://127.0.0.1:3018/api/integrations/mcp</pre>
+          <p>工具 <code>get_product_inventory</code> 在 <code>structuredContent.products</code> 中按商品返回国内实物、海外实物和剩余在途库存。</p>
+          <div class="perm-table"><table><thead><tr><th>数据内容</th><th>结果字段</th><th>查看</th><th>货值</th><th>可读范围</th></tr></thead><tbody data-permission-body></tbody></table></div>
+          <p class="scope-note" data-scope-note></p>
+          <details class="disclosure field-guide">
+            <summary><span class="disclosure-icon fields-icon" aria-hidden="true"></span>返回字段说明</summary>
+            <dl class="field-definitions">
+              <div><dt><code>quantity</code></dt><dd>该库存来源的数量。</dd></div>
+              <div><dt><code>valueCny</code></dt><dd>人民币估算货值，仅在拥有该来源的金额权限时返回。</dd></div>
+              <div><dt><code>status</code> <code>valueStatus</code></dt><dd>分别表示数量和货值的完整性。<code>known</code> 为已知，<code>partial</code> 为已知小计，<code>unknown</code> 为待核。</dd></div>
+              <div><dt><code>fileDates</code> <code>observedAt</code></dt><dd>国内库存显示快照文件日期，海外和在途库存显示各自的观测时间。</dd></div>
+            </dl>
+          </details>
+        </article>
+        <article class="card simulator">
+          <div class="card-head"><h2>试用库存工具</h2><span class="role-tag">模拟调用</span></div>
+          <p>调用 <code>get_product_inventory</code> 查看当前授权范围内的商品。</p>
+          <form data-query-form="mcp"><label>标准货号<input name="iceCode" value="DEMO001" placeholder="留空按页读取" maxlength="50"></label><label class="page-label">页码<input name="page" type="number" value="1" min="1" max="2147483647" required></label><button class="primary" type="submit">调用工具</button></form>
+          <div class="code-head"><strong>商品查询结果</strong><span class="result-status" data-result-status="mcp" aria-live="polite"></span></div>
+          <div class="human-result" data-human-result="mcp"></div>
+          <div class="receipt"><span data-receipt="mcp"></span><a class="text-link" data-result-link="mcp" hidden>查看本次调用记录 →</a></div>
+          <details class="disclosure raw">
+            <summary><span class="disclosure-icon" aria-hidden="true">{ }</span>查看原始返回</summary>
+            <pre class="response" data-result="mcp" tabindex="0"></pre>
+          </details>
+        </article>
+        <article class="card connection-guide">
+          <div class="card-head"><h2>MCP 接入说明</h2></div>
+          <div class="code-head"><strong>Codex 配置示例</strong><button class="copy" data-copy="mcp-config">复制配置</button></div>
+          <pre id="mcp-config" class="code-block">[mcp_servers.iceos_inventory]
+url = "https://iceos.example.com/api/integrations/mcp"
+bearer_token_env_var = "ICEOS_CRM_API_TOKEN"</pre>
+          <p class="muted">使用已开通的 ICEOS 域名，令牌由客户端环境变量提供。</p>
+          <div class="code-head"><strong>工具目录</strong><span class="quiet-label">tools/list</span></div>
+          <p class="single-tool"><code>get_product_inventory</code></p>
+          <p>可以这样问：“查 DEMO001 的国内、海外和在途库存及货值。”</p>
+        </article>
+      </div>
+    </section>
+    <section data-panel="calls" hidden aria-label="接口调用列表">
+      <article class="card calls">
+        <div class="card-head"><h2>接口调用</h2><span class="quiet-label" id="calls-count">0 条</span></div>
+        <div class="log-scroll"><table class="log-table"><thead><tr><th>调用时间</th><th>来源</th><th>方式</th><th>查询对象</th><th>结果</th><th>详情</th></tr></thead><tbody id="calls-body"></tbody></table></div>
+        <div id="calls-empty" class="empty-log"><strong>当前演示尚无调用</strong><p>在 REST API 或 MCP 服务页发起试查后，可以在这里查看记录。</p><a href="#integrations/rest" class="text-link">去查商品 →</a></div>
+      </article>
+    </section>
+    <section data-panel="call-detail" hidden aria-label="接口调用详情">
+      <div class="record-nav"><a href="#operations/calls" class="text-link">← 返回接口调用列表</a></div>
+      <article class="card log-detail">
+        <div class="card-head"><h2 id="record-title">调用详情</h2><span class="role-tag">模拟记录</span></div>
+        <dl id="record-detail" class="audit-fields"></dl>
+        <a id="return-query" class="text-link" href="#integrations/rest">返回商品查询 →</a>
+      </article>
+    </section>
+    <footer><span><i></i> 本地交互演示 · 使用模拟商品与调用记录</span><span>ICEOS 管理工作台</span></footer>
+  </main>
+</body>
+</html>

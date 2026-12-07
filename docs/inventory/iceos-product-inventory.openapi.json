@@ -1,0 +1,300 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ICEOS 商品库存 REST API",
+    "version": "1.0.0",
+    "description": "按已发布商品查询专用成员授权范围内的国内实物、海外实物、剩余在途库存及对应的人民币估算货值。接口只读。"
+  },
+  "servers": [
+    {
+      "url": "https://iceos.example.com",
+      "description": "示例地址，导入后改为 ICEOS 管理员提供的站点地址。"
+    }
+  ],
+  "paths": {
+    "/api/integrations/crm/v1/product-inventory": {
+      "get": {
+        "operationId": "getProductInventory",
+        "summary": "查询商品库存及货值",
+        "description": "按单品或分页读取。重复参数或未知参数会返回 HTTP 400。",
+        "security": [{ "IceosBearer": [] }],
+        "parameters": [
+          {
+            "name": "iceCode",
+            "in": "query",
+            "description": "标准货号。服务端去除首尾空白后按大小写精确匹配。省略时分页读取全部已发布商品。",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 50 },
+            "example": "DEMO001"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "从 1 开始。使用普通十进制整数，不带前导零或符号。每页最多 50 款。按货号查询时，命中商品出现在第 1 页。",
+            "schema": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 2147483647, "default": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功。无匹配商品或页码超出范围时，products 为空数组。",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateNoStore" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/InventoryPage" },
+                "examples": {
+                  "allSources": {
+                    "summary": "三个来源的数量与货值均已授权。商品及数值为示例。",
+                    "value": {
+                      "page": 1,
+                      "pageSize": 50,
+                      "total": 1,
+                      "products": [
+                        {
+                          "itemId": "24150400-9763-40a6-9a11-2f9871b81246",
+                          "iceCode": "DEMO001",
+                          "nameCn": "示例商品",
+                          "domestic": {
+                            "quantity": 0,
+                            "status": "known",
+                            "valueCny": "0",
+                            "valueStatus": "known",
+                            "fileDates": ["2026-12-05"]
+                          },
+                          "overseas": {
+                            "quantity": 12,
+                            "status": "known",
+                            "valueCny": "36",
+                            "valueStatus": "known",
+                            "unit": "件",
+                            "unitConflict": false,
+                            "observedAt": "2026-12-07T01:00:00Z"
+                          },
+                          "inTransit": {
+                            "quantity": 5,
+                            "status": "known",
+                            "valueCny": "14.5",
+                            "valueStatus": "known",
+                            "observedAt": "2026-12-07T01:05:00Z"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "overseasQuantityOnly": {
+                    "summary": "仅授权海外数量，已知小计为 12 件。",
+                    "value": {
+                      "page": 1,
+                      "pageSize": 50,
+                      "total": 1,
+                      "products": [
+                        {
+                          "itemId": "24150400-9763-40a6-9a11-2f9871b81246",
+                          "iceCode": "DEMO001",
+                          "nameCn": "示例商品",
+                          "overseas": {
+                            "quantity": 12,
+                            "status": "partial",
+                            "unit": "件",
+                            "unitConflict": false,
+                            "observedAt": "2026-12-07T01:00:00Z"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "authorizedButUnknown": {
+                    "summary": "已授权在途数量和货值，快照尚不可用。",
+                    "value": {
+                      "page": 1,
+                      "pageSize": 50,
+                      "total": 1,
+                      "products": [
+                        {
+                          "itemId": "24150400-9763-40a6-9a11-2f9871b81246",
+                          "iceCode": "DEMO001",
+                          "nameCn": "示例商品",
+                          "inTransit": {
+                            "quantity": null,
+                            "status": "unknown",
+                            "valueCny": null,
+                            "valueStatus": "unknown",
+                            "observedAt": null
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "noMatch": {
+                    "summary": "货号未匹配。",
+                    "value": { "page": 1, "pageSize": 50, "total": 0, "products": [] }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "查询参数无效。检查参数名称、长度、页码以及是否重复传参。",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateNoStore" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "invalid_query" }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少有效的 Bearer 令牌。",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateNoStore" },
+              "WWW-Authenticate": { "schema": { "type": "string", "const": "Bearer realm=\"ICEOS CRM\"" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "unauthorized" }
+              }
+            }
+          },
+          "403": {
+            "description": "专用成员当前无权读取接口。",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateNoStore" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "forbidden" }
+              }
+            }
+          },
+          "503": {
+            "description": "服务尚未配置或查询暂时不可用。",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateNoStore" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "service_unavailable" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "IceosBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "使用 ICEOS 管理员发放的服务令牌。接口按绑定的启用普通成员权限返回数据。"
+      }
+    },
+    "headers": {
+      "PrivateNoStore": { "schema": { "type": "string", "const": "private, no-store" } }
+    },
+    "schemas": {
+      "InventoryPage": {
+        "type": "object",
+        "required": ["page", "pageSize", "total", "products"],
+        "properties": {
+          "page": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "pageSize": { "type": "integer", "const": 50 },
+          "total": { "type": "integer", "minimum": 0, "description": "本次查询命中的商品总数。" },
+          "products": { "type": "array", "maxItems": 50, "items": { "$ref": "#/components/schemas/ProductInventory" } }
+        }
+      },
+      "ProductInventory": {
+        "type": "object",
+        "required": ["itemId", "iceCode", "nameCn"],
+        "properties": {
+          "itemId": { "type": "string", "format": "uuid", "description": "ICEOS 商品 ID，可用于对接系统保存商品关联。" },
+          "iceCode": { "type": ["string", "null"], "description": "ICEOS 标准货号。尚无货号的商品在分页结果中可以返回 null。" },
+          "nameCn": { "type": "string", "description": "中文商品名称。" },
+          "domestic": { "$ref": "#/components/schemas/DomesticInventory" },
+          "overseas": { "$ref": "#/components/schemas/OverseasInventory" },
+          "inTransit": { "$ref": "#/components/schemas/InTransitInventory" }
+        }
+      },
+      "DataStatus": {
+        "type": "string",
+        "enum": ["known", "partial", "unknown"],
+        "description": "known 表示数值已知，0 为有效数值。partial 表示已知小计。unknown 表示当前没有可报告的数值。"
+      },
+      "InventorySource": {
+        "type": "object",
+        "required": ["quantity", "status"],
+        "properties": {
+          "quantity": { "type": ["number", "null"], "description": "来源数量。无法确定的数量返回 null。" },
+          "status": { "$ref": "#/components/schemas/DataStatus" },
+          "valueCny": {
+            "type": ["string", "null"],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "description": "人民币估算货值。无来源金额权限时省略，已授权但金额未知时返回 null。"
+          },
+          "valueStatus": { "$ref": "#/components/schemas/DataStatus" }
+        },
+        "dependentRequired": {
+          "valueCny": ["valueStatus"],
+          "valueStatus": ["valueCny"]
+        }
+      },
+      "DomesticInventory": {
+        "description": "国内实物库存。无国内库存查看权限时省略整个字段。",
+        "allOf": [
+          { "$ref": "#/components/schemas/InventorySource" },
+          {
+            "type": "object",
+            "required": ["fileDates"],
+            "properties": {
+              "fileDates": {
+                "type": "array",
+                "items": { "type": "string", "format": "date" },
+                "description": "该商品国内库存对应的快照文件日期。"
+              }
+            }
+          }
+        ]
+      },
+      "OverseasInventory": {
+        "description": "专用成员授权海外仓内的实物库存。无海外库存查看权限时省略整个字段。",
+        "allOf": [
+          { "$ref": "#/components/schemas/InventorySource" },
+          {
+            "type": "object",
+            "required": ["unit", "unitConflict", "observedAt"],
+            "properties": {
+              "unit": { "type": ["string", "null"], "description": "只有一个已确定的单位时返回该单位。" },
+              "unitConflict": { "type": "boolean", "description": "是否存在单位冲突。" },
+              "observedAt": { "type": ["string", "null"], "format": "date-time", "description": "该商品最近的海外库存观测时间。" }
+            }
+          }
+        ]
+      },
+      "InTransitInventory": {
+        "description": "专用成员授权物流市场内已关联商品的剩余在途量。无物流在途查看权限时省略整个字段。",
+        "allOf": [
+          { "$ref": "#/components/schemas/InventorySource" },
+          {
+            "type": "object",
+            "required": ["observedAt"],
+            "properties": {
+              "observedAt": { "type": ["string", "null"], "format": "date-time", "description": "最近成功读取的物流快照时间。" }
+            }
+          }
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string", "enum": ["invalid_query", "unauthorized", "forbidden", "service_unavailable"] }
+        }
+      }
+    }
+  }
+}

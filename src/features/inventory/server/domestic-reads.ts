@@ -56,16 +56,21 @@ export async function getInventoryDomesticSnapshot(identity: DbIdentity): Promis
   try {
     const actor = await requireActiveAuth();
     if (actor.id !== identity.profileUserId) return unavailableDomesticSnapshot('当前登录身份与读取身份不一致，未读取国内表格快照');
-    const rawLinks = await callReadRpc<unknown>(identity, 'catalog.read_inventory_domestic_links', []);
-    const cached = isDomesticSourceCached();
-    const source = await loadDomesticSource();
-    return buildDomesticSnapshot({
-      records: source.records,
-      links: normalizeDomesticLinks(rawLinks),
-      sourceRecordsSha256: source.sourceRecordsSha256,
-      cached,
-    });
+    return await getInventoryDomesticSnapshotForIdentity(identity);
   } catch (error) {
     return unavailableDomesticSnapshot(domesticFailureReason(error));
   }
+}
+
+/** 已认证的服务端身份。先由国内库存 RPC 校验权限，再读取冻结文件。 */
+export async function getInventoryDomesticSnapshotForIdentity(identity: DbIdentity): Promise<InventoryDomesticSnapshotDto> {
+  const rawLinks = await callReadRpc<unknown>(identity, 'catalog.read_inventory_domestic_links', []);
+  const cached = isDomesticSourceCached();
+  const source = await loadDomesticSource();
+  return buildDomesticSnapshot({
+    records: source.records,
+    links: normalizeDomesticLinks(rawLinks),
+    sourceRecordsSha256: source.sourceRecordsSha256,
+    cached,
+  });
 }

@@ -13,6 +13,7 @@ import {
 import { priorPreviewAction } from './preview-start-prior-action.mjs';
 import { applyCatalogIncrements } from './apply-catalog-increments.mjs';
 import { mergePreviewNodeOptions } from './merge-preview-node-options.mjs';
+import { crmWebEnv } from './preview-operating-config.mjs';
 import {
   readBuildId,
   validateReadyRecord,
@@ -132,6 +133,7 @@ const preload = path.join(REPO_ROOT, 'scripts/p0-02/loopback-network-preload.cjs
 const launcher = path.join(REPO_ROOT, 'scripts/catalog/catalog-next-preview-dev.mjs');
 const env = safeEnv({
   ...envJson,
+  ...crmWebEnv(),
   PORT: String(port),
   HOSTNAME: '127.0.0.1',
   NODE_ENV: previewMode === 'dev' ? 'development' : 'production',

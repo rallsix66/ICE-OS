@@ -16,6 +16,8 @@ Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js
 
 ## 入口与状态
 
+- **CRM 商品库存 REST 与 MCP（2026-12-07）**：共用服务令牌、成员权限及数据口径，按标准商品读取国内、海外、在途库存及各自货值。见[REST 接入](docs/inventory/crm-product-inventory-api.md)和[MCP 接入](docs/inventory/iceos-inventory-mcp.md)。
+
 - **国内监测与仓库预测（2026-12-07）**：本地 3018 已验证。正式站两个风险榜缺数的原因与恢复条件见[任务记录](docs/tasks/current-task.md#国内库存监测与仓库预测2026-12-07)。
 
 - **页面响应速度第一轮（2026-12-05）**：列表与详情切换、商品库搜索、经营总览与数据同步变更已在本地验证。12 月 7 日确认正式站已发布，性能复测待完成。见[验证记录](docs/tasks/current-task.md#页面响应速度第一轮2026-12-05)。

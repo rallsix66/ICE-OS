@@ -103,7 +103,15 @@ export async function assertLiveInstance(run) {
   } finally { await pool.end(); }
 }
 
-const COPY_ENTRIES = ['src', 'public', 'db', 'scripts', 'tests/catalog', 'docs/catalog', 'package.json', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'eslint.config.mjs', 'components.json', 'vitest.config.catalog.mts', 'playwright.config.catalog.ts'];
+const COPY_ENTRIES = [
+  'src', 'public', 'db', 'scripts', 'tests/catalog', 'docs/catalog',
+  'docs/inventory/iceos-integration-guide.md',
+  'docs/inventory/crm-product-inventory-api.md',
+  'docs/inventory/iceos-inventory-mcp.md',
+  'docs/inventory/iceos-product-inventory.openapi.json',
+  'package.json', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs',
+  'eslint.config.mjs', 'components.json', 'vitest.config.catalog.mts', 'playwright.config.catalog.ts',
+];
 export function collectWorkspaceSourceHashes() {
   const files = {};
   function walk(root, relative = '') {
