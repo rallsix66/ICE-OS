@@ -1,7 +1,8 @@
 /**
  * CI database check: install the current P0-02 + catalog surface into an empty
  * PostgreSQL 17 database, then verify the real app role can read, save through
- * an existing business RPC, read the operation records, and is denied writes.
+ * an existing business RPC, read operation and integration call records, and
+ * is denied unauthorized writes.
  *
  * This is intentionally a temporary-database entry point. It does not use
  * .local, initdb.exe, pg_dump.exe, instance markers, or live business data.
@@ -74,6 +75,7 @@ const CATALOG_SQL = [
   'db/catalog/041_inventory_snapshot_reads.sql',
   'db/catalog/042_operation_records.sql',
   'db/catalog/065_shipment_duplicate_reviews.sql',
+  'db/catalog/066_integration_calls.sql',
 ];
 
 function requireEnv(name) {
@@ -197,7 +199,26 @@ async function main() {
         throw new Error(`CI_DATABASE_OPERATIONS_READ_FAILED:${serialized.slice(0, 400)}`);
       }
 
-      await app.query('SAVEPOINT ci_admin');
+      const insertCall = `INSERT INTO catalog.integration_call
+        (id,protocol,source,ice_code,page,http_status,matched,returned,duration_ms)
+        VALUES ($1,$2,$3,'CI-0001',1,200,1,1,0)`;
+      const managementCallId = crypto.randomUUID();
+      const externalCallId = crypto.randomUUID();
+      await app.query(insertCall, [managementCallId, 'rest', 'management']);
+
+      await setIdentity(app, OPERATOR_ID);
+      await app.query(insertCall, [externalCallId, 'mcp', 'external']);
+      const memberCalls = await app.query('SELECT id FROM catalog.integration_call');
+      if (memberCalls.rowCount !== 0) throw new Error('CI_DATABASE_MEMBER_CALL_READ_ALLOWED');
+      const memberManagementCall = await expectSqlError(
+        app, insertCall, [crypto.randomUUID(), 'rest', 'management'], ['42501'],
+        'CI_DATABASE_MEMBER_MANAGEMENT_CALL',
+      );
+      await setIdentity(app, '');
+      const anonymousExternalCall = await expectSqlError(
+        app, insertCall, [crypto.randomUUID(), 'rest', 'external'], ['42501'],
+        'CI_DATABASE_ANONYMOUS_EXTERNAL_CALL',
+      );
       await setIdentity(app, OPERATOR_ID);
       const denied = await expectSqlError(
         app,
@@ -206,9 +227,16 @@ async function main() {
         ['42501'],
         'CI_DATABASE_UNAUTHORIZED_IDENTITY',
       );
-      await app.query('ROLLBACK TO SAVEPOINT ci_admin');
       await setIdentity(app, ADMIN_ID);
-      await app.query('RELEASE SAVEPOINT ci_admin');
+      const calls = (await app.query(
+        'SELECT id,protocol,source FROM catalog.integration_call WHERE id IN ($1,$2)',
+        [managementCallId, externalCallId],
+      )).rows;
+      if (calls.length !== 2 ||
+          !calls.some((row) => row.id === managementCallId && row.protocol === 'rest' && row.source === 'management') ||
+          !calls.some((row) => row.id === externalCallId && row.protocol === 'mcp' && row.source === 'external')) {
+        throw new Error('CI_DATABASE_ADMIN_CALL_READ_FAILED');
+      }
 
       // A read-only transaction must refuse business writes even for the app role.
       await app.query('COMMIT');
@@ -242,6 +270,12 @@ async function main() {
           appRead: readable.length,
           rpcSaved: saved,
           operationsTotal: operations.total,
+          integrationCalls: {
+            adminRows: calls.length,
+            memberRows: memberCalls.rowCount,
+            memberManagementDenied: memberManagementCall.code,
+            anonymousExternalDenied: anonymousExternalCall.code,
+          },
           unauthorizedIdentity: denied.code,
           readOnlyWrite: writeDenied.code,
         },

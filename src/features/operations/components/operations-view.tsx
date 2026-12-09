@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronDown, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, PageHeading, StatusDot } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
@@ -19,6 +19,7 @@ import {
 } from '../model';
 import type { OperationRecordDto, OperationRecordsPageDto } from '../types';
 import { OperationsFilters } from './operations-filters';
+import { OperationsSections } from './operations-sections';
 import { OperationRecordDetail } from './operation-record-detail';
 import styles from './operations.module.css';
 
@@ -26,7 +27,7 @@ import styles from './operations.module.css';
  * 操作记录页（只读）。
  *
  * 视觉与「商品库存」「物流在途」共用同一套 ICE v4 数据面：
- * 标题 → 记录说明 → 类别页签 → 工具栏 → 列表面板（分页固定在面板底部）。
+ * 标题 → 操作记录页签 → 类别页签 → 工具栏 → 列表面板（分页固定在面板底部）。
  * 每条默认显示 时间/账号、业务对象与动作、处理结果；
  * 展开后先看字段变化与业务变化，再按商品追溯；批次号/快照/请求号收进「来源信息」。
  * 所有筛选与页码都在 URL 里：刷新、返回、直接链接都还原同一份结果。
@@ -56,20 +57,7 @@ export function OperationsView({
         actions={<StatusDot tone="neutral">只读</StatusDot>}
       />
 
-      <div className={styles.guideRow}>
-        <details className={styles.guide} data-testid="operation-guide">
-          <summary>
-            <Info size={13} strokeWidth={1.9} aria-hidden />
-            <span>记录说明</span>
-            <ChevronDown className={styles.guideChevron} size={13} strokeWidth={2} aria-hidden />
-          </summary>
-          <div className={styles.guideBody}>
-            <p>这里汇总商品资料、库存对应、物流与权限设置中<strong>已经保存的人工处理</strong>，按处理时间倒序。后台自动同步不在这里：同步结果看「数据同步」，库存历史数量看「商品库存 → 历史快照」。</p>
-            <p><strong>记录账号</strong>是写入这条记录时使用的账号，不一定是实际点击的人。历史行没有保存的内容显示「历史未保存 / 未提供」，不用当前商品或货票数据反推。</p>
-            <p>关键词匹配货号、商品名称、来源 SKU、货票号与批次号；日期按北京时间自然日，可只填开始或只填结束。</p>
-          </div>
-        </details>
-      </div>
+      <OperationsSections current="business" />
 
       <div className={styles.listControls}>
         <nav className={styles.tabs} aria-label="按业务类别筛选" data-testid="operation-category-tabs">
@@ -141,7 +129,7 @@ export function OperationsView({
             <span>处理结果</span>
             <span>详情</span>
           </div>
-          <div className={styles.listScroll}>
+          <div className={styles.listScroll} data-workspace-scroll>
             {page.rows.map((record) => <OperationRecord key={record.id} record={record} />)}
           </div>
           {range && page.total > 0 && !failed ? (
@@ -260,6 +248,7 @@ function OperationRecord({ record }: { record: OperationRecordDto }) {
       data-action={record.action}
       data-category={record.category}
       data-record-id={record.id}
+      data-workspace-detail={record.id}
     >
       <summary className={styles.recordSummary}>
         <span className={styles.timeCell} data-testid="operation-record-time">

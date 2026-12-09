@@ -16,7 +16,9 @@ Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js
 
 ## 入口与状态
 
-- **物流在途重复单号（2026-12-07）**　管理员在「待处理」确认同号分段，随后立即重读飞书。手动与定时读取共用合票决定。见[任务记录](docs/tasks/current-task.md#物流在途重复单号2026-12-07)。
+- **物流在途重复单号（2026-12-07）**：管理员在「待处理」确认同号分段，随后立即重读飞书。手动与定时读取共用合票决定。见[任务记录](docs/tasks/current-task.md#物流在途重复单号2026-12-07)。
+
+- **CRM 商品库存 REST 与 MCP（2026-12-07）**：共用服务令牌、成员权限及数据口径，按标准商品读取国内、海外、在途库存及各自货值。见[REST 接入](docs/inventory/crm-product-inventory-api.md)和[MCP 接入](docs/inventory/iceos-inventory-mcp.md)。
 
 - **国内监测与仓库预测（2026-12-07）**：本地 3018 已验证。正式站两个风险榜缺数的原因与恢复条件见[任务记录](docs/tasks/current-task.md#国内库存监测与仓库预测2026-12-07)。
 

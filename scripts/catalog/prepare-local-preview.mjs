@@ -223,6 +223,11 @@ const DEPENDENT_SQL = [
     requires: ['catalog.shipment', 'catalog.shipment_item'],
     requiresFunctions: ['catalog.shipment_effective_status_class(uuid)', 'catalog.shipment_worker_role_allowed()'],
   },
+  {
+    path: 'db/catalog/066_integration_calls.sql',
+    requires: [],
+    requiresFunctions: ['catalog.is_admin()'],
+  },
 ];
 
 async function applyCatalogSql(run) {
