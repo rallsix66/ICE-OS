@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { ArrowRight, FileSpreadsheet, RefreshCw } from 'lucide-react';
 import syncStyles from '@/features/inventory/components/sync-view.module.css';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
@@ -11,6 +12,7 @@ import type { Tone } from '@/features/inventory/model';
 import { formatTimestamp, shipmentFailureReason } from '../model';
 import type { ShipmentRefreshResultDto, ShipmentSourceStatusDto } from '../types';
 import { refreshShipmentSource } from '../server/actions';
+import { invalidateShipmentViews } from './shipment-read-views';
 
 /**
  * 「数据同步」里的飞书 · 物流在途来源卡（第十七轮：来源卡只保留来源状态与来源操作）。
@@ -40,6 +42,8 @@ export function ShipmentSyncSource({
     try {
       const next = await refreshShipmentSource();
       setResult(next);
+      invalidateWorkspaceReadViews('/dashboard/sync');
+      if (next.ok) invalidateShipmentViews();
       router.refresh();
     } catch {
       setLocalError('刷新失败：网络或传输异常');

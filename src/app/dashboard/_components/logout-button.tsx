@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { LogOut } from 'lucide-react';
 import shellStyles from '@/ui/ice-v4/shell.module.css';
 
-export function LogoutButton() {
+export function LogoutButton({ onLogout }: { onLogout?: () => void }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,6 +19,7 @@ export function LogoutButton() {
     setLoading(true);
     setError(null);
     try {
+      onLogout?.();
       clearDetailCache();
       const authClient = createClient();
       const { error: signOutError } = await authClient.auth.signOut();

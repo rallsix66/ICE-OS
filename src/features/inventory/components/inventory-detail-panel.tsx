@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { X, Pencil } from 'lucide-react';
 import { Disclosure, StatusDot } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
 import styles from './inventory.module.css';
@@ -34,6 +35,7 @@ import {
 } from '../model';
 import type {
   InventoryDomesticRowDto,
+  InventoryProductDomesticCellDto,
   InventoryItemDetailDto,
   InventoryItemMappingDto,
   InventoryItemWarehouseDto,
@@ -44,6 +46,7 @@ import type {
 } from '../types';
 import type { InventoryDetailTarget } from './detail-context';
 import { executeBindingWrite } from './binding-write';
+import { readInventoryProductHistoryAction } from '../server/product-detail-action';
 import {
   confirmInventoryMappingsAction,
   getSourceBindingAction,
@@ -170,6 +173,7 @@ function BindingEditor({
     }
     if (result.tone === 'ok') {
       // 绑定已更新；数量仍等下一次完整成功批次采用，不显示为已计入。
+      invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard/catalog', '/dashboard', '/dashboard/operations');
       onSaved('已更换绑定，库存待同步');
       router.refresh();
       return;
@@ -579,6 +583,22 @@ function BatchHistory({ history }: { history: InventoryItemDetailDto['history'] 
   );
 }
 
+function LazyProductHistory({ search }: { search: string }) {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof readInventoryProductHistoryAction>> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void readInventoryProductHistoryAction(search).then((next) => {
+      if (!cancelled) setResult(next);
+    }, () => {
+      if (!cancelled) setResult({ ok: false, error: '来源批次读取失败' });
+    });
+    return () => { cancelled = true; };
+  }, [search]);
+  if (!result) return <p className={styles.detailLoading}>正在读取来源批次…</p>;
+  if (result.ok) return <BatchHistory history={result.history} />;
+  return <p className={styles.inlineError} data-testid="inventory-detail-error">读取失败：{result.error}</p>;
+}
+
 /** 商品汇总详情：具体仓库/SKU 行上的“绑定/更换商品”编辑按钮 + 行内编辑器。 */
 function DetailItemRow({
   row,
@@ -845,6 +865,9 @@ function ProductDetail({
   productTransit = null,
   showTransit = false,
   showTransitValue = false,
+  preview,
+  detailLoading,
+  onRetry,
 }: {
   detail: InventoryItemDetailDto | null;
   itemError: string | null;
@@ -861,6 +884,9 @@ function ProductDetail({
   productTransit?: InventoryProductTransit | null;
   showTransit?: boolean;
   showTransitValue?: boolean;
+  preview?: { domestic: InventoryProductDomesticCellDto | null; overseas: string | undefined } | null;
+  detailLoading?: boolean;
+  onRetry?: () => void;
 }) {
   const includeOverseas = query.source !== 'domestic';
   const totals = detail ? detailTotalsDisplay(detail) : null;
@@ -884,6 +910,7 @@ function ProductDetail({
         </p>
       );
     }
+    if (detailLoading) return <p className={styles.detailLoading}>正在读取来源批次…</p>;
     return <BatchHistory history={history} />;
   }
 
@@ -972,7 +999,7 @@ function ProductDetail({
     : '';
   const totalLabel = totals?.unitConflict ? '多单位' : '已知合计';
   const marketTitle = query.market === 'all' ? '海外' : query.market === UNKNOWN_MARKET_TOKEN ? '市场待确认' : marketLabel(query.market);
-  const domesticStock = includeDomestic ? buildDomesticCell(domesticRows) : null;
+  const domesticStock = includeDomestic ? preview?.domestic ?? buildDomesticCell(domesticRows) : null;
   const transitQuantity = productTransitQuantity(productTransit, query.item, query.market);
 
   return (
@@ -980,7 +1007,7 @@ function ProductDetail({
       {summaryDetail ? (
         <dl className={styles.productDetailStats}>
           {includeDomestic ? <div><dt>国内实物</dt><dd>{domesticStock ? domesticCellQuantity(domesticStock) : '—'}</dd></div> : null}
-          {includeOverseas ? <div><dt>{marketTitle}实物</dt><dd>{totals ? `${totals.subtotalText}${unitSuffix}` : '—'}</dd></div> : null}
+          {includeOverseas ? <div><dt>{marketTitle}实物</dt><dd>{totals ? `${totals.subtotalText}${unitSuffix}` : preview?.overseas ?? '—'}</dd></div> : null}
           {showTransit ? (
             <div>
               <dt>{query.market === 'all' ? '' : marketTitle}在途数量</dt>
@@ -1003,7 +1030,7 @@ function ProductDetail({
           <button
             type="button"
             className={styles.secondaryButton}
-            onClick={() => router.refresh()}
+            onClick={onRetry ?? (() => router.refresh())}
             data-testid="inventory-detail-retry"
           >
             重试
@@ -1123,8 +1150,8 @@ function ProductDetail({
         </>
       ) : null}
 
-      {summaryDetail && showTransit ? <ProductTransitTickets transit={productTransit} market={query.market} showValue={showTransitValue} /> : null}
-      {includeDomestic ? (
+      {summaryDetail && showTransit && !detailLoading ? <ProductTransitTickets transit={productTransit} market={query.market} showValue={showTransitValue} /> : null}
+      {includeDomestic && !detailLoading ? (
         <Disclosure
           summary="聚水潭（国内快照）"
           count={`${domesticRows.length} 条`}
@@ -1154,6 +1181,10 @@ export function InventoryDetailPanel({
   showTransit,
   showTransitValue,
   productUnitCost,
+  detailSearch,
+  preview,
+  detailLoading,
+  onRetry,
   viewer,
   pendingLocked,
   onClose,
@@ -1177,13 +1208,16 @@ export function InventoryDetailPanel({
   showTransit: boolean;
   showTransitValue: boolean;
   productUnitCost: string | null;
+  detailSearch: string;
+  preview?: { domestic: InventoryProductDomesticCellDto | null; overseas: string | undefined } | null;
+  detailLoading?: boolean;
+  onRetry?: () => void;
   viewer: BindingViewer | null;
   pendingLocked: boolean;
   onClose: () => void;
 }) {
   /* R15：库存明细｜来源批次两个页签；切目标（换仓行/换商品）回到库存明细。 */
   const [section, setSection] = useState<'inventory' | 'source'>('inventory');
-  const router = useRouter();
   const closeButton = useRef<HTMLButtonElement>(null);
   const targetKey = !target ? 'none' : target.kind === 'row' ? `row:${target.row.rowKey}` : `product:${target.itemId}`;
   useEffect(() => {
@@ -1248,11 +1282,16 @@ export function InventoryDetailPanel({
         productTransit={target.kind === 'product' && target.itemId === query.item ? productTransit : null}
         showTransit={showTransit}
         showTransitValue={showTransitValue}
+        preview={preview}
+        detailLoading={detailLoading}
+        onRetry={onRetry}
       />
     );
   /* 来源批次：按仓详情用该行的来源事实；商品汇总详情用该商品最近批次历史（空则一句空态）。 */
   const sourcePanel = row
     ? <RowSourceFacts row={row} />
+    : query.source !== 'domestic' && !displayedItem?.history?.length && !itemError
+      ? <LazyProductHistory key={detailSearch} search={detailSearch} />
     : (
       <ProductDetail
         key={`${target.kind === 'product' ? target.itemId : 'product'}-source`}
@@ -1265,6 +1304,7 @@ export function InventoryDetailPanel({
         viewer={viewer}
         pendingLocked={pendingLocked}
         section="source"
+        detailLoading={detailLoading}
       />
     );
   return (
@@ -1309,9 +1349,9 @@ export function InventoryDetailPanel({
           <nav className={styles.productDetailMarkets} aria-label="查看商品的市场明细">
             {['all', ...markets].map((market) => (
               <button key={market} type="button" className={surface.button} aria-pressed={market === activeMarket}
-                onClick={() => router.replace(buildInventoryRowDetailHref(query, {
+                onClick={() => window.history.replaceState({ iceInventoryDetail: window.history.state?.iceInventoryDetail }, '', buildInventoryRowDetailHref(query, {
                   rowKey: '', itemId: target.itemId, market,
-                }), { scroll: false })}
+                }))}
               >
                 {market === 'all' ? '全部市场' : market === UNKNOWN_MARKET_TOKEN ? '市场待确认' : marketLabel(market)}
               </button>

@@ -340,29 +340,24 @@ export function buildShipmentValueOverview(
   source: ShipmentMarketSummarySource,
   cards: ReadonlyMap<string, ShipmentLinkedProductDto>,
 ): ShipmentValueOverviewDto {
-  const groups = new Map<string, ShipmentMarketSummarySourceItem[]>();
-  for (const item of source.items) {
-    const key = item.market === null ? '\u0000unknown' : `m:${item.market}`;
-    const bucket = groups.get(key) ?? [];
-    bucket.push(item);
-    groups.set(key, bucket);
-  }
-  const rows: Array<ShipmentValueMarketRowDto & { scaled: bigint | null }> = [];
+  return valueOverviewFromMarkets(source, summarizeValueMarkets(source, cards));
+}
+
+type ValueMarketSummary = {
+  market: string | null;
+  scaled: bigint | null;
+  summary: ShipmentMarketSummaryDto;
+};
+
+function valueOverviewFromMarkets(
+  source: ShipmentMarketSummarySource,
+  markets: ValueMarketSummary[],
+): ShipmentValueOverviewDto {
+  const rows: ShipmentValueMarketRowDto[] = [];
   let totalScaled: bigint | null = null;
   let totalPriced = 0;
   let totalExcluded = 0;
-  for (const items of groups.values()) {
-    const market = items[0]!.market;
-    const summary = buildShipmentMarketSummary({
-      market,
-      unknownMarket: market === null,
-      latestReadAt: source.latestReadAt,
-      snapshotId: source.snapshotId,
-      ticketCount: new Set(items.map((item) => item.shipmentId)).size,
-      itemCount: items.length,
-      items,
-    }, cards);
-    const scaled = summary.totalValueCny === null ? null : parseMoney(summary.totalValueCny);
+  for (const { market, scaled, summary } of markets) {
     if (scaled !== null) totalScaled = (totalScaled ?? BigInt(0)) + scaled;
     totalPriced += summary.pricedItemCount;
     totalExcluded += summary.excludedItemCount;
@@ -378,15 +373,8 @@ export function buildShipmentValueOverview(
       quantityPendingCount: summary.quantityPendingCount,
       reviewPendingCount: summary.reviewPendingCount,
       priceMissingItemCount: summary.excludedByReason.priceMissing,
-      scaled,
     });
   }
-  rows.sort((a, b) => {
-    if (a.scaled !== null && b.scaled !== null && a.scaled !== b.scaled) return a.scaled > b.scaled ? -1 : 1;
-    if (a.scaled === null && b.scaled !== null) return 1;
-    if (a.scaled !== null && b.scaled === null) return -1;
-    return (a.market ?? '未提供').localeCompare(b.market ?? '未提供', 'zh-Hans-CN');
-  });
   return {
     latestReadAt: source.latestReadAt,
     snapshotId: source.snapshotId,
@@ -396,19 +384,7 @@ export function buildShipmentValueOverview(
     totalValueCny: totalScaled === null ? null : formatMoney(totalScaled),
     pricedItemCount: totalPriced,
     excludedItemCount: totalExcluded,
-    markets: rows.map((row) => ({
-      market: row.market,
-      unknownMarket: row.unknownMarket,
-      ticketCount: row.ticketCount,
-      itemCount: row.itemCount,
-      totalValueCny: row.totalValueCny,
-      pricedItemCount: row.pricedItemCount,
-      excludedItemCount: row.excludedItemCount,
-      unboundItemCount: row.unboundItemCount,
-      quantityPendingCount: row.quantityPendingCount,
-      reviewPendingCount: row.reviewPendingCount,
-      priceMissingItemCount: row.priceMissingItemCount,
-    })),
+    markets: rows,
   };
 }
 
@@ -427,25 +403,32 @@ export function shipmentMarketGroupKey(item: Pick<ShipmentMarketSummarySourceIte
   return item.market === null ? '__unknown__' : item.market;
 }
 
-interface MarketSourceGroup {
-  market: string | null;
-  unknownMarket: boolean;
-  ticketCount: number;
-  items: ShipmentMarketSummarySourceItem[];
-}
-
-function groupSourceByMarket(source: ShipmentMarketSummarySource): Map<string, MarketSourceGroup> {
-  const groups = new Map<string, MarketSourceGroup>();
+function summarizeValueMarkets(
+  source: ShipmentMarketSummarySource,
+  cards: ReadonlyMap<string, ShipmentLinkedProductDto>,
+): ValueMarketSummary[] {
+  const groups = new Map<string | null, ShipmentMarketSummarySourceItem[]>();
   for (const item of source.items) {
-    const key = shipmentMarketGroupKey(item);
-    let group = groups.get(key);
-    if (!group) {
-      group = { market: item.market === null ? null : item.market, unknownMarket: item.market === null, ticketCount: 0, items: [] };
-      groups.set(key, group);
-    }
-    group.items.push(item);
+    const items = groups.get(item.market);
+    if (items) items.push(item);
+    else groups.set(item.market, [item]);
   }
-  return groups;
+  return [...groups].map(([market, items]) => {
+    const summary = buildShipmentMarketSummary({
+      market,
+      unknownMarket: market === null,
+      latestReadAt: source.latestReadAt,
+      snapshotId: source.snapshotId,
+      ticketCount: ticketCountOf(items),
+      itemCount: items.length,
+      items,
+    }, cards);
+    return {
+      market,
+      scaled: summary.totalValueCny === null ? null : parseMoney(summary.totalValueCny),
+      summary,
+    };
+  }).sort(compareValueRows);
 }
 
 function ticketCountOf(items: readonly ShipmentMarketSummarySourceItem[]): number {
@@ -479,36 +462,21 @@ export function buildShipmentValueMarketDetails(
   source: ShipmentMarketSummarySource,
   cards: ReadonlyMap<string, ShipmentLinkedProductDto>,
 ): ShipmentValueMarketDetailDto[] {
-  const rows = [...groupSourceByMarket(source).values()].map((group) => {
-    const summary = buildShipmentMarketSummary({
-      market: group.market,
-      unknownMarket: group.unknownMarket,
-      latestReadAt: source.latestReadAt,
-      snapshotId: source.snapshotId,
-      ticketCount: ticketCountOf(group.items),
-      itemCount: group.items.length,
-      items: group.items,
-    }, cards);
-    return {
-      scaled: summary.totalValueCny === null ? null : parseMoney(summary.totalValueCny),
-      detail: {
-        market: summary.market,
-        unknownMarket: summary.unknownMarket,
-        ticketCount: summary.ticketCount,
-        itemCount: summary.itemCount,
-        totalValueCny: summary.totalValueCny,
-        pricedItemCount: summary.pricedItemCount,
-        excludedItemCount: summary.excludedItemCount,
-        products: summary.products.map(toValueProductRow),
-        excludedItems: summary.excludedItems,
-      } satisfies ShipmentValueMarketDetailDto,
-    };
-  });
-  rows.sort((a, b) => compareValueRows(
-    { scaled: a.scaled, market: a.detail.market },
-    { scaled: b.scaled, market: b.detail.market },
-  ));
-  return rows.map((row) => row.detail);
+  return valueDetailsFromMarkets(summarizeValueMarkets(source, cards));
+}
+
+function valueDetailsFromMarkets(markets: ValueMarketSummary[]): ShipmentValueMarketDetailDto[] {
+  return markets.map(({ summary }) => ({
+    market: summary.market,
+    unknownMarket: summary.unknownMarket,
+    ticketCount: summary.ticketCount,
+    itemCount: summary.itemCount,
+    totalValueCny: summary.totalValueCny,
+    pricedItemCount: summary.pricedItemCount,
+    excludedItemCount: summary.excludedItemCount,
+    products: summary.products.map(toValueProductRow),
+    excludedItems: summary.excludedItems,
+  }));
 }
 
 /**
@@ -531,6 +499,24 @@ export function buildShipmentMarketSummaryFor(
     itemCount: items.length,
     items,
   }, cards);
+}
+
+/** 汇总页共用一次市场分组及指标计算。 */
+export function buildShipmentValuePageSummary(
+  source: ShipmentMarketSummarySource,
+  cards: ReadonlyMap<string, ShipmentLinkedProductDto>,
+  selectedMarket: string,
+) {
+  const summaries = summarizeValueMarkets(source, cards);
+  const selected = selectedMarket === 'all' || selectedMarket.trim() === ''
+    ? null
+    : summaries.find(({ market }) => market === (selectedMarket === '__unknown__' ? null : selectedMarket))?.summary
+      ?? buildShipmentMarketSummaryFor(source, cards, selectedMarket);
+  return {
+    overview: valueOverviewFromMarkets(source, summaries),
+    markets: valueDetailsFromMarkets(summaries),
+    selected,
+  };
 }
 
 /**

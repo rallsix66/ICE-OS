@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Globe2, RefreshCw, Settings, X } from 'lucide-react';
 import { Checkbox, SelectMenu } from '@/ui/ice-v4/data-surface';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import styles from './sync-view.module.css';
 import { BigSellerLogin } from './bigseller-login';
@@ -132,6 +133,9 @@ export function SyncControls({
         const nextRunId = await pollInventorySyncRun().catch(() => undefined);
         if (cancelled) return;
         if (nextRunId !== activeRunId) {
+          if (nextRunId !== undefined) {
+            invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/sync');
+          }
           startSyncStatusRefresh(() => router.refresh());
           return;
         }
@@ -351,6 +355,7 @@ export function SyncControls({
       setMessage({ text: result.message, tone: TONE_BY_RESULT(result) });
       if (release) {
         setClearConfirm(false);
+        if (result.ok) invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/sync', '/dashboard/operations');
         router.refresh();
         return;
       }

@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cache } from 'react';
 import { requireCatalogAdmin } from '../authorization';
-import { withAppDb } from '@/lib/database/app-db';
+import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import { storePrivateArtifact } from '../evidence-store';
 import { CATALOG_FIELD_LABELS } from '../local-display/field-labels';
 import { formatRecordedAtDisplay } from '../history-display';
@@ -75,7 +75,7 @@ import type {
   SourceOverviewRaw,
   SourceProfileInput,
 } from './server-types';
-import type { ProductSourceCountsDto, ProductSourcePanelDto } from './panel-types';
+import type { ProductSourceCountsDto, ProductSourcePanelDto, ProductSourceSyncStatusDto } from './panel-types';
 import type { CatalogFormulaErrorGroup, CatalogFormulaErrorRow } from '../issues/types';
 
 /** 文件来源固定身份：用户确认的文档/工作表事实 + 真实飞书开放接口只读采集。 */
@@ -1043,6 +1043,44 @@ export interface ProductSourcePendingDto {
   capturedAtDisplay: string;
   originLabel: string;
   captureSummary: string;
+}
+
+/** 同步首页只读采集状态和采用批次。逐款差异读取留给更新弹窗。 */
+export async function getProductSourceSyncStatus(): Promise<ProductSourceSyncStatusDto> {
+  const identity = await requireCatalogAdmin();
+  const readerStatus = readCurrentProductSourceReaderStatus();
+  const summary = await withReadOnlyAppDb(identity, async (client) => {
+    const { rows: [row] } = await client.query<{
+      latestAt: Date | null;
+      latestSourceUrl: string | null;
+      appliedAt: Date | null;
+      capturedAdopted: boolean;
+    }>(`
+      WITH batches AS NOT MATERIALIZED (
+        SELECT b.*
+        FROM catalog.product_source_batch b
+        JOIN catalog.product_source_profile p ON p.id=b.profile_id
+        WHERE p.profile_key=$1
+      ),
+      latest AS (
+        SELECT captured_at, collection->>'url' AS source_url
+        FROM batches ORDER BY captured_at DESC, received_at DESC LIMIT 1
+      )
+      SELECT (SELECT captured_at FROM latest) AS "latestAt",
+        (SELECT source_url FROM latest) AS "latestSourceUrl",
+        (SELECT max(captured_at) FROM batches WHERE status IN ('applied','partial')) AS "appliedAt",
+        EXISTS(SELECT 1 FROM batches WHERE snapshot_key=$2 AND status IN ('applied','partial')) AS "capturedAdopted"
+    `, [SOURCE_PROFILE_KEY, readerStatus?.snapshotKey ?? null]);
+    return row;
+  });
+  const lastReadAt = readerStatus?.lastRunAt
+    ?? (summary.latestSourceUrl === SOURCE_PROFILE.sourceUrl ? summary.latestAt?.toISOString() : null);
+  return {
+    lastReadAtDisplay: lastReadAt ? formatRecordedAtDisplay(lastReadAt) : null,
+    appliedAtDisplay: summary.appliedAt ? formatRecordedAtDisplay(summary.appliedAt.toISOString()) : null,
+    readFailed: readerStatus?.lastResult === 'failed' || Boolean(readerStatus?.errorCode),
+    hasPendingSnapshot: Boolean(readerStatus?.snapshotKey) && !summary.capturedAdopted,
+  };
 }
 
 export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {

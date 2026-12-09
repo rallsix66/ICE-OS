@@ -1,7 +1,7 @@
 /*
  * 操作记录：与「商品库存」「物流在途」「商品库」共用 ICE v4 数据面。
  * 只使用系统变量（--ice-ui-*）与共用控件，不新造配色；
- * 结构同库存页：标题 → 说明 → 页签 → 工具栏 → 面板（列表滚动、分页固定）。
+ * 结构同库存页：标题 → 页签 → 工具栏 → 面板（列表滚动、分页固定）。
  */
 
 .page {
@@ -21,75 +21,11 @@
 }
 
 .page > header,
-.guideRow,
 .listControls,
 .toolbarWrap,
 .filterError,
 .failure {
   flex: none;
-}
-
-/* ---------- 记录说明：默认一行，展开才占空间 ---------- */
-
-.guide {
-  min-width: 0;
-}
-
-.guide summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 0;
-  color: var(--ice-ui-muted);
-  font-size: var(--ice-ui-meta-size);
-  list-style: none;
-  cursor: pointer;
-}
-
-.guide summary::-webkit-details-marker {
-  display: none;
-}
-
-.guide summary:hover {
-  color: var(--ice-ui-accent-strong);
-}
-
-.guide summary:focus-visible {
-  outline: 2px solid light-dark(#8495ed, var(--ice-ui-accent));
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-.guideChevron {
-  color: var(--ice-ui-faint);
-  transition: transform 160ms var(--ice-ui-ease-out);
-}
-
-.guide[open] .guideChevron {
-  transform: rotate(180deg);
-}
-
-.guideBody {
-  display: grid;
-  gap: 5px;
-  max-width: 980px;
-  margin-top: 8px;
-  padding: 10px 13px;
-  border: 1px solid var(--ice-ui-line);
-  border-radius: var(--ice-ui-radius-sm);
-  background: light-dark(#fbfcfe, var(--ice-ui-subtle));
-  color: var(--ice-ui-muted);
-  font-size: var(--ice-ui-body-size);
-  line-height: 1.75;
-}
-
-.guideBody p {
-  margin: 0;
-}
-
-.guideBody strong {
-  color: light-dark(#3b475c, var(--ice-ui-text));
-  font-weight: 600;
 }
 
 /* ---------- 类别页签：与库存/在途同一套分段控件 ---------- */
@@ -553,6 +489,99 @@
   overscroll-behavior: contain;
 }
 
+.callFilters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.callTable {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.callTable th,
+.callTable td {
+  padding: var(--ice-ui-table-cell-block) var(--ice-ui-table-cell-inline);
+  border-bottom: 1px solid var(--ice-ui-line);
+}
+
+.callTable th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: light-dark(#f8f9fb, var(--ice-ui-subtle));
+  color: var(--ice-ui-muted);
+  font-size: var(--ice-ui-table-head-size);
+}
+
+.callTable :is(th, td):last-child {
+  text-align: right;
+}
+
+.callTable td {
+  font-size: var(--ice-ui-body-size);
+  overflow-wrap: anywhere;
+}
+
+.callTable th,
+.callTable td time {
+  white-space: nowrap;
+}
+
+.callTable td time {
+  font-variant-numeric: tabular-nums;
+}
+
+.callDetail {
+  max-width: 900px;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid var(--ice-ui-line);
+  border-radius: var(--ice-ui-radius);
+  background: var(--ice-ui-surface);
+}
+
+.callDetailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.callDetailHeader h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.callFacts {
+  margin: 12px 0 16px;
+}
+
+.callFacts > div {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ice-ui-line);
+}
+
+.callFacts dt {
+  color: var(--ice-ui-muted);
+}
+
+.callFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
 .record {
   border-bottom: 1px solid light-dark(#f1f2f5, var(--ice-ui-line));
 }
@@ -1007,10 +1036,6 @@
 }
 
 @media (max-width: 620px) {
-  .guideBody {
-    padding: 9px 11px;
-  }
-
   .dateGroup {
     flex-wrap: wrap;
   }
@@ -1030,7 +1055,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .guideChevron,
   .toggleChevron,
   .recordSummary,
   .tab,

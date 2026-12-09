@@ -9,10 +9,10 @@ export const ICE_V4_ACTIVE_NAV_HREFS = [
 ] as const;
 
 /**
- * 只对管理员显示的一级入口（PERMISSIONS_V1）：
- * 角色与账号管理属于管理员配置，成员登录后不出现。
+ * 只对管理员显示的一级入口。
  */
 export const ICE_V4_ADMIN_NAV_HREFS = [
+  '/dashboard/integrations',
   '/dashboard/permissions',
 ] as const;
 

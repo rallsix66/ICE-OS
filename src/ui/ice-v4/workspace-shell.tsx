@@ -14,10 +14,14 @@ import {
   RefreshCw,
   Truck,
   History,
+  Cable,
   ShieldCheck,
 } from 'lucide-react';
 import { LogoutButton } from '@/app/dashboard/_components/logout-button';
 import { AppearanceMenu } from './appearance-menu';
+import { PageTransition } from './page-transition';
+import { useWorkspaceRevisit } from './use-workspace-revisit';
+import { WorkspaceReadRegistry } from './workspace-read-view';
 import styles from './ice-v4.module.css';
 import shellStyles from './shell.module.css';
 
@@ -34,7 +38,7 @@ type MemberMenus = Record<'inventory' | 'shipment' | 'catalog' | 'operations' | 
 /**
  * 一级常驻导航：经营总览 → 商品库 → 商品库存 → 物流在途 → 操作记录 → 数据同步。
  * 数据维护/待处理等内部页面不放进日常界面，URL 仍保留可达。
- * 权限设置只对管理员显示；成员保留经营总览与真正能用的业务入口。
+ * 接口管理和权限设置只对管理员显示。
  */
 const NAV: NavItem[] = [
   {
@@ -78,6 +82,12 @@ const NAV: NavItem[] = [
     requires: 'sync',
   },
   {
+    href: '/dashboard/integrations',
+    label: '接口管理',
+    icon: Cable,
+    requires: 'admin',
+  },
+  {
     href: '/dashboard/permissions',
     label: '权限设置',
     icon: ShieldCheck,
@@ -107,6 +117,7 @@ function resolveActive(pathname: string, items: NavItem[]) {
 function pageLabel(pathname: string, fallback: string): string {
   if (pathname === '/dashboard') return '经营总览';
   if (pathname.startsWith('/dashboard/sync')) return '数据同步';
+  if (pathname.startsWith('/dashboard/operations/calls')) return '操作记录 · 接口调用';
   if (pathname.startsWith('/dashboard/operations')) return '操作记录';
   if (pathname.startsWith('/dashboard/in-transit')) return '物流在途';
   if (pathname.startsWith('/dashboard/inventory')) return '商品库存';
@@ -131,6 +142,7 @@ export function IceV4WorkspaceShell({
   roleName,
   isAdmin,
   initialSidebarCollapsed,
+  readScope,
   menus,
   children,
 }: {
@@ -138,17 +150,20 @@ export function IceV4WorkspaceShell({
   roleName: string;
   isAdmin: boolean;
   initialSidebarCollapsed: boolean;
+  readScope: string | null;
   menus: MemberMenus;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { register, preview, isReusedPath, navigate, clear } = useWorkspaceRevisit(readScope);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const sidebarAction = sidebarCollapsed ? '展开侧栏' : '收起侧栏';
   const SidebarIcon = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
   const items = NAV.filter(({ requires }) => isAdmin || !requires || (requires !== 'admin' && menus[requires]));
   const currentRole = roleLabel(roleName);
-  const active = resolveActive(pathname, items) ?? items[0];
-  const currentPage = pageLabel(pathname, active?.label ?? '工作台');
+  const visiblePath = preview?.href.split(/[?#]/, 1)[0] ?? pathname;
+  const active = resolveActive(visiblePath, items) ?? items[0];
+  const currentPage = pageLabel(visiblePath, active?.label ?? '工作台');
   const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
@@ -170,6 +185,7 @@ export function IceV4WorkspaceShell({
                 aria-label={item.label}
                 title={sidebarCollapsed ? item.label : undefined}
                 data-nav-primary="true"
+                onNavigate={(event) => navigate(item.href, event)}
               >
                 <item.icon size={19} strokeWidth={1.6} aria-hidden />
                 <span className={`${styles.navLinkText} ${shellStyles.navText}`}>
@@ -215,11 +231,14 @@ export function IceV4WorkspaceShell({
                 <small className={shellStyles.accountRole}>{currentRole}</small>
               </span>
             </div>
-            <LogoutButton />
+            <LogoutButton onLogout={clear} />
           </div>
         </header>
-        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main">
-          {children}
+        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main" data-workspace-revisit={isReusedPath || undefined}>
+          <WorkspaceReadRegistry.Provider value={{ register, showingSavedView: preview !== null, scope: readScope }}>
+            <div hidden={preview !== null}>{children}</div>
+            {preview && <PageTransition key={preview.href}>{preview.view}</PageTransition>}
+          </WorkspaceReadRegistry.Provider>
         </main>
       </div>
     </div>

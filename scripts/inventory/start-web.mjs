@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, openRun, readArgs, safeEnv } from '../catalog/prepare.mjs';
+import { crmWebEnv } from '../catalog/preview-operating-config.mjs';
 
 const args = readArgs(process.argv.slice(2));
 const run = openRun(args);
@@ -19,6 +20,7 @@ const result = spawnSync(
     cwd: REPO_ROOT,
     stdio: 'inherit',
     env: safeEnv({
+      ...crmWebEnv(),
       CATALOG_PREVIEW_PORT: port,
       CATALOG_PREVIEW_NEXT_MODE: mode,
       INVENTORY_PREVIEW_PORT: port,

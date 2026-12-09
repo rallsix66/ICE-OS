@@ -223,6 +223,21 @@ const DEPENDENT_SQL = [
     requires: ['catalog.shipment', 'catalog.shipment_item'],
     requiresFunctions: ['catalog.shipment_effective_status_class(uuid)', 'catalog.shipment_worker_role_allowed()'],
   },
+  {
+    path: 'db/catalog/066_integration_calls.sql',
+    requires: [],
+    requiresFunctions: ['catalog.is_admin()'],
+  },
+  {
+    path: 'db/catalog/067_inventory_item_optional_history.sql',
+    requires: [],
+    requiresFunctions: ['catalog.read_inventory_item(uuid,text,text,boolean)'],
+  },
+  {
+    path: 'db/catalog/068_inventory_workspace_reads.sql',
+    requires: [],
+    requiresFunctions: ['catalog.read_inventory_warehouse_rows(text,text,text)', 'catalog.read_shipment_market_summary_v2(text)'],
+  },
 ];
 
 async function applyCatalogSql(run) {

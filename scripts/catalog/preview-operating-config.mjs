@@ -3,6 +3,15 @@ import { safeEnv } from './prepare.mjs';
 export const DEFAULT_PREVIEW_PORT = 3010;
 export const DEFAULT_PREVIEW_MODE = 'start';
 
+/** Forward explicit CRM settings so absent shell variables preserve the instance configuration. */
+export function crmWebEnv(fromEnv = process.env) {
+  const entries = Object.entries({
+    ICEOS_CRM_API_TOKEN: fromEnv.ICEOS_CRM_API_TOKEN,
+    ICEOS_CRM_PROFILE_ID: fromEnv.ICEOS_CRM_PROFILE_ID,
+  });
+  return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+}
+
 /**
  * Explicit preview port/mode for ensure, start, stop, status and probes.
  * Parent process env is not forwarded wholesale — only these keys are injected via safeEnv.

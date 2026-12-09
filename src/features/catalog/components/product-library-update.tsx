@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowRight, CheckCircle2, NotebookTabs, RefreshCw, X } from 'lucide-react';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import syncStyles from '@/features/inventory/components/sync-view.module.css';
 import { StatusPill } from '@/features/inventory/components/display';
@@ -14,14 +15,22 @@ import {
   applyProductSourceAction,
   assignProductSourceCodeAction,
   decideDuplicateSourceRowAction,
+  getProductSourcePanelAction,
   readProductSourceNowAction,
 } from '../product-source/actions';
-import type { ProductSourcePanelDto } from '../product-source/panel-types';
+import type { ProductSourcePanelDto, ProductSourceSyncStatusDto } from '../product-source/panel-types';
 import { PARTIAL_WRITTEN_NOTICE, receiptSentence } from '../product-source/receipt-copy';
+import { clearDetailCache } from '../shell/catalog-detail-cache';
 import styles from './product-library-update.module.css';
 
 type ProductSourceIssue = ProductSourcePanelDto['issues'][number];
 type TabKey = 'changes' | 'issues' | 'history';
+type PanelRead = {
+  sourceStatus: ProductSourceSyncStatusDto;
+  dto: ProductSourcePanelDto | null;
+  error: string | null;
+  readAt: number;
+};
 
 const TABS = [
   { key: 'changes', label: '本次更新' },
@@ -113,12 +122,12 @@ function AppliedReceiptBox({ entry }: { entry: AppliedReceipt }) {
   );
 }
 
-function statusOf(dto: ProductSourcePanelDto | null): { label: string; tone: Tone } {
-  if (!dto) return { label: '读取失败', tone: 'red' };
-  if (dto.read.lastResultLabel === '读取失败' || dto.schedule?.errorLabel) return { label: '读取失败', tone: 'red' };
-  if (dto.preview?.canApply) return { label: '有更新待确认', tone: 'amber' };
-  if (!dto.read.lastReadAtDisplay) return { label: '未读取', tone: 'neutral' };
-  if (dto.applied) return { label: '已是最新', tone: 'green' };
+function statusOf(source: ProductSourceSyncStatusDto | null, dto: ProductSourcePanelDto | null): { label: string; tone: Tone } {
+  if (!source || source.readFailed) return { label: '读取失败', tone: 'red' };
+  if (dto?.preview?.canApply) return { label: '有更新待确认', tone: 'amber' };
+  if (source.hasPendingSnapshot) return { label: '有新来源', tone: 'amber' };
+  if (!source.lastReadAtDisplay) return { label: '未读取', tone: 'neutral' };
+  if (source.appliedAtDisplay) return { label: '已采用', tone: 'green' };
   return { label: '已读取', tone: 'blue' };
 }
 
@@ -240,11 +249,11 @@ function IssueAction({
 }
 
 export function ProductLibraryUpdate({
-  dto,
+  sourceStatus,
   fallbackReason,
   initialPanel = false,
 }: {
-  dto: ProductSourcePanelDto | null;
+  sourceStatus: ProductSourceSyncStatusDto | null;
   fallbackReason: 'forbidden' | 'read_failed';
   /** 仅首次挂载为 true 时自动打开更新弹窗（数据同步页「查看预览」直达 /dashboard/sync?panel=product-update）。 */
   initialPanel?: boolean;
@@ -252,6 +261,7 @@ export function ProductLibraryUpdate({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TabKey>('changes');
+  const [panel, setPanel] = useState<PanelRead | null>(null);
   const [busy, startTransition] = useTransition();
   const [checking, setChecking] = useState(false);
   const [cardMessage, setCardMessage] = useState('');
@@ -262,8 +272,19 @@ export function ProductLibraryUpdate({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const autoOpenedRef = useRef(false);
+  const closeModal = useCallback(() => {
+    setOpen(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('panel') === 'product-update') {
+      url.searchParams.delete('panel');
+      window.history.replaceState(null, '', url);
+    }
+  }, []);
 
-  const status = checking ? { label: '检查中', tone: 'blue' as const } : statusOf(dto);
+  const currentPanel = panel?.sourceStatus === sourceStatus ? panel : null;
+  const dto = currentPanel?.dto ?? null;
+  const panelLoading = open && sourceStatus !== null && currentPanel === null;
+  const status = checking ? { label: '检查中', tone: 'blue' as const } : statusOf(sourceStatus, dto);
   const preview = dto?.preview ?? null;
   const changedCount = preview?.changed.length ?? 0;
   /** 已读到的候选货号优先，避免被同号事项挤到列表末尾。 */
@@ -279,12 +300,33 @@ export function ProductLibraryUpdate({
   // 数据同步页「查看预览」直达：只认首次挂载时的 true，挂载后自动打开一次。
   // 关闭后不因属性不变而重开；首屏（SSR）保持关闭，避免水合不一致。
   useEffect(() => {
-    if (!initialPanel || autoOpenedRef.current) return;
+    if (!initialPanel || autoOpenedRef.current || new URLSearchParams(window.location.search).get('panel') !== 'product-update') return;
     autoOpenedRef.current = true;
     setTab('changes');
     setModalMessage('');
     setOpen(true);
   }, [initialPanel]);
+
+  useEffect(() => {
+    if (!panelLoading || !sourceStatus) return;
+    let active = true;
+    const readAt = Date.now();
+    void getProductSourcePanelAction().then(
+      (result) => {
+        if (!active) return;
+        setPanel({
+          sourceStatus,
+          dto: result.success ? result.data ?? null : null,
+          error: result.success && result.data ? null : result.error ?? '商品库更新读取失败。',
+          readAt,
+        });
+      },
+      () => {
+        if (active) setPanel({ sourceStatus, dto: null, error: '商品库更新读取失败。', readAt });
+      },
+    );
+    return () => { active = false; };
+  }, [panelLoading, sourceStatus]);
 
   useEffect(() => {
     if (!open) return;
@@ -293,7 +335,7 @@ export function ProductLibraryUpdate({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        setOpen(false);
+        closeModal();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -305,9 +347,10 @@ export function ProductLibraryUpdate({
       document.documentElement.style.overflow = previousOverflow;
       previousFocus.current?.focus();
     };
-  }, [open]);
+  }, [open, closeModal]);
 
   function openModal(nextTab: TabKey) {
+    if (panel && Date.now() - panel.readAt > 30_000) setPanel(null);
     setTab(nextTab);
     setModalMessage('');
     setOpen(true);
@@ -327,6 +370,7 @@ export function ProductLibraryUpdate({
         setCardMessage(result.data.status === 'unchanged'
           ? '已检查，来源内容没有新变化。'
           : result.data.message);
+        invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/sync');
         router.refresh();
       } catch {
         setCardMessage('检查结果未确认；没有改动商品资料，请刷新后核对。');
@@ -358,6 +402,8 @@ export function ProductLibraryUpdate({
           writtenNeedsReview: result.data?.writtenNeedsReview ?? null,
         });
         setModalMessage('');
+        clearDetailCache();
+        invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
         router.refresh();
       } catch {
         setModalMessage('更新结果未确认；请刷新后核对，不要重复提交。');
@@ -384,7 +430,11 @@ export function ProductLibraryUpdate({
             ? `已采用正式货号 ${code}；原商品身份、历史与在途关联保留。`
             : result.error ?? '补号未完成。',
         }));
-        if (result.success) router.refresh();
+        if (result.success) {
+          clearDetailCache();
+          invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
+          router.refresh();
+        }
       } catch {
         setIssueMessages((current) => ({ ...current, [issue.issueKey]: '提交结果未确认；请刷新后核对。' }));
       } finally {
@@ -411,7 +461,10 @@ export function ProductLibraryUpdate({
             ? `已保存采用行：以来源第 ${rowNumber} 行为准。`
             : result.error ?? '保存未完成。',
         }));
-        if (result.success) router.refresh();
+        if (result.success) {
+          invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/sync', '/dashboard/operations');
+          router.refresh();
+        }
       } catch {
         setIssueMessages((current) => ({ ...current, [issue.issueKey]: '提交结果未确认；请刷新后核对。' }));
       } finally {
@@ -424,11 +477,11 @@ export function ProductLibraryUpdate({
     <dl className={syncStyles.cardFacts}>
       <div data-testid="sync-product-library-last-read">
         <dt>最近检查</dt>
-        <dd>{dto?.read.lastReadAtDisplay ?? '暂无记录'}</dd>
+        <dd>{sourceStatus?.lastReadAtDisplay ?? '暂无记录'}</dd>
       </div>
       <div data-testid="sync-product-library-applied">
         <dt>已采用来源</dt>
-        <dd>{dto?.applied?.capturedAtDisplay ?? '还没有采用'}</dd>
+        <dd>{sourceStatus?.appliedAtDisplay ?? '还没有采用'}</dd>
       </div>
     </dl>
   );
@@ -457,12 +510,12 @@ export function ProductLibraryUpdate({
 
         <div className={syncStyles.cardActions}>
           <button type="button" className={syncStyles.primaryButton} onClick={checkNow}
-            disabled={!dto || checking} aria-busy={checking} data-testid="sync-product-library-check">
+            disabled={!sourceStatus || checking} aria-busy={checking} data-testid="sync-product-library-check">
             <RefreshCw size={14} aria-hidden />
             {checking ? '检查中…' : '检查更新'}
           </button>
           <button type="button" className={syncStyles.secondaryButton} onClick={() => openModal('changes')}
-            disabled={!dto} data-testid="sync-product-library-view">
+            disabled={!sourceStatus} data-testid="sync-product-library-view">
             <ArrowRight size={14} aria-hidden />
             查看更新
           </button>
@@ -470,7 +523,7 @@ export function ProductLibraryUpdate({
       </section>
 
       {open ? (
-        <div className={styles.backdrop} role="presentation" onClick={() => setOpen(false)}
+        <div className={styles.backdrop} role="presentation" onClick={closeModal}
           data-testid="product-library-backdrop">
           <section id="product-library-dialog" className={demoStyles.detailDialog} role="dialog"
             aria-modal="true" aria-labelledby="product-library-title"
@@ -479,11 +532,11 @@ export function ProductLibraryUpdate({
               <div>
                 <h2 id="product-library-title" data-slot="dialog-title">商品库更新</h2>
                 <p data-slot="dialog-description">
-                  飞书商品资料 · {preview?.capturedAtDisplay ?? dto?.applied?.capturedAtDisplay ?? '最新来源'}
+                  飞书商品资料 · {preview?.capturedAtDisplay ?? sourceStatus?.appliedAtDisplay ?? '最新来源'}
                 </p>
               </div>
               <button ref={closeRef} type="button" className={demoStyles.iconButton}
-                onClick={() => setOpen(false)} aria-label="关闭商品库更新" data-testid="product-library-close">
+                onClick={closeModal} aria-label="关闭商品库更新" data-testid="product-library-close">
                 <X size={18} strokeWidth={1.8} aria-hidden />
               </button>
             </header>
@@ -499,7 +552,15 @@ export function ProductLibraryUpdate({
             />
 
             <div className={`${demoStyles.detailBody} ${demoStyles.detailContent}`}>
-              {tab === 'changes' ? (
+              {panelLoading ? (
+                <p className={styles.emptyText} role="status" data-testid="product-library-panel-loading">正在读取更新详情…</p>
+              ) : currentPanel?.error ? (
+                <div className={styles.emptyBox} role="alert" data-testid="product-library-panel-error">
+                  <p className={styles.emptyText}>{currentPanel.error}</p>
+                  <button type="button" className={styles.secondaryButton} onClick={() => setPanel(null)}>重试</button>
+                </div>
+              ) : null}
+              {!panelLoading && !currentPanel?.error && tab === 'changes' ? (
                 <section id="product-library-panel-changes" role="tabpanel"
                   aria-labelledby="product-library-tab-changes" data-testid="product-library-panel-changes">
                   {appliedResult ? <AppliedReceiptBox entry={appliedResult} /> : null}
@@ -578,7 +639,7 @@ export function ProductLibraryUpdate({
                 </section>
               ) : null}
 
-              {tab === 'issues' ? (
+              {!panelLoading && !currentPanel?.error && tab === 'issues' ? (
                 <section id="product-library-panel-issues" role="tabpanel"
                   aria-labelledby="product-library-tab-issues" data-testid="product-library-panel-issues">
                   {!dto ? (
@@ -623,7 +684,7 @@ export function ProductLibraryUpdate({
                 </section>
               ) : null}
 
-              {tab === 'history' ? (
+              {!panelLoading && !currentPanel?.error && tab === 'history' ? (
                 <section id="product-library-panel-history" role="tabpanel"
                   aria-labelledby="product-library-tab-history" data-testid="product-library-panel-history">
                   {dto && dto.batchHistory.length > 0 ? (
@@ -657,7 +718,7 @@ export function ProductLibraryUpdate({
                     : '采用记录按批次时间从新到旧排列。'}
               </p>
               <div className={styles.footerActions}>
-                <button type="button" className={styles.secondaryButton} onClick={() => setOpen(false)}>
+                <button type="button" className={styles.secondaryButton} onClick={closeModal}>
                   {tab === 'changes' && preview?.canApply ? '稍后处理' : '完成'}
                 </button>
                 {tab === 'changes' && preview?.canApply ? (

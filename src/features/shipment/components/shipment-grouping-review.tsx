@@ -12,6 +12,7 @@ import syncStyles from '@/features/inventory/components/sync-view.module.css';
 import { useDialogFocusTrap } from '@/features/catalog/components/use-dialog-focus-trap';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
 import styles from './shipment.module.css';
+import { invalidateShipmentViews } from './shipment-read-views';
 import {
   resolveShipmentGroupingReview,
   restoreShipmentGroupingJudgement,
@@ -264,6 +265,11 @@ export function ShipmentGroupingReviewEntry({
     setRestoredIds((current) => (current.includes(reviewId) ? current : [...current, reviewId]));
   }
 
+  function refreshAfterDecision() {
+    invalidateShipmentViews();
+    router.refresh();
+  }
+
   async function decide(review: ShipmentGroupingReviewDto, decision: ShipmentGroupingDecision) {
     if (busyId || savedIds.includes(review.id)) return;
     setBusyId(review.id);
@@ -281,7 +287,7 @@ export function ShipmentGroupingReviewEntry({
             tone: 'warn',
             text: `${decisionSavedText(actual)}；但货票分组更新失败：${result.errorMessage ?? '原因未返回'}。待复核数量已刷新；请不要重复确认，可稍后刷新来源或重试。`,
           });
-          router.refresh();
+          refreshAfterDecision();
           return;
         }
         setActionError(result.errorMessage ?? '保存失败，请刷新后重试');
@@ -293,7 +299,7 @@ export function ShipmentGroupingReviewEntry({
         tone: 'ok',
         text: `${decisionSavedText(actual)}；待复核数量已刷新。`,
       });
-      router.refresh();
+      refreshAfterDecision();
     } catch {
       setActionError('保存失败：网络或传输异常');
     } finally {
@@ -317,7 +323,7 @@ export function ShipmentGroupingReviewEntry({
             tone: 'warn',
             text: `已恢复按飞书判断；但货票分组更新失败：${result.errorMessage ?? '原因未返回'}。待复核数量已刷新；请不要重复确认，可稍后刷新来源或重试。`,
           });
-          router.refresh();
+          refreshAfterDecision();
           return;
         }
         setActionError(result.errorMessage ?? '恢复失败');
@@ -325,7 +331,7 @@ export function ShipmentGroupingReviewEntry({
       }
       forgetOverride(reviewId);
       setNotice({ tone: 'ok', text: '已恢复按飞书判断；待复核数量已刷新。' });
-      router.refresh();
+      refreshAfterDecision();
     } catch {
       setActionError('恢复失败：网络或传输异常');
     } finally {
@@ -343,6 +349,7 @@ export function ShipmentGroupingReviewEntry({
       if (!result.saved) {
         setActionError(result.errorMessage ?? '决定保存失败，请刷新后重试。');
       } else {
+        invalidateShipmentViews();
         const savedText = approved ? '已确认自动合票。' : '已撤销自动合票。';
         setExpandedReviewId('');
         setNotice(result.refreshOk

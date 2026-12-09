@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { InventoryView } from '@/features/inventory/components/inventory-view';
 import { InventoryPendingEntry } from '@/features/inventory/components/inventory-pending-entry';
@@ -161,7 +162,11 @@ export default async function InventoryPage({
   const [[warehouseSettled, summarySettled, domesticSettled, overviewSettled], overseasCostMap, domesticCostMap] = await Promise.all([
     Promise.allSettled([
       query.view === 'warehouse' && includeOverseas
-        ? getInventoryWarehouseRows(identity, { q: query.q, warehouse: warehouseFilter, market: marketFilter })
+        ? getInventoryWarehouseRows(
+          identity,
+          { q: query.q, warehouse: warehouseFilter, market: marketFilter },
+          !includeDomestic && !query.sort ? { limit: query.limit, number: query.page } : undefined,
+        )
         : Promise.resolve(null),
       query.view === 'product' && (includeOverseas || (isAdmin && includeDomestic))
         // 取完整商品汇总与国内快照合并后统一切页，管理员的国内视图沿用商品汇总中的主档字段。
@@ -341,6 +346,8 @@ export default async function InventoryPage({
       viewer={{ actorId: identity.profileUserId, accountId: overview?.account.accountId ?? '' }}
       pendingLocked={pendingBlocksWrites(overview?.pendingAction ?? null)}
       autoOpen={query.pending === 'open'}
+      batchVersion={JSON.stringify([overview?.scope.version, overview?.mappingQueueTotal,
+        overview?.warehouseState.map((warehouse) => [warehouse.warehouseId, warehouse.lastPublishAt])])}
     />
   ) : null;
 
@@ -397,6 +404,7 @@ export default async function InventoryPage({
     warehouse: query.view === 'product' ? 'all' : warehouseFilter,
     market: detailMarket,
     allWarehouses: false,
+    includeHistory: false,
   }) : null;
   const detailInSummary = Boolean(query.item)
     && (productSummary?.rows.some((row) => row.itemId === query.item) || domesticDetailRows.length > 0);
@@ -454,6 +462,7 @@ export default async function InventoryPage({
   // 恢复入口只在有未完成原请求/本地未知记录时出现；身份用于判断本地记录是否属于当前管理员。
   // 成员不渲染恢复/绑定/待处理入口（这些是管理员维护动作），viewer 因此为 null。
   return (
+    <WorkspaceReadView moduleHref="/dashboard/inventory">
     <InventoryView
       query={query}
       effectiveFilters={{ warehouse: warehouseFilter, market: marketFilter }}
@@ -500,5 +509,6 @@ export default async function InventoryPage({
         detailError: snapshotDetailError,
       }}
     />
+    </WorkspaceReadView>
   );
 }

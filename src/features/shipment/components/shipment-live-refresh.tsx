@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { pollShipmentLiveStamp } from '../server/actions';
+import { invalidateShipmentViews } from './shipment-read-views';
 
 /** 只读探测间隔：后台每 10 分钟读取一次，页面 20 秒探测一次「是否已有新结果」。 */
 const POLL_MS = 20_000;
@@ -45,6 +46,7 @@ export function ShipmentLiveRefresh({ stamp }: { stamp: string }) {
         if (next !== stampRef.current) {
           // 不预先改写 stampRef：服务端渲染成功后由 props 更新；若刷新失败，下一轮还会重试。
           refreshingRef.current = true;
+          invalidateShipmentViews();
           router.refresh();
           if (guardRef.current) clearTimeout(guardRef.current);
           guardRef.current = setTimeout(() => {

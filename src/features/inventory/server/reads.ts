@@ -162,17 +162,24 @@ export async function getInventoryList(identity: DbIdentity, query: InventoryQue
 export async function getInventoryItem(
   identity: DbIdentity,
   itemId: string,
-  query: Pick<InventoryQueryState, 'warehouse' | 'market' | 'allWarehouses'>,
+  query: Pick<InventoryQueryState, 'warehouse' | 'market' | 'allWarehouses'> & { includeHistory?: boolean },
 ): Promise<InventoryItemDetailDto | null> {
   // 市场待确认哨兵（__unknown__）由 016 详情读取识别为“market IS NULL 的仓”，保持同一真实仓范围；
   // 不能退化成不限市场（会把未知仓详情扩大成全部海外仓）。
   const marketParam = query.market === 'all' ? null : query.market;
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_inventory_item', [
+  const params = [
     itemId,
     query.warehouse === 'all' ? null : query.warehouse,
     marketParam,
     query.allWarehouses,
-  ]);
+  ];
+  const raw = query.includeHistory === false
+    ? await withReadOnlyAppDb(identity, async (client) => {
+      await client.query("SELECT pg_catalog.set_config('catalog.skip_inventory_item_history', 'on', true)");
+      const result = await client.query<{ result: unknown }>('SELECT catalog.read_inventory_item($1,$2,$3,$4) AS result', params);
+      return result.rows[0]?.result;
+    })
+    : await callReadRpc<unknown>(identity, 'catalog.read_inventory_item', params);
   if (!raw || typeof raw !== 'object') return null;
   const detail = normalizeItemDetail(raw);
   return {
@@ -263,18 +270,26 @@ export async function getInventoryWarehouseStates(
   return normalizeWarehouseStates(raw);
 }
 
-/** 仓库明细：服务端返回全部匹配行（不裁剪），页面合并国内快照后自行切页。 */
+/** 只含海外且采用默认排序时可在数据库切页。合并国内和自定义排序仍使用全部匹配行。 */
 export async function getInventoryWarehouseRows(
   identity: DbIdentity,
   request: InventoryDualViewFilter,
+  page?: { limit: number; number: number },
 ): Promise<InventoryWarehouseRowsDto> {
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_inventory_warehouse_rows', [
+  const params = [
     request.q || null,
     request.warehouse === 'all' ? null : request.warehouse,
     request.market === 'all' ? null : request.market,
-  ]);
-  const dto = normalizeWarehouseRows(raw);
-  return { ...dto, total: dto.rows.length, offset: 0, limit: dto.rows.length };
+  ];
+  if (page) {
+    try {
+      return normalizeWarehouseRows(await callReadRpc<unknown>(identity, 'catalog.read_inventory_warehouse_rows_page',
+        [...params, page.limit, Math.min(page.number, 2147483647)]));
+    } catch (error) {
+      if (!(error && typeof error === 'object' && 'code' in error && error.code === '42883')) throw error;
+    }
+  }
+  return normalizeWarehouseRows(await callReadRpc<unknown>(identity, 'catalog.read_inventory_warehouse_rows', params));
 }
 
 /** 商品汇总：每行 = 标准商品 × 各市场格；合计/缺口全部采信服务端 summary 字段。 */

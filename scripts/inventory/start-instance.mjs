@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, openRun, readArgs, safeEnv } from '../catalog/prepare.mjs';
+import { crmWebEnv } from '../catalog/preview-operating-config.mjs';
 
 const args = readArgs(process.argv.slice(2));
 const run = openRun(args);
@@ -36,6 +37,7 @@ function step(name, script, extraEnv = {}) {
 const steps = [];
 steps.push(step('postgres', 'scripts/catalog/start-catalog-postgres.mjs'));
 steps.push(step('web', 'scripts/inventory/start-web.mjs', {
+  ...crmWebEnv(),
   INVENTORY_PREVIEW_PORT: String(inventoryEnv.webPort),
   CATALOG_PREVIEW_PORT: String(inventoryEnv.webPort),
   CATALOG_PREVIEW_NEXT_MODE: process.env.CATALOG_PREVIEW_NEXT_MODE ?? 'start',

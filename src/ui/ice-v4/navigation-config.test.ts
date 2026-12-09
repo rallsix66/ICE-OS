@@ -53,7 +53,7 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
   });
 
   it('权限设置是仅管理员可见的入口，成员可见经营总览与自身业务入口', () => {
-    expect(ICE_V4_ADMIN_NAV_HREFS).toEqual(['/dashboard/permissions']);
+    expect(ICE_V4_ADMIN_NAV_HREFS).toEqual(['/dashboard/integrations', '/dashboard/permissions']);
     for (const href of ICE_V4_ADMIN_NAV_HREFS) {
       expect(navBlock).toContain(`href: '${href}'`);
       expect(ICE_V4_ACTIVE_NAV_HREFS).not.toContain(href);
@@ -64,6 +64,7 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
     expect(dashboardItem).toContain("label: '经营总览'");
     expect(dashboardItem).not.toContain("requires: 'admin'");
     expect(navBlock).toMatch(/href: '\/dashboard\/permissions',[\s\S]*?requires: 'admin'/);
+    expect(navBlock).toMatch(/href: '\/dashboard\/integrations',[\s\S]*?requires: 'admin'/);
     expect(navBlock).toMatch(/href: '\/dashboard\/inventory',[\s\S]*?requires: 'inventory'/);
     expect(navBlock).toMatch(/href: '\/dashboard\/in-transit',[\s\S]*?requires: 'shipment'/);
     expect(navBlock).toMatch(/href: '\/dashboard\/catalog',[\s\S]*?requires: 'catalog'/);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { previewOperatingEnv, readPreviewOperatingConfig } from './preview-operating-config.mjs';
+import { crmWebEnv, previewOperatingEnv, readPreviewOperatingConfig } from './preview-operating-config.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -41,6 +41,20 @@ const env3011 = previewOperatingEnv(cfg3011);
 assert.equal(env3011.CATALOG_PREVIEW_PORT, '3011');
 assert.equal(env3011.CATALOG_PREVIEW_NEXT_MODE, 'start');
 assert.equal(env3011.P0_02_APP_DATABASE_URL, undefined);
+
+const instanceCrmEnv = {
+  ICEOS_CRM_API_TOKEN: 'fixture-instance-token',
+  ICEOS_CRM_PROFILE_ID: 'fixture-instance-member',
+};
+assert.deepEqual({ ...instanceCrmEnv, ...crmWebEnv({}) }, instanceCrmEnv);
+assert.deepEqual({
+  ...instanceCrmEnv,
+  ...crmWebEnv({ ICEOS_CRM_API_TOKEN: 'fixture-shell-token', CATALOG_PREVIEW_PORT: '3031' }),
+}, { ...instanceCrmEnv, ICEOS_CRM_API_TOKEN: 'fixture-shell-token' });
+assert.deepEqual(crmWebEnv({
+  ICEOS_CRM_API_TOKEN: '',
+  ICEOS_CRM_PROFILE_ID: 'fixture-shell-member',
+}), { ICEOS_CRM_API_TOKEN: '', ICEOS_CRM_PROFILE_ID: 'fixture-shell-member' });
 
 const probe = probeChildEnv('3011', 'start');
 assert.equal(probe.parentPort, '3011');

@@ -137,7 +137,11 @@ export async function requireAccessAdmin(): Promise<DbIdentity> {
 /** 当前会话的菜单、金额与范围权限。 */
 export async function getMyInventoryAccess(): Promise<MyInventoryAccessDto | null> {
   const actor = await requireActiveAuth();
-  const raw = await callReadRpc<unknown>({ profileUserId: actor.id }, 'catalog.read_my_inventory_access', []);
+  return getInventoryAccessForIdentity({ profileUserId: actor.id });
+}
+
+export async function getInventoryAccessForIdentity(identity: DbIdentity): Promise<MyInventoryAccessDto | null> {
+  const raw = await callReadRpc<unknown>(identity, 'catalog.read_my_inventory_access', []);
   const row = asRecord(raw);
   if (!bool(row.signedIn)) return null;
   return {

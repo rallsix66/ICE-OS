@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
+import { clearDetailCache } from '@/features/catalog/shell/catalog-detail-cache';
 import { BadgeDollarSign, RefreshCw } from 'lucide-react';
 import styles from './sync-view.module.css';
 import { StatusPill } from './display';
@@ -44,6 +46,8 @@ export function PriceSourceCard() {
         setResult(response);
         setMessage(response.message);
         if (response.ok) {
+          clearDetailCache();
+          invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync');
           router.refresh();
           void getItemPriceSourceStateAction().then((next) => {
             if (next.ok && next.data) setState(next.data);

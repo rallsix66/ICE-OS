@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { ArrowRightLeft, Loader2 } from 'lucide-react';
 import { EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { marketLabel } from '@/features/overview/markets';
+import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import {
   buildInventorySnapshotHref,
   formatTimestamp,
@@ -55,18 +56,35 @@ function stateLabel(state: InventorySnapshotCompareDto['state']): string {
   return '不可比较';
 }
 
+export type SnapshotCompareCache = Map<string, {
+  until: number;
+  scope: string;
+  warehouseId: string;
+  code: string;
+  page: number;
+  batchPage: InventorySnapshotBatchesDto;
+  batchA: InventorySnapshotBatchDto;
+  batchB: InventorySnapshotBatchDto;
+  result: InventorySnapshotCompareDto;
+}>;
+
 export function InventorySnapshotCompare({
   query,
   warehouses,
   initialWarehouseId,
+  cache,
   onOpenBatch,
 }: {
   query: InventoryQueryState;
   warehouses: InventoryWarehouseDto[];
   initialWarehouseId: string;
+  cache: SnapshotCompareCache;
   onOpenBatch: () => void;
 }) {
   const confirmed = useMemo(() => warehouses.filter((warehouse) => warehouse.status === 'confirmed'), [warehouses]);
+  const scope = useContext(WorkspaceReadRegistry)?.scope ?? null;
+  const cacheAvailable = useRef(true);
+  const activeBatchPage = useRef<{ warehouseId: string; page: number } | null>(null);
   const [warehouseId, setWarehouseId] = useState(initialWarehouseId || confirmed[0]?.id || '');
   const [code, setCode] = useState('');
   const [page, setPage] = useState(1);
@@ -80,21 +98,45 @@ export function InventorySnapshotCompare({
 
   useEffect(() => {
     if (!warehouseId) return;
+    if (activeBatchPage.current?.warehouseId === warehouseId && activeBatchPage.current.page === page) return;
     let cancelled = false;
+    const controller = new AbortController();
     startLoading(async () => {
+      const saved = cacheAvailable.current ? cache.get(initialWarehouseId) : undefined;
+      if (saved && scope && saved.scope === scope && saved.until > Date.now()
+        && confirmed.some((warehouse) => warehouse.id === saved.warehouseId)
+        && await verifyWorkspaceReadScope(scope, controller.signal)) {
+        if (cancelled) return;
+        cacheAvailable.current = false;
+        activeBatchPage.current = { warehouseId: saved.warehouseId, page: saved.page };
+        setWarehouseId(saved.warehouseId);
+        setPage(saved.page);
+        setCode(saved.code);
+        setBatchPage(saved.batchPage);
+        setBatchA(saved.batchA);
+        setBatchB(saved.batchB);
+        setResult(saved.result);
+        return;
+      }
+      if (cancelled) return;
+      cacheAvailable.current = false;
       const response = await listSnapshotCompareBatchesAction({ warehouseId, page });
       if (cancelled) return;
       if (!response.ok) {
         setMessage(response.message);
         return;
       }
+      activeBatchPage.current = { warehouseId, page };
       setBatchPage(response.data);
       setBatchA((current) => current ?? response.data.batches[0] ?? null);
       setBatchB((current) => current ?? response.data.batches[1] ?? null);
       setMessage(null);
     });
-    return () => { cancelled = true; };
-  }, [warehouseId, page]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [cache, confirmed, initialWarehouseId, page, scope, warehouseId]);
 
   const warehouseOptions = confirmed.map((warehouse) => ({
     value: warehouse.id,
@@ -134,6 +176,13 @@ export function InventorySnapshotCompare({
     if (!batchA || !batchB) return;
     setMessage(null);
     startCompare(async () => {
+      const saved = cache.get(initialWarehouseId);
+      if (scope && saved?.scope === scope && saved.until > Date.now() && saved.warehouseId === warehouseId
+        && saved.code === code.trim().toUpperCase() && saved.batchA.batchId === batchA.batchId && saved.batchB.batchId === batchB.batchId
+        && await verifyWorkspaceReadScope(scope)) {
+        setResult(saved.result);
+        return;
+      }
       const response = await compareInventorySnapshotsAction({ warehouseId, code, batchA: batchA.batchId, batchB: batchB.batchId });
       if (!response.ok || !response.data) {
         setResult(null);
@@ -141,6 +190,13 @@ export function InventorySnapshotCompare({
         return;
       }
       setResult(response.data);
+      if (response.data.ok && scope && batchPage) {
+        cache.clear();
+        cache.set(initialWarehouseId, {
+          until: Date.now() + 30_000, scope, warehouseId, code: code.trim().toUpperCase(), page, batchPage, batchA, batchB,
+          result: response.data,
+        });
+      }
       if (!response.data.ok) setMessage(response.message ?? response.data.reasons[0] ?? '没有读到可对比的批次事实。');
     });
   }

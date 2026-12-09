@@ -8,6 +8,7 @@ import { KeyRound, Plus, Truck, UserRound, Warehouse, X } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 
 import {
   createAccessAccountAction,
@@ -90,6 +91,7 @@ export function AccountManager({
   const defaultRoleId = roles.find((role) => role.roleId === filters.role)?.roleId ?? roles[0]?.roleId ?? '';
 
   function refreshWithNotice(text: string) {
+    invalidateWorkspaceReadViews('/dashboard/permissions', '/dashboard/operations', '/dashboard/integrations');
     setNotice({ tone: 'ok', text });
     router.refresh();
   }
@@ -185,7 +187,7 @@ export function AccountManager({
           </p>
         ) : null}
 
-        <div className={styles.tableWrap}>
+        <div className={styles.tableWrap} data-workspace-scroll>
           <table className={`${styles.table} ${accountStyles.table}`}>
             <thead>
               <tr>

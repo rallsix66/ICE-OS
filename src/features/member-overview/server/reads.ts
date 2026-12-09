@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { requireActiveAuth } from '@/lib/auth';
 import { adoptedUnitCostFromFinancial } from '@/features/catalog/local-display/adopted-price';
 import {
   getInventoryProductSummary,
@@ -33,9 +32,9 @@ export interface MemberOverviewSection<T> {
 }
 
 export interface MemberOverviewSections {
-  inventory: MemberOverviewSection<MemberInventorySummaryDto>;
-  shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
-  risks: Awaited<ReturnType<typeof loadInventoryRisks>> | null;
+  inventory: Promise<MemberOverviewSection<MemberInventorySummaryDto>> | null;
+  shipment: Promise<MemberOverviewSection<MemberShipmentSummaryDto>> | null;
+  risks: Promise<Awaited<ReturnType<typeof loadInventoryRisks>> | null> | null;
 }
 
 interface MemberInventoryCosts {
@@ -131,27 +130,21 @@ async function loadInventoryRisks(identity: { profileUserId: string }, costs: Pr
   };
 }
 
-export async function getMemberOverviewSections(access: MyInventoryAccessDto): Promise<MemberOverviewSections> {
-  const actor = await requireActiveAuth();
-  const identity = { profileUserId: actor.id };
+export function getMemberOverviewSections(
+  identity: { profileUserId: string },
+  access: MyInventoryAccessDto,
+): MemberOverviewSections {
   const costs = access.canViewInventory && access.canViewAmount
     ? loadInventoryCosts(identity)
     : Promise.resolve({ costMap: null, amountError: null });
-  const [inventory, shipment, risks] = await Promise.allSettled([
-    access.canViewInventory ? loadInventory(identity, access, costs) : Promise.resolve(null),
-    access.canViewShipment ? getMemberShipmentMarketSource().then((source) => (
-      summarizeMemberShipment(source, access.shipmentMarkets)
-    )) : Promise.resolve(null),
-    access.canViewInventory ? loadInventoryRisks(identity, costs) : Promise.resolve(null),
-  ]);
-
   return {
-    inventory: inventory.status === 'fulfilled'
-      ? { data: inventory.value, error: null }
-      : { data: null, error: '库存读取失败，请刷新重试' },
-    shipment: shipment.status === 'fulfilled'
-      ? { data: shipment.value, error: null }
-      : { data: null, error: '物流读取失败，请刷新重试' },
-    risks: risks.status === 'fulfilled' ? risks.value : null,
+    inventory: access.canViewInventory ? loadInventory(identity, access, costs).then(
+      (data) => ({ data, error: null }),
+      () => ({ data: null, error: '库存读取失败，请刷新重试' }),
+    ) : null,
+    shipment: access.canViewShipment ? getMemberShipmentMarketSource().then(
+      (source) => ({ data: summarizeMemberShipment(source, access.shipmentMarkets), error: null }),
+    ).catch(() => ({ data: null, error: '物流读取失败，请刷新重试' })) : null,
+    risks: access.canViewInventory ? loadInventoryRisks(identity, costs).catch(() => null) : null,
   };
 }

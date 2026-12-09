@@ -290,7 +290,9 @@ export function InventoryView({
       ) : null}
 
       <InventoryDetailLayer
-        query={query}
+        query={listQuery}
+        warehousePage={warehouseRows}
+        summaryPage={productSummary}
         detailRow={detailRow}
         itemDetail={itemDetail}
         itemError={itemError}
