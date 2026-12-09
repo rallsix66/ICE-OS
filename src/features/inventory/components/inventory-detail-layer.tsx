@@ -1,13 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   buildInventoryListHref,
   buildInventoryRowDetailHref,
-  isUuid,
+  marketCellQuantity,
+  parseInventorySearchParams,
+  productOverseasTotalText,
+  UNKNOWN_MARKET_TOKEN,
   type InventoryQueryState,
 } from '../model';
+import type { ProductSummaryMergeResult, WarehouseRowsPageResult } from '../dual-view';
 import type {
   InventoryDomesticRowDto,
   InventoryItemDetailDto,
@@ -19,34 +23,30 @@ import type { InventoryDetailTarget } from './detail-context';
 import { InventoryDetailContext } from './detail-context';
 import { InventoryDetailPanel } from './inventory-detail-panel';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
+import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import type { InventoryForecastRow } from '../server/forecast';
 import type { InventoryProductTransit } from '@/features/shipment/types';
+import { readInventoryProductDetailAction } from '../server/product-detail-action';
+import { getSourceBindingAction } from '../server/actions';
 
-function initialTargetOf(
-  query: InventoryQueryState,
-  detailRow: InventoryWarehouseRowDto | null,
-  itemDetail: InventoryItemDetailDto | null,
-): InventoryDetailTarget | null {
-  if (detailRow) return { kind: 'row', row: detailRow };
-  if (isUuid(query.item)) {
-    return {
-      kind: 'product',
-      itemId: query.item,
-      label: itemDetail?.item.nameCn ?? null,
-      sublabel: itemDetail?.item.iceCode ?? null,
-    };
-  }
-  return null;
-}
+type ProductResult = Awaited<ReturnType<typeof readInventoryProductDetailAction>>;
+type ProductPayload = Extract<ProductResult, { ok: true }>['payload'];
+type DetailCache = Map<string, { data: ProductPayload; expiresAt: number }>;
+
+// Tied to the authorized list result. A freshly loaded list (e.g. a new batch or permission
+// change) can't see details read under the preceding result.
+const detailsByList = new WeakMap<WarehouseRowsPageResult | ProductSummaryMergeResult, DetailCache>();
 
 /**
  * 库存唯一详情入口的客户端外壳：
  * - 点击行/商品即打开右侧可见详情层（无需滚到主表下方）；
  * - URL 记录 item/row，刷新与直接打开可还原；Esc/关闭/浏览器后退回到原列表；
- * - 仓库行直接用行内事实渲染；商品汇总行按标准商品读取当前范围各仓库存（由页面按 URL 读取后下发）。
+ * - 仓库行直接用行内事实渲染；同页详情导航仅补该目标的数据，直接访问仍使用服务端页面。
  */
 export function InventoryDetailLayer({
   query,
+  warehousePage,
+  summaryPage,
   detailRow,
   itemDetail,
   itemError,
@@ -66,6 +66,8 @@ export function InventoryDetailLayer({
   children,
 }: {
   query: InventoryQueryState;
+  warehousePage: WarehouseRowsPageResult | null;
+  summaryPage: ProductSummaryMergeResult | null;
   detailRow: InventoryWarehouseRowDto | null;
   itemDetail: InventoryItemDetailDto | null;
   itemError: string | null;
@@ -91,131 +93,125 @@ export function InventoryDetailLayer({
   pendingLocked: boolean;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const [target, setTarget] = useState<InventoryDetailTarget | null>(() => initialTargetOf(query, detailRow, itemDetail));
-  const targetRef = useRef(target);
-  /** 详情地址是否真正提交进了历史栈（router.push 完成后才置 true）。 */
-  const pushedRef = useRef(false);
+  const searchParams = useSearchParams();
+  const scope = useContext(WorkspaceReadRegistry)?.scope ?? null;
+  const search = searchParams.toString();
+  const address = parseInventorySearchParams(searchParams);
   const triggerRef = useRef<HTMLElement | null>(null);
-  /**
-   * 已发起、尚未提交的详情导航。
-   * 打开详情时 router.push 要等路由/服务端请求完成才改地址；这段时间里用户点关闭，
-   * 不能直接 router.back()（会退到真正的上一页，即从数据同步进入时退回数据同步）。
-   */
-  const pendingNavRef = useRef<{ itemId: string | null; rowKey: string | null; cancelled: boolean } | null>(null);
-  useEffect(() => { targetRef.current = target; }, [target]);
+  const listResult = summaryPage ?? warehousePage;
+  const [product, setProduct] = useState<{ key: string; list: typeof listResult; result: ProductResult } | null>(null);
+  const [binding, setBinding] = useState<{ rowKey: string; result: Awaited<ReturnType<typeof getSourceBindingAction>> } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const matchesServer = address.item === query.item && address.row === query.row && address.detailMarket === query.detailMarket;
+  const targetRow = matchesServer && detailRow ? detailRow
+    : address.row ? warehousePage?.rows.find((row) => row.rowKey === address.row) : null;
+  const summaryRow = summaryPage?.rows.find((row) => row.itemId === address.item);
+  const target: InventoryDetailTarget | null = targetRow ? { kind: 'row', row: targetRow }
+    : address.item ? {
+      kind: 'product',
+      itemId: address.item,
+      label: summaryRow?.nameCn ?? null,
+      sublabel: summaryRow?.iceCode ?? null,
+    } : null;
+  const market = address.detailMarket ?? query.market;
+  const cacheKey = `${address.item}:${market}`;
+  const detailQuery = { ...query, item: address.item, row: address.row, detailMarket: address.detailMarket };
+  const clientProduct = target?.kind === 'product' && (!matchesServer || retry > 0);
+  const clientProductResult = product?.key === cacheKey && product.list === listResult ? product.result : null;
+  const activeProduct = clientProduct && clientProductResult?.ok ? clientProductResult.payload : null;
+  const activeError = clientProduct && clientProductResult?.ok === false ? clientProductResult.error : null;
+  const bindingWarehouseId = viewer && targetRow?.source === 'bigseller' && !matchesServer ? targetRow.warehouseId : null;
+  const bindingSku = bindingWarehouseId ? targetRow?.externalSku : null;
+  const bindingRowKey = bindingWarehouseId ? targetRow?.rowKey : null;
 
-  const listHref = useMemo(
-    () => buildInventoryListHref({
-      q: query.q,
-      warehouse: query.warehouse,
-      market: query.market,
-      view: query.view,
-      source: query.source,
-      focus: query.focus,
-      page: query.page,
-      sort: query.sort,
-      sortDir: query.sortDir,
-    }),
-    [query.q, query.warehouse, query.market, query.view, query.source, query.focus, query.page, query.sort, query.sortDir],
-  );
-
-  /* 详情地址真正提交后才标记“已进入详情”；若用户已在等待期间关闭，则提交后立刻退回列表。
-     这样快速关闭既不会把 back() 发到上一页，也不会让 URL 停在详情。 */
   useEffect(() => {
-    const onDetailUrl = Boolean(query.item || query.row);
-    if (!onDetailUrl) {
-      pushedRef.current = false;
-      pendingNavRef.current = null;
-      return;
+    if (!clientProduct) return;
+    let cancelled = false;
+    let settled = false;
+    const controller = new AbortController();
+    const cache = listResult ? detailsByList.get(listResult) ?? new Map<string, { data: ProductPayload; expiresAt: number }>() : null;
+    if (listResult && cache) detailsByList.set(listResult, cache);
+    const cached = cache?.get(cacheKey);
+    if (scope && cached && cached.expiresAt > Date.now()) {
+      void verifyWorkspaceReadScope(scope, controller.signal).then((canReuse) => {
+        if (!cancelled && !settled && canReuse) {
+          setProduct({ key: cacheKey, list: listResult, result: { ok: true, payload: cached.data } });
+        }
+      });
     }
-    const pending = pendingNavRef.current;
-    if (!pending) return;
-    /* 只接管自己发起、且确实落地的那一个详情地址（直接前进到别的详情时不抢）。 */
-    if (pending.itemId !== (query.item || null) || pending.rowKey !== (query.row || null)) return;
-    pendingNavRef.current = null;
-    if (pending.cancelled) {
-      pushedRef.current = false;
-      router.back();
-      return;
-    }
-    pushedRef.current = true;
-  }, [query.item, query.row, router]);
+    readInventoryProductDetailAction(search).then((result) => {
+      if (cancelled) return;
+      settled = true;
+      controller.abort();
+      if (result.ok && cache) {
+        cache.delete(cacheKey);
+        cache.set(cacheKey, { data: result.payload, expiresAt: Date.now() + 60_000 });
+        const first = cache.keys().next();
+        if (cache.size > 12 && !first.done) cache.delete(first.value);
+      } else {
+        cache?.delete(cacheKey);
+      }
+      setProduct({ key: cacheKey, list: listResult, result });
+    }, () => {
+      settled = true;
+      controller.abort();
+      if (!cancelled) setProduct({ key: cacheKey, list: listResult, result: { ok: false, error: '库存详情读取失败' } });
+    });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [cacheKey, clientProduct, listResult, retry, scope, search]);
+
+  useEffect(() => {
+    if (!bindingWarehouseId || !bindingSku || !bindingRowKey) return;
+    let cancelled = false;
+    getSourceBindingAction({ warehouseId: bindingWarehouseId, externalSku: bindingSku }).then((result) => {
+      if (!cancelled) setBinding({ rowKey: bindingRowKey, result });
+    }, () => {
+      if (!cancelled) setBinding({ rowKey: bindingRowKey, result: { ok: false, data: null, message: '绑定信息读取失败' } });
+    });
+    return () => { cancelled = true; };
+  }, [bindingRowKey, bindingSku, bindingWarehouseId]);
 
   const close = useCallback(() => {
-    if (!targetRef.current) return;
-    targetRef.current = null;
-    setTarget(null);
-    /* 同步读当前地址：已经提交的详情地址可以安全 back；尚未提交时 back 会退到上一页。 */
-    const params = new URLSearchParams(window.location.search);
-    const onDetailUrl = Boolean(params.get('item') || params.get('row'));
-    if (pushedRef.current || (onDetailUrl && pendingNavRef.current)) {
-      pushedRef.current = false;
-      pendingNavRef.current = null;
-      router.back();
-      return;
-    }
-    const pending = pendingNavRef.current;
-    if (pending) {
-      /* 地址还没提交：先标记取消并覆盖为列表地址；若提交仍挡不住，再由上面的 effect 提交后 back。 */
-      pending.cancelled = true;
-    }
-    router.replace(listHref, { scroll: false });
-  }, [router, listHref]);
+    if (window.history.state?.iceInventoryDetail === true) window.history.back();
+    else window.history.replaceState(null, '', buildInventoryListHref(query));
+  }, [query]);
 
-  const openRow = useCallback((row: InventoryWarehouseRowDto) => {
-    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    pendingNavRef.current = { itemId: row.itemId, rowKey: row.rowKey, cancelled: false };
-    pushedRef.current = false;
-    const next: InventoryDetailTarget = { kind: 'row', row };
-    targetRef.current = next;
-    setTarget(next);
-    router.push(buildInventoryRowDetailHref(query, { rowKey: row.rowKey, itemId: row.itemId }), { scroll: false });
-  }, [router, query]);
-
-  const openProduct = useCallback((next: { itemId: string; label: string | null; sublabel: string | null; market?: string }) => {
-    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    pendingNavRef.current = { itemId: next.itemId, rowKey: null, cancelled: false };
-    pushedRef.current = false;
-    const value: InventoryDetailTarget = { kind: 'product', ...next };
-    targetRef.current = value;
-    setTarget(value);
-    router.push(buildInventoryRowDetailHref(query, { rowKey: '', itemId: next.itemId, market: next.market }), { scroll: false });
-  }, [router, query]);
-
-  const api = useMemo(() => ({ openRow, openProduct }), [openRow, openProduct]);
-
-  // 浏览器后退/前进：URL 不再带 item/row 时关闭弹层（页面仍在原列表）。
   useEffect(() => {
-    const onPopState = () => {
-      const params = new URLSearchParams(window.location.search);
-      if (!params.get('item') && !params.get('row')) {
-        targetRef.current = null;
-        setTarget(null);
-        pushedRef.current = false;
-        pendingNavRef.current = null;
-      } else {
-        const item = params.get('item');
-        if (item && !params.get('row') && isUuid(item) && !targetRef.current) {
-          const restored: InventoryDetailTarget = { kind: 'product', itemId: item, label: null, sublabel: null };
-          targetRef.current = restored;
-          setTarget(restored);
-        }
-      }
+    const clearActiveRead = () => {
+      setProduct(null);
+      setBinding(null);
+      setRetry(0);
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', clearActiveRead);
+    return () => window.removeEventListener('popstate', clearActiveRead);
   }, []);
 
+  function openDetail(next: { rowKey: string; itemId?: string | null; market?: string }) {
+    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setProduct(null);
+    setBinding(null);
+    setRetry(0);
+    window.history.pushState({ iceInventoryDetail: true }, '', buildInventoryRowDetailHref(query, next));
+  }
+  const api = {
+    openRow: (row: InventoryWarehouseRowDto) => openDetail({ rowKey: row.rowKey, itemId: row.itemId }),
+    openProduct: (next: { itemId: string; market?: string }) => openDetail({ rowKey: '', ...next }),
+  };
+
+  const open = Boolean(target);
+
   useEffect(() => {
-    if (target || !triggerRef.current) return;
+    if (open || !triggerRef.current) return;
     triggerRef.current.focus({ preventScroll: true });
     triggerRef.current = null;
-  }, [target]);
+  }, [open]);
 
   // Esc 关闭 + 打开时锁背景滚动（统一 lockPageScroll：补滚动条宽度，关闭后回原滚动位置）。
   useEffect(() => {
-    if (!target) return;
+    if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -228,27 +224,42 @@ export function InventoryDetailLayer({
       window.removeEventListener('keydown', onKeyDown);
       releaseScroll();
     };
-  }, [target, close]);
+  }, [open, close]);
+
+  const marketCell = summaryRow?.marketCells.find((cell) => (cell.market ?? UNKNOWN_MARKET_TOKEN) === market);
+  const preview = summaryRow ? {
+    domestic: summaryRow.domestic,
+    overseas: query.warehouse !== 'all' || (market === 'all' && query.market !== 'all') ? undefined
+      : market === 'all' ? productOverseasTotalText(summaryRow)
+      : marketCell ? marketCellQuantity(marketCell) : undefined,
+  } : null;
+  const activeBinding = binding && binding.rowKey === bindingRowKey ? binding.result : null;
 
   return (
     <InventoryDetailContext.Provider value={api}>
       {children}
       <InventoryDetailPanel
         target={target}
-        query={query}
-        itemDetail={itemDetail}
-        itemError={itemError}
-        domesticRows={domesticRows}
+        query={detailQuery}
+        itemDetail={clientProduct ? activeProduct?.itemDetail ?? null : itemDetail}
+        itemError={clientProduct ? activeError : itemError}
+        domesticRows={clientProduct ? activeProduct?.domesticRows ?? [] : domesticRows}
         domesticIncluded={domesticIncluded}
         warehouses={warehouses}
-        sourceBinding={sourceBinding}
-        sourceBindingError={sourceBindingError}
-        bindingReady={bindingReady}
-        forecastRows={forecastRows}
-        productTransit={productTransit}
+        sourceBinding={matchesServer ? sourceBinding : activeBinding?.data ?? null}
+        sourceBindingError={matchesServer ? sourceBindingError : activeBinding?.message ?? null}
+        bindingReady={matchesServer ? bindingReady : activeBinding !== null}
+        forecastRows={clientProduct ? activeProduct?.forecastRows ?? forecastRows : forecastRows}
+        productTransit={clientProduct
+          ? activeProduct ? activeProduct.productTransit : !activeError && productTransit ? { ...productTransit, tickets: [] } : null
+          : productTransit}
         showTransit={showTransit}
         showTransitValue={showTransitValue}
-        productUnitCost={productUnitCost}
+        productUnitCost={clientProduct ? activeProduct?.productUnitCost ?? null : productUnitCost}
+        detailSearch={search}
+        preview={clientProduct && !activeProduct && !activeError ? preview : null}
+        detailLoading={clientProduct && !activeProduct && !activeError}
+        onRetry={clientProduct ? () => { setProduct(null); setRetry((attempt) => attempt + 1); } : undefined}
         viewer={viewer}
         pendingLocked={pendingLocked}
         onClose={close}

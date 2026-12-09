@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
 import { getMemberOperationRecords } from '@/features/access/server/member-menu-reads';
@@ -65,7 +66,11 @@ export default async function OperationsPage({
     } catch {
       return <MemberOperationsView query={ownQuery} page={null} rangeInvalid={false} readError />;
     }
-    return <MemberOperationsView query={ownQuery} page={page} rangeInvalid={false} readError={false} />;
+    return (
+      <WorkspaceReadView moduleHref="/dashboard/operations">
+        <MemberOperationsView query={ownQuery} page={page} rangeInvalid={false} readError={false} />
+      </WorkspaceReadView>
+    );
   }
 
   let identity;
@@ -109,7 +114,7 @@ export default async function OperationsPage({
     }
   }
 
-  return (
+  const view = (
     <OperationsView
       query={query}
       page={page}
@@ -118,4 +123,5 @@ export default async function OperationsPage({
       retryHref={buildOperationHref(query)}
     />
   );
+  return page ? <WorkspaceReadView moduleHref="/dashboard/operations">{view}</WorkspaceReadView> : view;
 }

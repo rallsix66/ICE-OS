@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition, type FormEvent } from 'react';
 
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { deleteAccessRoleAction, saveAccessRoleAction } from '../server/actions';
 import type { AccessRoleDto } from '../types';
 import shared from './access.module.css';
@@ -118,6 +119,7 @@ export function RoleManager({
         tone: 'ok',
         text: creating ? `已新增角色「${result.data.name}」。` : '已保存角色权限。',
       });
+      invalidateWorkspaceReadViews('/dashboard/permissions', '/dashboard/operations', '/dashboard/integrations');
       router.refresh();
     });
   }
@@ -140,6 +142,7 @@ export function RoleManager({
       setDraft(null);
       setTab('menus');
       setNotice({ tone: 'ok', text: `已删除角色「${selected.name}」。` });
+      invalidateWorkspaceReadViews('/dashboard/permissions', '/dashboard/operations', '/dashboard/integrations');
       router.refresh();
     });
   }

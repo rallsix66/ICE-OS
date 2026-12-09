@@ -262,14 +262,24 @@ function readCoverage(detail: Record<string, unknown>): { scopeWarehouses: numbe
 
 export async function getCatalogItemInventory(itemId: string, warehouse?: string) {
   const identity = await requireCatalogAdmin();
-  const amountAllowed = await requireCatalogAdmin('amount:read').then(() => true).catch(() => false);
-  const warehouses = await catalogRepository.inventoryWarehouses(identity);
   const target = warehouse?.trim();
-  const targetWarehouse = target && target !== 'all' ? warehouses.find((entry) => entry.name === target) : null;
-  if (target && target !== 'all' && !targetWarehouse) {
-    return { status: 'not_available' as const, message: '该仓库不在参与范围或已改名；请刷新列表后重试。' };
+  let targetWarehouseId: string | null = null;
+  if (target && target !== 'all') {
+    const warehouses = await catalogRepository.inventoryWarehouses(identity);
+    targetWarehouseId = warehouses.find((entry) => entry.name === target)?.warehouseId ?? null;
+    if (!targetWarehouseId) {
+      return { status: 'not_available' as const, message: '该仓库不在参与范围或已改名；请刷新列表后重试。' };
+    }
   }
-  const detail = await catalogRepository.inventoryItemDetail(identity, itemId, targetWarehouse?.warehouseId ?? null, false) as Record<string, unknown> | null;
+  const [rawDetail, financial, basisHash] = await Promise.all([
+    catalogRepository.inventoryItemDetail(identity, itemId, targetWarehouseId),
+    requireCatalogAdmin('amount:read').then(
+      (amountIdentity) => catalogRepository.amounts(amountIdentity, itemId),
+      () => null,
+    ),
+    basisDocumentSha256().catch(() => null),
+  ]);
+  const detail = rawDetail as Record<string, unknown> | null;
   if (!detail || !detail.item) return { status: 'not_available' as const, message: '库存模块未接入；不显示为库存 0，也没有旧样表回退。' };
   const item = detail.item as { itemId: string; iceCode?: string | null; nameCn?: string | null };
   const rawWarehouses = Array.isArray(detail.warehouses) ? detail.warehouses as Array<Record<string, unknown>> : [];
@@ -304,7 +314,7 @@ export async function getCatalogItemInventory(itemId: string, warehouse?: string
   const totals = (detail.totals ?? {}) as Record<string, unknown>;
   const byUnit = Array.isArray(totals.byUnit) ? totals.byUnit as Array<Record<string, unknown>> : [];
   const pendingTotals = Array.isArray(totals.pendingTotalWarehouses) ? totals.pendingTotalWarehouses as Array<Record<string, unknown>> : [];
-  const selected = targetWarehouse ? mappedWarehouses.find((entry) => entry.warehouseId === targetWarehouse.warehouseId) : undefined;
+  const selected = targetWarehouseId ? mappedWarehouses.find((entry) => entry.warehouseId === targetWarehouseId) : undefined;
   const hasPendingTotal = Boolean(totals.hasPendingTotal) || pendingTotals.length > 0;
   const coverage = readCoverage(detail);
   const coverageComplete = coverage ? coverage.coveredWarehouses >= coverage.scopeWarehouses : false;
@@ -343,8 +353,6 @@ export async function getCatalogItemInventory(itemId: string, warehouse?: string
       : mappedWarehouses.reduce((sum, entry) => sum + entry.pendingSourceRowCount, 0),
     lastObservedAt: totals.lastObservedAt == null ? null : String(totals.lastObservedAt),
   };
-  const financial = amountAllowed ? await catalogRepository.amounts(identity, itemId) : null;
-  const basisHash = await basisDocumentSha256().catch(() => null);
   return {
     status: 'loaded' as const,
     sourceLabel: 'BigSeller 自动导出',

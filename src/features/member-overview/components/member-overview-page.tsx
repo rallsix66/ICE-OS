@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { ArrowRight, Boxes, Ship, Warehouse, ShieldAlert } from 'lucide-react';
@@ -6,16 +7,14 @@ import surface from '@/ui/ice-v4/data-surface.module.css';
 import { formatHomeQuantity } from '@/features/overview/model';
 import { HomeInventoryRisks } from '@/features/overview/components/home-inventory-risks';
 import { HomeRiskPanel, DomesticRiskLink } from '@/features/overview/components/home-risk-panel';
-import type { DomesticMonitor } from '@/features/overview/domestic-monitor';
+import { buildDomesticMonitor } from '@/features/overview/domestic-monitor';
 import { formatTimestamp } from '@/features/inventory/model';
 import type { InventoryDomesticSnapshotDto } from '@/features/inventory/types';
 import { marketLabel } from '@/features/access/types';
 import type {
-  MemberInventorySummaryDto,
   MemberPendingProductDto,
-  MemberShipmentSummaryDto,
 } from '../types';
-import type { MemberOverviewSection, MemberOverviewSections } from '../server/reads';
+import type { MemberOverviewSections } from '../server/reads';
 import styles from './member-overview.module.css';
 
 function quantity(value: number | null): string {
@@ -59,14 +58,8 @@ function pendingUnitLabel(product: MemberPendingProductDto): string {
     : '';
 }
 
-function InventorySection({
-  data,
-  error,
-}: {
-  data: MemberOverviewSection<MemberInventorySummaryDto>;
-  error: string | null;
-}) {
-  const summary = data.data;
+async function InventorySection({ result }: { result: NonNullable<MemberOverviewSections['inventory']> }) {
+  const { data: summary, error } = await result;
   return (
     <section className={styles.section} data-testid="member-inventory-section" aria-label="我的海外库存">
       <header className={styles.sectionHead}>
@@ -280,14 +273,8 @@ function InventorySection({
   );
 }
 
-function ShipmentSection({
-  data,
-  error,
-}: {
-  data: MemberOverviewSection<MemberShipmentSummaryDto>;
-  error: string | null;
-}) {
-  const summary = data.data;
+async function ShipmentSection({ result }: { result: NonNullable<MemberOverviewSections['shipment']> }) {
+  const { data: summary, error } = await result;
   return (
     <section className={styles.section} data-testid="member-shipment-section" aria-label="我的物流在途">
       <header className={styles.sectionHead}>
@@ -376,26 +363,63 @@ function ShipmentSection({
   );
 }
 
+type DomesticRead = Promise<{ snapshot: InventoryDomesticSnapshotDto; monitor: ReturnType<typeof buildDomesticMonitor> } | null>;
+
+async function MemberDomesticSection({ result }: { result: DomesticRead }) {
+  const data = await result;
+  return (
+    <section className={styles.section} data-testid="member-domestic-inventory-section" aria-label="我的国内库存">
+      <header className={styles.sectionHead}>
+        <span className={styles.sectionIcon}><Warehouse size={17} aria-hidden /></span>
+        <h2 className={styles.sectionTitle}>国内库存</h2>
+        <Link className={`${surface.button} ${styles.sectionLink}`} href="/dashboard/inventory?source=domestic">
+          查看国内库存 <ArrowRight size={14} aria-hidden />
+        </Link>
+      </header>
+      {data?.snapshot.available ? (
+        <span>聚水潭快照 · 已关联 {formatHomeQuantity(data.snapshot.linkedItemCount)} 款商品 · 文件日期 {data.snapshot.fileDates.map(({ fileDate }) => fileDate).join('、')}</span>
+      ) : (
+        <div className={styles.error} role="status">{data?.snapshot.reason ?? '国内库存快照读取失败'}</div>
+      )}
+      {data?.monitor.available ? <DomesticRiskLink count={data.monitor.rows.length} /> : null}
+    </section>
+  );
+}
+
+async function MemberOverviewRisks({
+  domestic,
+  risks,
+}: {
+  domestic: DomesticRead | null;
+  risks: MemberOverviewSections['risks'];
+}) {
+  const [domesticData, overseas] = await Promise.all([domestic, risks]);
+  return (
+    <HomeRiskPanel domestic={domesticData?.monitor ?? null}>
+      {risks ? <HomeInventoryRisks risks={overseas?.rows ?? null} valuationAvailable={overseas?.valuationAvailable ?? false} member /> : null}
+    </HomeRiskPanel>
+  );
+}
+
+function SectionLoading({ label }: { label: string }) {
+  return <section className={styles.section} role="status">{label}读取中…</section>;
+}
+
 export function MemberOverviewPage({
   canViewInventory,
   canViewShipment,
   domestic = null,
-  domesticMonitor = null,
-  inventory,
-  shipment,
-  risks = null,
+  sections,
   accessError = null,
 }: {
   canViewInventory: boolean;
   canViewShipment: boolean;
-  domestic?: Pick<InventoryDomesticSnapshotDto, 'available' | 'reason' | 'linkedItemCount' | 'fileDates'> | null;
-  domesticMonitor?: DomesticMonitor | null;
-  inventory: MemberOverviewSection<MemberInventorySummaryDto>;
-  shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
-  risks?: MemberOverviewSections['risks'];
+  domestic?: Promise<InventoryDomesticSnapshotDto> | null;
+  sections?: MemberOverviewSections;
   accessError?: string | null;
 }) {
   const hasAny = domestic || canViewInventory || canViewShipment;
+  const domesticRead = domestic?.then((snapshot) => ({ snapshot, monitor: buildDomesticMonitor(snapshot) })).catch(() => null) ?? null;
   return (
     <div className={styles.page} data-testid="member-overview-page">
       <PageHeading title="经营总览" />
@@ -412,43 +436,35 @@ export function MemberOverviewPage({
         </section>
       ) : (
         <>
-          {domestic ? (
-            <section className={styles.section} data-testid="member-domestic-inventory-section" aria-label="我的国内库存">
-              <header className={styles.sectionHead}>
-                <span className={styles.sectionIcon}><Warehouse size={17} aria-hidden /></span>
-                <h2 className={styles.sectionTitle}>国内库存</h2>
-                <Link className={`${surface.button} ${styles.sectionLink}`} href="/dashboard/inventory?source=domestic">
-                  查看国内库存 <ArrowRight size={14} aria-hidden />
-                </Link>
-              </header>
-              {domestic.available ? (
-                <span>聚水潭快照 · 已关联 {formatHomeQuantity(domestic.linkedItemCount)} 款商品 · 文件日期 {domestic.fileDates.map(({ fileDate }) => fileDate).join('、')}</span>
-              ) : (
-                <div className={styles.error} role="status">{domestic.reason ?? '国内库存快照读取失败'}</div>
-              )}
-              {domesticMonitor?.available ? <DomesticRiskLink count={domesticMonitor.rows.length} /> : null}
-            </section>
+          {domesticRead ? (
+            <Suspense fallback={<SectionLoading label="国内库存" />}>
+              <MemberDomesticSection result={domesticRead} />
+            </Suspense>
           ) : null}
-          {canViewInventory ? (
-            <InventorySection data={inventory} error={inventory.error} />
+          {sections?.inventory ? (
+            <Suspense fallback={<SectionLoading label="海外库存" />}>
+              <InventorySection result={sections.inventory} />
+            </Suspense>
           ) : (
             <section className={styles.notGranted} data-testid="member-inventory-not-granted">
               <Warehouse size={16} aria-hidden />
               <span>当前账号未获授库存仓库，暂不显示海外库存。</span>
             </section>
           )}
-          {canViewShipment ? (
-            <ShipmentSection data={shipment} error={shipment.error} />
+          {sections?.shipment ? (
+            <Suspense fallback={<SectionLoading label="物流在途" />}>
+              <ShipmentSection result={sections.shipment} />
+            </Suspense>
           ) : (
             <section className={styles.notGranted} data-testid="member-shipment-not-granted">
               <Ship size={16} aria-hidden />
               <span>当前账号未获授物流市场，暂不显示物流在途。</span>
             </section>
           )}
-          {canViewInventory || domesticMonitor ? (
-            <HomeRiskPanel domestic={domesticMonitor}>
-              {canViewInventory ? <HomeInventoryRisks risks={risks?.rows ?? null} valuationAvailable={risks?.valuationAvailable ?? false} member /> : null}
-            </HomeRiskPanel>
+          {sections?.risks || domesticRead ? (
+            <Suspense fallback={<SectionLoading label="库存风险" />}>
+              <MemberOverviewRisks domestic={domesticRead} risks={sections?.risks ?? null} />
+            </Suspense>
           ) : null}
         </>
       )}

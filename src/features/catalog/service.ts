@@ -416,23 +416,19 @@ export async function getCatalogDetail(itemId: string, options: { revision?: num
 }
 
 export async function getCatalogDetailView(itemId: string, warehouse?: string) {
-  const core = await getCatalogDetailCore(itemId);
-  let bsSample: Awaited<ReturnType<typeof getCatalogItemBsSample>> | null = null;
-  let bsSampleError: CatalogDisplayReadError | null = null;
-  if (!core.historical) {
-    try {
-      bsSample = await getCatalogItemBsSample(itemId, warehouse);
-    } catch (error) {
-      bsSampleError = error instanceof CatalogDisplayReadError
-        ? error
-        : new CatalogDisplayReadError('read_failed', 'BigSeller 库存读取失败', error);
-    }
-  }
-  return {
-    ...core,
-    bsSample,
-    bsSampleError: bsSampleError ? { code: bsSampleError.code, message: bsSampleError.message } : null,
-  };
+  const [core, inventory] = await Promise.all([
+    getCatalogDetailCore(itemId),
+    getCatalogItemBsSample(itemId, warehouse).then(
+      (bsSample) => ({ bsSample, bsSampleError: null }),
+      (error: unknown) => {
+        const readError = error instanceof CatalogDisplayReadError
+          ? error
+          : new CatalogDisplayReadError('read_failed', 'BigSeller 库存读取失败', error);
+        return { bsSample: null, bsSampleError: { code: readError.code, message: readError.message } };
+      },
+    ),
+  ]);
+  return { ...core, ...inventory };
 }
 
 export async function prepareCatalogBaseline() {

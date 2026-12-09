@@ -2,6 +2,7 @@ import 'server-only';
 
 import { requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
 import { catalogRepository } from '@/features/catalog/repository';
+import type { PreparedFinancial } from '@/features/catalog/types';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import type {
   InventoryProductTransit,
@@ -55,10 +56,9 @@ import type { ShipmentMarketSummarySource, ShipmentMarketSummarySourceItem } fro
 import {
   buildShipmentAssociationSuggestions,
   buildShipmentMarketSummary,
-  buildShipmentMarketSummaryFor,
   buildShipmentTicketValue,
-  buildShipmentValueMarketDetails,
   buildShipmentValueOverview,
+  buildShipmentValuePageSummary,
 } from '../summary';
 import type { ShipmentAssociationSuggestionDto } from '../types';
 import { buildProductTransit } from '../product-transit';
@@ -379,10 +379,11 @@ async function attachSummaryPricing(
 async function loadSummaryCards(
   identity: DbIdentity,
   source: ShipmentMarketSummarySource,
+  currentCosts: Promise<ReadonlyMap<string, PreparedFinancial | null>> = catalogRepository.baselineAmountsMap(identity),
 ): Promise<Map<string, ShipmentLinkedProductDto>> {
   const [catalogItems, financial] = await Promise.all([
     catalogRepository.listItemFacts(identity),
-    catalogRepository.baselineAmountsMap(identity),
+    currentCosts,
   ]);
   const productsById = new Map(catalogItems.map((item) => [item.itemId, item]));
   const cards = new Map<string, ShipmentLinkedProductDto>();
@@ -405,9 +406,25 @@ async function loadSummaryCards(
  * 汇总 DTO，不组装商品卡片、不读成本，金额权限不会因此被打开。
  */
 export async function getMemberShipmentMarketSource(): Promise<ShipmentMarketSummarySource> {
-  const identity = await requireShipmentReader();
+  return readShipmentMarketSource(await requireShipmentReader());
+}
+
+async function readShipmentMarketSource(identity: DbIdentity): Promise<ShipmentMarketSummarySource> {
   const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
   return normalizeMarketSummary(raw);
+}
+
+/** 当前商品页的在途合计，沿用成员物流市场和每票发货时点的价格。 */
+export async function getShipmentSummaryForProducts(
+  identity: DbIdentity,
+  products: ReadonlyArray<{ itemId: string; iceCode: string | null; nameCn: string }>,
+  showValue: boolean,
+): Promise<ShipmentMarketSummaryDto> {
+  const source = await readShipmentMarketSource(identity);
+  const cards = new Map(products.map((product) => [product.itemId, buildShipmentProductCard(null, null, product)]));
+  const items = source.items.filter((item) => item.productId !== null && cards.has(item.productId));
+  const selected = await attachSummaryPricing(identity, { ...source, items }, showValue);
+  return buildShipmentMarketSummary(selected, cards);
 }
 
 /** 商品汇总批量取已关联的在途数量。报价只读取当前弹窗商品，权限与物流在途页一致。 */
@@ -418,8 +435,11 @@ export async function getInventoryProductTransit(
   showValue: boolean,
   authorizedMarkets?: readonly string[],
 ): Promise<InventoryProductTransit> {
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
-  const source = normalizeMarketSummary(raw);
+  const source = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all', itemIds])
+    .then(normalizeMarketSummary, (error: unknown) => {
+      if (!(error && typeof error === 'object' && 'code' in error && error.code === '42883')) throw error;
+      return readShipmentMarketSource(identity);
+    });
   const selected = new Set(itemIds);
   const items = source.items.filter((item) => item.productId && selected.has(item.productId));
   if (!detailItemId || !showValue || !source.latestReadAt) {
@@ -537,16 +557,15 @@ async function buildValuePageSuggestions(
 
 export async function getShipmentValuePage(selectedMarket: string): Promise<ShipmentValuePageDto> {
   const identity = await requireShipmentAdmin();
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
-  const source = await attachSummaryPricing(identity, normalizeMarketSummary(raw));
-  const cards = await loadSummaryCards(identity, source);
+  const source = await readShipmentMarketSource(identity);
+  const [priced, cards] = await Promise.all([
+    attachSummaryPricing(identity, source),
+    loadSummaryCards(identity, source),
+  ]);
+  const summary = buildShipmentValuePageSummary(priced, cards, selectedMarket);
   return {
-    overview: buildShipmentValueOverview(source, cards),
-    markets: buildShipmentValueMarketDetails(source, cards),
-    selected: selectedMarket === 'all' || selectedMarket.trim() === ''
-      ? null
-      : buildShipmentMarketSummaryFor(source, cards, selectedMarket),
-    suggestions: await buildValuePageSuggestions(identity, source, cards),
+    ...summary,
+    suggestions: await buildValuePageSuggestions(identity, priced, cards),
   };
 }
 
@@ -569,16 +588,18 @@ export async function getShipmentItemRevision(shipmentId: string, itemId: string
  * 供首页计算在途阶段数量/货值/市场分布；口径与在途页完全一致（同一 build* 函数、同一采用进货价）。
  * 只读，不新增 SQL、不触发来源读取。
  */
-export async function getShipmentHomeSummary(): Promise<{
+export async function getShipmentHomeSummary(currentCosts?: Promise<ReadonlyMap<string, PreparedFinancial | null>>): Promise<{
   summary: ShipmentMarketSummaryDto;
   overview: ShipmentValueOverviewDto;
   items: ShipmentMarketSummarySourceItem[];
   latestReadAt: string | null;
 }> {
   const identity = await requireShipmentAdmin();
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_market_summary_v2', ['all']);
-  const source = await attachSummaryPricing(identity, normalizeMarketSummary(raw));
-  const cards = await loadSummaryCards(identity, source);
+  const raw = await readShipmentMarketSource(identity);
+  const [source, cards] = await Promise.all([
+    attachSummaryPricing(identity, raw),
+    loadSummaryCards(identity, raw, currentCosts),
+  ]);
   return {
     summary: buildShipmentMarketSummary(source, cards),
     overview: buildShipmentValueOverview(source, cards),

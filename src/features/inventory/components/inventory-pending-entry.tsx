@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
 import type { LocalViewerIdentity } from '../client-pending';
 import { getInventoryPendingBindingCountAction } from '../server/actions';
-import { PendingBindingsPanel } from './pending-bindings-panel';
+import { PendingBindingsPanel, type PendingBindingsCache } from './pending-bindings-panel';
 import { InventorySuggestionReview } from './inventory-suggestion-review';
 
 /**
@@ -19,10 +19,12 @@ export function InventoryPendingEntry({
   autoOpen,
   viewer,
   pendingLocked,
+  batchVersion,
 }: {
   autoOpen: boolean;
   viewer: LocalViewerIdentity | null;
   pendingLocked: boolean;
+  batchVersion: string;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -31,6 +33,7 @@ export function InventoryPendingEntry({
   const [failed, setFailed] = useState(false);
   // 保存成功后按成功条数即时下调徽标（不整页刷新，避免弹窗被卸载、丢失当场结果）。
   const [removedCount, setRemovedCount] = useState(0);
+  const cache = useMemo<PendingBindingsCache>(() => new Map(), []);
   const displayCount = count === null ? null : Math.max(0, count - removedCount);
 
   /** 徽标数量：首屏渲染后再读，避免把队列读取塞进视图切换的关键路径。 */
@@ -96,6 +99,8 @@ export function InventoryPendingEntry({
           <PendingBindingsPanel
             viewer={viewer}
             pendingLocked={pendingLocked}
+            cache={cache}
+            cacheKey={`${viewer?.actorId}:${viewer?.accountId}:${batchVersion}`}
             onClose={close}
             onSaved={(savedRows) => setRemovedCount((value) => value + savedRows)}
           />

@@ -339,7 +339,7 @@ export async function getBusinessOverviewData({ includeDetails = false } = {}): 
   const mainReads = Promise.allSettled([
     getInventoryDomesticSnapshot(identity),
     getInventoryWarehouseStates(identity),
-    getShipmentHomeSummary(),
+    getShipmentHomeSummary(costRead),
     getShipmentSourceStatus(),
     costRead,
   ]);

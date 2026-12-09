@@ -1,5 +1,6 @@
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import styles from '@/features/catalog/components/catalog-content.module.css';
 import { DetailRetryButton } from '@/features/catalog/components/detail-retry-button';
 import { MemberCatalogView } from '@/features/catalog/components/member-catalog-view';
@@ -93,7 +94,11 @@ export default async function CatalogPage({
     } catch (error) {
       return <ListErrorState kind={classifyListFailure(error)} />;
     }
-    return <MemberCatalogView query={initialUrl} page={page} />;
+    return (
+      <WorkspaceReadView moduleHref="/dashboard/catalog">
+        <MemberCatalogView query={initialUrl} page={page} />
+      </WorkspaceReadView>
+    );
   }
   // 经营总览「查看商品资料」直达：?pending=open 自动打开待处理弹窗一次；
   // 弹窗只是客户端 UI，不写入 URL，也不新增浏览器历史记录。
@@ -147,18 +152,20 @@ export default async function CatalogPage({
     displayBasisSha256: list.payload?.basisDocumentSha256 ?? '',
   };
   return (
-    <CatalogShell
-      payload={list.payload}
-      displayStatus={list.displayStatus}
-      displayError={list.displayError}
-      itemCount={list.itemCount}
-      filteredCount={list.filteredCount}
-      pageCount={list.pageCount}
-      auxiliaryErrors={list.auxiliaryErrors ?? []}
-      initialUrl={{ ...initialUrl, page: list.page }}
-      cacheContext={listCacheContext}
-      pendingPreview={issuesPreview}
-      autoOpenPending={autoOpenPending}
-    />
+    <WorkspaceReadView moduleHref="/dashboard/catalog">
+      <CatalogShell
+        payload={list.payload}
+        displayStatus={list.displayStatus}
+        displayError={list.displayError}
+        itemCount={list.itemCount}
+        filteredCount={list.filteredCount}
+        pageCount={list.pageCount}
+        auxiliaryErrors={list.auxiliaryErrors ?? []}
+        initialUrl={{ ...initialUrl, page: list.page }}
+        cacheContext={listCacheContext}
+        pendingPreview={issuesPreview}
+        autoOpenPending={autoOpenPending}
+      />
+    </WorkspaceReadView>
   );
 }

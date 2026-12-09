@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getMemberSyncStatus } from '@/features/access/server/member-menu-reads';
 import { MemberSyncView } from '@/features/inventory/components/member-sync-view';
@@ -20,7 +21,7 @@ import {
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { isBigSellerLoginEnabled } from '@/features/inventory/server/bigseller-login';
 import { ProductLibraryUpdate } from '@/features/catalog/components/product-library-update';
-import { getProductSourcePanel } from '@/features/catalog/product-source/service';
+import { getProductSourceSyncStatus } from '@/features/catalog/product-source/service';
 import type {
   InventoryDomesticSnapshotDto,
   InventoryOverviewDto,
@@ -64,7 +65,7 @@ export default async function SyncPage({
     } catch (error) {
       return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard" backLabel="返回工作台" />;
     }
-    return <MemberSyncView sources={sources} />;
+    return <WorkspaceReadView moduleHref="/dashboard/sync"><MemberSyncView sources={sources} /></WorkspaceReadView>;
   }
 
   let identity;
@@ -79,7 +80,7 @@ export default async function SyncPage({
     getInventoryWarehouseStates(identity),
     getInventoryDomesticSnapshot(identity),
     getShipmentSourceStatus(),
-    getProductSourcePanel(),
+    getProductSourceSyncStatus(),
   ]);
   if (overviewSettled.status === 'rejected') {
     return (
@@ -107,30 +108,32 @@ export default async function SyncPage({
     && /无权|权限|停用|登录|FORBIDDEN|DENIED|42501/i.test(productSource.reason.message);
 
   return (
-    <SyncView
-      overview={overview}
-      query={query}
-      warehouseStates={warehouseStates}
-      warehouseStatesError={warehouseStatesError}
-      domesticSnapshot={domesticSnapshot}
-      loginEnabled={isBigSellerLoginEnabled()}
-      viewer={{ actorId: identity.profileUserId, accountId: overview.account.accountId ?? '' }}
-      shipmentCard={(
-        <ShipmentSyncSource
-          key="sync-shipment"
-          status={shipmentSource.status === 'fulfilled' ? shipmentSource.value : null}
-          error={shipmentSource.status === 'rejected' ? errorMessageOf(shipmentSource.reason) : null}
-        />
-      )}
-      productLibraryCard={(
-        <ProductLibraryUpdate
-          key="sync-product-library"
-          dto={productSource.status === 'fulfilled' ? productSource.value : null}
-          fallbackReason={productSourceForbidden ? 'forbidden' : 'read_failed'}
-          initialPanel={sp.panel === 'product-update'}
-        />
-      )}
-      priceCard={<PriceSourceCard key="sync-price" />}
-    />
+    <WorkspaceReadView moduleHref="/dashboard/sync">
+      <SyncView
+        overview={overview}
+        query={query}
+        warehouseStates={warehouseStates}
+        warehouseStatesError={warehouseStatesError}
+        domesticSnapshot={domesticSnapshot}
+        loginEnabled={isBigSellerLoginEnabled()}
+        viewer={{ actorId: identity.profileUserId, accountId: overview.account.accountId ?? '' }}
+        shipmentCard={(
+          <ShipmentSyncSource
+            key="sync-shipment"
+            status={shipmentSource.status === 'fulfilled' ? shipmentSource.value : null}
+            error={shipmentSource.status === 'rejected' ? errorMessageOf(shipmentSource.reason) : null}
+          />
+        )}
+        productLibraryCard={(
+          <ProductLibraryUpdate
+            key="sync-product-library"
+            sourceStatus={productSource.status === 'fulfilled' ? productSource.value : null}
+            fallbackReason={productSourceForbidden ? 'forbidden' : 'read_failed'}
+            initialPanel={sp.panel === 'product-update'}
+          />
+        )}
+        priceCard={<PriceSourceCard key="sync-price" />}
+      />
+    </WorkspaceReadView>
   );
 }

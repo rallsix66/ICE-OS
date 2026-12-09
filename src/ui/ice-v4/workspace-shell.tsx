@@ -19,6 +19,9 @@ import {
 } from 'lucide-react';
 import { LogoutButton } from '@/app/dashboard/_components/logout-button';
 import { AppearanceMenu } from './appearance-menu';
+import { PageTransition } from './page-transition';
+import { useWorkspaceRevisit } from './use-workspace-revisit';
+import { WorkspaceReadRegistry } from './workspace-read-view';
 import styles from './ice-v4.module.css';
 import shellStyles from './shell.module.css';
 
@@ -139,6 +142,7 @@ export function IceV4WorkspaceShell({
   roleName,
   isAdmin,
   initialSidebarCollapsed,
+  readScope,
   menus,
   children,
 }: {
@@ -146,17 +150,20 @@ export function IceV4WorkspaceShell({
   roleName: string;
   isAdmin: boolean;
   initialSidebarCollapsed: boolean;
+  readScope: string | null;
   menus: MemberMenus;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { register, preview, isReusedPath, navigate, clear } = useWorkspaceRevisit(readScope);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const sidebarAction = sidebarCollapsed ? '展开侧栏' : '收起侧栏';
   const SidebarIcon = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
   const items = NAV.filter(({ requires }) => isAdmin || !requires || (requires !== 'admin' && menus[requires]));
   const currentRole = roleLabel(roleName);
-  const active = resolveActive(pathname, items) ?? items[0];
-  const currentPage = pageLabel(pathname, active?.label ?? '工作台');
+  const visiblePath = preview?.href.split(/[?#]/, 1)[0] ?? pathname;
+  const active = resolveActive(visiblePath, items) ?? items[0];
+  const currentPage = pageLabel(visiblePath, active?.label ?? '工作台');
   const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
@@ -178,6 +185,7 @@ export function IceV4WorkspaceShell({
                 aria-label={item.label}
                 title={sidebarCollapsed ? item.label : undefined}
                 data-nav-primary="true"
+                onNavigate={(event) => navigate(item.href, event)}
               >
                 <item.icon size={19} strokeWidth={1.6} aria-hidden />
                 <span className={`${styles.navLinkText} ${shellStyles.navText}`}>
@@ -223,11 +231,14 @@ export function IceV4WorkspaceShell({
                 <small className={shellStyles.accountRole}>{currentRole}</small>
               </span>
             </div>
-            <LogoutButton />
+            <LogoutButton onLogout={clear} />
           </div>
         </header>
-        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main">
-          {children}
+        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main" data-workspace-revisit={isReusedPath || undefined}>
+          <WorkspaceReadRegistry.Provider value={{ register, showingSavedView: preview !== null, scope: readScope }}>
+            <div hidden={preview !== null}>{children}</div>
+            {preview && <PageTransition key={preview.href}>{preview.view}</PageTransition>}
+          </WorkspaceReadRegistry.Provider>
         </main>
       </div>
     </div>

@@ -2,7 +2,9 @@
  * CI database check: install the current P0-02 + catalog surface into an empty
  * PostgreSQL 17 database, then verify the real app role can read, save through
  * an existing business RPC, read operation and integration call records, and
- * is denied unauthorized writes.
+ * is denied unauthorized writes. The catalog list follows prepare-instance
+ * through 068, including 043-064, because 067 and 068 patch functions those
+ * increments install.
  *
  * This is intentionally a temporary-database entry point. It does not use
  * .local, initdb.exe, pg_dump.exe, instance markers, or live business data.
@@ -14,6 +16,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { betterAuth } from 'better-auth';
+import { getMigrations } from 'better-auth/db/migration';
 import pg from 'pg';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,9 +78,69 @@ const CATALOG_SQL = [
   'db/catalog/040_shipment_association_rule_impact.sql',
   'db/catalog/041_inventory_snapshot_reads.sql',
   'db/catalog/042_operation_records.sql',
+  'db/catalog/043_permissions_v1.sql',
+  'db/catalog/044_permissions_v1_fixes.sql',
+  'db/catalog/045_member_logistics_markets.sql',
+  'db/catalog/046_member_logistics_markets_fixes.sql',
+  'db/catalog/047_member_overview.sql',
+  'db/catalog/048_inventory_snapshot_compare.sql',
+  'db/catalog/049_item_prices_images.sql',
+  'db/catalog/050_permissions_v2.sql',
+  'db/catalog/051_access_role_delete.sql',
+  'db/catalog/052_catalog_list_images.sql',
+  'db/catalog/053_inventory_web_login_status.sql',
+  'db/catalog/055_catalog_image_thumbnails.sql',
+  'db/catalog/056_access_preset_role_delete.sql',
+  'db/catalog/057_feishu_login_accounts.sql',
+  'db/catalog/058_product_source_code_adoption.sql',
+  'db/catalog/059_inventory_item_history_previous.sql',
+  'db/catalog/060_role_menu_permissions.sql',
+  'db/catalog/061_member_menu_reads.sql',
+  'db/catalog/062_feishu_admin_preauthorizations.sql',
+  'db/catalog/063_inventory_sale_forecasts.sql',
+  'db/catalog/064_warehouse_row_forecasts.sql',
   'db/catalog/065_shipment_duplicate_reviews.sql',
   'db/catalog/066_integration_calls.sql',
+  'db/catalog/067_inventory_item_optional_history.sql',
+  'db/catalog/068_inventory_workspace_reads.sql',
 ];
+
+async function applyBetterAuthSchema() {
+  const pool = new pg.Pool({
+    connectionString: `${connectionString()}?options=${encodeURIComponent('-c search_path=p0_02_auth')}`,
+  });
+  try {
+    const auth = betterAuth({
+      appName: 'iceos-ci-database',
+      baseURL: 'http://127.0.0.1:3000',
+      basePath: '/api/auth',
+      secret: 'ci-database-check-secret-32chars-min',
+      database: pool,
+      emailAndPassword: { enabled: true, disableSignUp: true },
+      // The client checks for tables before runMigrations creates them.
+      logger: { disabled: true },
+    });
+    await (await getMigrations(auth.options)).runMigrations();
+  } finally {
+    await pool.end();
+  }
+}
+
+async function requireProcedure(client, signature) {
+  const present = (await client.query('SELECT to_regprocedure($1) IS NOT NULL AS present', [signature])).rows[0].present;
+  if (!present) throw new Error(`CI_DATABASE_FUNCTION_MISSING:${signature}`);
+}
+
+async function requireRelation(client, name) {
+  const present = (await client.query('SELECT to_regclass($1) IS NOT NULL AS present', [name])).rows[0].present;
+  if (!present) throw new Error(`CI_DATABASE_RELATION_MISSING:${name}`);
+}
+
+async function requireFunctionBody(client, signature, marker) {
+  await requireProcedure(client, signature);
+  const definition = (await client.query('SELECT pg_get_functiondef($1::regprocedure) AS definition', [signature])).rows[0].definition;
+  if (!String(definition).includes(marker)) throw new Error(`CI_DATABASE_FUNCTION_BODY_MISSING:${signature}:${marker}`);
+}
 
 function requireEnv(name) {
   const value = process.env[name];
@@ -150,6 +214,10 @@ async function main() {
     for (const relative of BASE_SQL) applied.push(await applyFile(admin, relative));
     await admin.query('ALTER SCHEMA public OWNER TO ice_p0_02_owner');
     await admin.query(`INSERT INTO p0_02_meta.platform_instance(run_id,label) VALUES('ci-database-check','ci')`);
+    // 043–062 read Better Auth's p0_02_auth.user/account. Instance prepare installs
+    // that schema before the catalog increments; the check does the same.
+    applied.push(await applyFile(admin, 'db/p0-02/003_auth_schema_grants.sql'));
+    await applyBetterAuthSchema();
 
     // Two synthetic identities: one admin (allowed) and one operator (denied).
     await admin.query(`INSERT INTO auth.users(id,email) VALUES ($1,'ci-admin@example.invalid'),($2,'ci-operator@example.invalid')`, [ADMIN_ID, OPERATOR_ID]);
@@ -159,6 +227,15 @@ async function main() {
       SELECT $1,'CI Operator',r.id,true FROM public.role r WHERE r.name='operator'`, [OPERATOR_ID]);
 
     for (const relative of CATALOG_SQL) applied.push(await applyFile(admin, relative));
+    await requireRelation(admin, 'catalog.integration_call');
+    await requireFunctionBody(admin, 'catalog.read_inventory_item(uuid,text,text,boolean)', 'catalog.skip_inventory_item_history');
+    await requireFunctionBody(
+      admin,
+      'catalog.read_inventory_warehouse_rows_page(text,text,text,integer,integer)',
+      'forecastDailySales',
+    );
+    await requireProcedure(admin, 'catalog.read_shipment_market_summary_v2(text)');
+    await requireFunctionBody(admin, 'catalog.read_shipment_market_summary_v2(text,uuid[])', 'p_products');
 
     // Synthetic, local-only fixtures for the existing RPC + operation query.
     await admin.query(`INSERT INTO catalog.baseline_release
@@ -275,6 +352,11 @@ async function main() {
             memberRows: memberCalls.rowCount,
             memberManagementDenied: memberManagementCall.code,
             anonymousExternalDenied: anonymousExternalCall.code,
+          },
+          workspaceReads: {
+            optionalHistory: true,
+            warehouseRowsPage: true,
+            shipmentSummaryProducts: true,
           },
           unauthorizedIdentity: denied.code,
           readOnlyWrite: writeDenied.code,
