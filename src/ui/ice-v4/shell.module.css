@@ -204,18 +204,47 @@ div.workspaceShell {
   transition: opacity 160ms var(--ice-ui-ease-out);
 }
 
-.nav > a[aria-current='page'] .navStatus,
-.navStatus[data-pending] {
+.nav > a[aria-current='page'] .navStatus {
   opacity: 1;
-}
-
-.navStatus[data-pending] {
-  box-shadow: 0 0 0 4px #a6b9ff2b;
 }
 
 .workspaceShell .topbar {
   min-height: var(--ice-ui-topbar-height);
   padding-inline: var(--ice-ui-page-inline);
+}
+
+.navigationProgress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: 2px;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.workspaceShell:is([data-navigation-waiting], :has(.navStatus[data-pending])) .navigationProgress {
+  visibility: visible;
+  transition: visibility 0s 120ms;
+}
+
+.navigationProgress::before {
+  content: '';
+  display: block;
+  height: 100%;
+  width: 36%;
+  background: var(--ice-ui-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspaceShell:is([data-navigation-waiting], :has(.navStatus[data-pending])) .navigationProgress::before {
+    animation: workspaceNavigation 1s ease-in-out 120ms infinite;
+  }
+}
+
+@keyframes workspaceNavigation {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(278%); }
 }
 
 @media (max-width: 900px) {

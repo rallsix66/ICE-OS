@@ -142,17 +142,30 @@ function PendingCard({
   if (missingCode) {
     return <MissingCodeChoice item={item} index={index} identity={identity} detailLink={detailLink} onResolved={onResolved} rowProps={rowProps} />;
   }
-  const hasDetails = duplicate || item.differences.length > 0;
+  const comparison = item.comparison ?? [];
+  const sourceLink = item.sourceHref ? (
+    <a className={actionButtonClassName} href={item.sourceHref} target="_blank" rel="noreferrer">打开飞书原表</a>
+  ) : null;
+  const reviewLink = item.reviewHref ? (
+    <ActionLink href={item.reviewHref} onClick={onNavigate}>处理字段</ActionLink>
+  ) : null;
+  const hasDetails = duplicate || comparison.length > 0 || item.differences.length > 0;
   return (
     <PendingItem
       rowProps={rowProps}
       title={duplicate ? '同一货号有多份飞书商品资料' : item.reason}
-      detail={identity}
+      detail={(
+        <>
+          {identity}
+          {item.sourceRows?.length && item.iceCode ? <span> · 飞书第 {item.sourceRows.join('、')} 行</span> : null}
+          {!duplicate && item.fixGuidance && <p className={styles.question}>{item.fixGuidance}</p>}
+        </>
+      )}
       action={hasDetails ? (
         <button type="button" className={actionButtonClassName} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? '收起' : duplicate ? '比较资料' : '查看差异'}
+          {expanded ? '收起' : '对比资料'}
         </button>
-      ) : detailLink}
+      ) : reviewLink ?? sourceLink ?? detailLink}
     >
       {hasDetails ? (
         <div hidden={!expanded}>
@@ -160,10 +173,26 @@ function PendingCard({
             <DuplicateChoice item={item} index={index} detailLink={detailLink} onResolved={onResolved} />
           ) : (
             <div className={styles.interactive}>
-              <ul className={styles.differences}>
-                {item.differences.map((line) => <li key={line}>{line}</li>)}
-              </ul>
-              {detailLink ? <div className={styles.actions}>{detailLink}</div> : null}
+              {comparison.length > 0 && (
+                <table className={styles.comparison} aria-label="飞书与商品库对比">
+                  <thead><tr><th scope="col">字段</th><th scope="col">ICE 商品库</th><th scope="col">飞书原表</th></tr></thead>
+                  <tbody>
+                    {comparison.map(({ label, current, source }) => (
+                      <tr key={label}>
+                        <th scope="row">{label}</th><td>{current ?? '未记录'}</td><td>{source ?? '未记录'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {item.differences.length > 0 && (
+                <ul className={styles.differences}>
+                  {item.differences.map((line) => <li key={line}>{line}</li>)}
+                </ul>
+              )}
+              {reviewLink || sourceLink || detailLink ? (
+                <div className={styles.actions}>{reviewLink}{sourceLink}{detailLink}</div>
+              ) : null}
             </div>
           )}
         </div>

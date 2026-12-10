@@ -52,15 +52,16 @@ async function prepareThumbnail(job, { readClient, writeClient, cachedOnly, down
  * }} options
  */
 export async function prepareCatalogThumbnails(jobs, options) {
-  const counts = { pending: jobs.length, generated: 0, failed: 0, skipped: 0 };
+  const counts = { pending: jobs.length, generated: 0, failed: 0, skipped: 0, unfinishedItemIds: /** @type {string[]} */ ([]) };
   for (let offset = 0; offset < jobs.length; offset += 3) {
-    const results = await Promise.allSettled(jobs.slice(offset, offset + 3)
-      .map((job) => prepareThumbnail(job, options)));
-    for (const result of results) {
+    const batch = jobs.slice(offset, offset + 3);
+    const results = await Promise.allSettled(batch.map((job) => prepareThumbnail(job, options)));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected' || !result.value) counts.unfinishedItemIds.push(batch[index].item_id);
       if (result.status === 'rejected') counts.failed += 1;
       else if (result.value) counts.generated += 1;
       else counts.skipped += 1;
-    }
+    });
   }
   return counts;
 }

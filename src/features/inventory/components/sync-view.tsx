@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { ArrowRight, RefreshCw, Table2 } from 'lucide-react';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
 import shared from '@/ui/ice-v4/data-surface.module.css';
@@ -48,9 +48,8 @@ function latestBatchSuccessAt(states: InventoryWarehouseReadStateV2Dto[] | null)
 export function SyncView({
   overview,
   query,
-  warehouseStates,
-  warehouseStatesError,
-  domesticSnapshot,
+  warehouseRead,
+  domesticRead,
   loginEnabled,
   viewer,
   shipmentCard,
@@ -59,11 +58,8 @@ export function SyncView({
 }: {
   overview: InventoryOverviewDto;
   query: SyncQueryState;
-  /** 逐仓读取状态（每仓最后完整成功批次）；null = 未读到，不显示 0。 */
-  warehouseStates: InventoryWarehouseReadStateV2Dto[] | null;
-  warehouseStatesError: string | null;
-  /** 国内聚水潭冻结表格快照（只读；null = 未读到，不显示 0/假成功）。 */
-  domesticSnapshot: InventoryDomesticSnapshotDto | null;
+  warehouseRead: Promise<InventoryWarehouseReadStateV2Dto[] | null>;
+  domesticRead: Promise<InventoryDomesticSnapshotDto | null>;
   loginEnabled?: boolean;
   /** 服务端会话身份（页面传入）：本地保留原请求的归属判断与本地记录绑定；客户端不自行生成。 */
   viewer: LocalViewerIdentity | null;
@@ -78,12 +74,75 @@ export function SyncView({
   const pending = overview.pendingAction;
   const pendingLocked = pendingBlocksWrites(pending);
 
-  /* 卡片「最近成功」= 最近一次成功批次时间；逐仓读不到时退回「最后全部成功」时间。 */
-  const latestBatchSuccess = latestBatchSuccessAt(warehouseStates) ?? overview.scopeLastAllSuccessAt ?? null;
-  const lastSuccessText = latestBatchSuccess
-    ? (formatTimestamp(latestBatchSuccess) || '时间未记录')
-    : '尚无成功记录';
-  const lastSuccessAlert = !latestBatchSuccess && warehouseStatesError ? '逐仓状态读取失败' : null;
+  return (
+    <div className={styles.page} data-testid="sync-page">
+      <PageHeading
+        title="数据同步"
+        actions={
+          <a
+            className={`${shared.button} ${shared.buttonIcon}`}
+            href={buildSyncUrl(query)}
+            aria-label="刷新状态"
+            title="刷新状态"
+            data-testid="sync-refresh-status"
+          >
+            <RefreshCw size={16} strokeWidth={1.8} aria-hidden />
+          </a>
+        }
+      />
+
+      <section data-testid="sync-status-overview" aria-label="数据来源同步状态">
+        <SyncControls
+          overview={overview}
+          loginEnabled={loginEnabled}
+          selectedWarehouseIds={selectedIds}
+          pendingLocked={pendingLocked}
+          viewer={viewer}
+          lastSuccess={
+            <Suspense fallback={overview.scopeLastAllSuccessAt ? formatTimestamp(overview.scopeLastAllSuccessAt) : '读取中…'}>
+              <LastWarehouseSuccess read={warehouseRead} allSuccessAt={overview.scopeLastAllSuccessAt} />
+            </Suspense>
+          }
+          domesticCard={
+            <Suspense key="domestic" fallback={<SyncCardLoading title="国内库存" className={styles.cardDomestic} />}>
+              <DomesticSyncCard read={domesticRead} />
+            </Suspense>
+          }
+          shipmentCard={shipmentCard ?? null}
+          productLibraryCard={productLibraryCard ?? null}
+          priceCard={priceCard ?? null}
+        />
+      </section>
+    </div>
+  );
+}
+
+async function LastWarehouseSuccess({
+  read,
+  allSuccessAt,
+}: {
+  read: Promise<InventoryWarehouseReadStateV2Dto[] | null>;
+  allSuccessAt: string | null | undefined;
+}) {
+  const states = await read;
+  const latest = latestBatchSuccessAt(states) ?? allSuccessAt;
+  if (latest) return formatTimestamp(latest) || '时间未记录';
+  return states === null ? '逐仓状态读取失败' : '尚无成功记录';
+}
+
+export function SyncCardLoading({ title, className }: { title: string; className?: string }) {
+  return (
+    <section className={`${styles.sourceCard} ${styles.sourceCardLoading} ${className ?? ''}`} aria-label={title} aria-busy="true">
+      <header className={styles.cardHead}>
+        <div className={styles.cardIdentity}><h2>{title}</h2></div>
+        <StatusPill tone="blue">读取中</StatusPill>
+      </header>
+    </section>
+  );
+}
+
+async function DomesticSyncCard({ read }: { read: Promise<InventoryDomesticSnapshotDto | null> }) {
+  const domesticSnapshot = await read;
 
   /* 国内冻结快照：只读卡片；成功导入记录时间当前没有可读记录 → 「暂无记录」，不写 0。 */
   const domesticAvailable = domesticSnapshot?.available === true;
@@ -97,12 +156,11 @@ export function SyncView({
     ? { label: '快照可用', tone: 'green' }
     : { label: '未读取', tone: 'amber' };
 
-  const domesticCard = (
+  return (
     <section
       key="sync-domestic"
       className={`${styles.sourceCard} ${styles.cardDomestic}`}
       data-testid="sync-source-row-domestic"
-      data-stagger="1"
       aria-label="国内库存"
     >
       <header className={styles.cardHead}>
@@ -141,42 +199,5 @@ export function SyncView({
         </Link>
       </div>
     </section>
-  );
-
-  return (
-    <div className={styles.page} data-testid="sync-page">
-      <PageHeading
-        title="数据同步"
-        actions={
-          // 用原生链接刷新当前状态；不改变设置，也不触发同步。
-          <a
-            className={`${shared.button} ${shared.buttonIcon}`}
-            href={buildSyncUrl(query)}
-            aria-label="刷新状态"
-            title="刷新状态"
-            data-testid="sync-refresh-status"
-          >
-            <RefreshCw size={16} strokeWidth={1.8} aria-hidden />
-          </a>
-        }
-      />
-
-      <section data-testid="sync-status-overview" aria-label="数据来源同步状态">
-        <SyncControls
-          key={`sync-controls-v${overview.scope.version}-c${overview.scope.warehouseCount}-e${overview.scope.empty ? 1 : 0}`}
-          overview={overview}
-          loginEnabled={loginEnabled}
-          selectedWarehouseIds={selectedIds}
-          pendingLocked={pendingLocked}
-          viewer={viewer}
-          lastSuccessText={lastSuccessText}
-          lastSuccessAlert={lastSuccessAlert}
-          domesticCard={domesticCard}
-          shipmentCard={shipmentCard ?? null}
-          productLibraryCard={productLibraryCard ?? null}
-          priceCard={priceCard ?? null}
-        />
-      </section>
-    </div>
   );
 }
