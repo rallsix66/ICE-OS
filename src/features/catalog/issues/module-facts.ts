@@ -21,6 +21,7 @@ import type {
   SourceScopeFact,
 } from './issue-index';
 import { readProductSourceIssueRows, type ProductSourceIssueRow } from './repository';
+import type { CatalogSourceComparison } from './types';
 
 /**
  * 已启用模块的只读事实读取（R7）。
@@ -261,6 +262,28 @@ function productSourceDuplicateFields(detail: Record<string, unknown>): NonNulla
   return fields.length > 0 ? { fields } : null;
 }
 
+function sourceComparison(detail: ProductSourceIssueRow['detail']): CatalogSourceComparison[] {
+  const { matchedItemName, matchedItemCode, sourceCode, sourceBarcode, matchedBy } = detail;
+  if (typeof sourceCode === 'string' && typeof matchedItemCode === 'string') {
+    const comparison = [{ label: '正式货号', current: matchedItemCode, source: sourceCode }];
+    if (matchedBy === 'barcode' && typeof sourceBarcode === 'string') {
+      comparison.push({ label: '商品条码', current: sourceBarcode, source: sourceBarcode });
+    }
+    return comparison;
+  }
+  if (typeof matchedItemName === 'string' && typeof detail.nameCn === 'string') {
+    return [{ label: '商品名称', current: matchedItemName, source: detail.nameCn }];
+  }
+  const fields = Array.isArray(detail.fieldValues) ? detail.fieldValues : [detail];
+  return fields.flatMap((value): CatalogSourceComparison[] => {
+    if (!value || typeof value !== 'object' || !('fieldKey' in value) || typeof value.fieldKey !== 'string') return [];
+    const current = 'beforeRaw' in value && typeof value.beforeRaw === 'string' ? value.beforeRaw : null;
+    const source = 'sourceRaw' in value && typeof value.sourceRaw === 'string' ? value.sourceRaw
+      : 'raw' in value && typeof value.raw === 'string' ? value.raw : null;
+    return current === null && source === null ? [] : [{ label: issueFieldLabel(value.fieldKey), current, source }];
+  });
+}
+
 function toProductSourceIssueFact(
   row: ProductSourceIssueRow,
   pendingCodeCandidates: Map<string, PendingSourceCodeCandidate>,
@@ -273,6 +296,11 @@ function toProductSourceIssueFact(
     specificationText: row.specificationRaw,
     nameCn: row.nameCn,
   }).text;
+  const comparison = sourceComparison(row.detail);
+  const { matchedItemName, matchedItemId, matchedBy } = row.detail;
+  if (row.issueKind === 'suspected_code_change' && typeof matchedItemName === 'string' && row.nameCn) {
+    comparison.push({ label: '商品名称', current: matchedItemName, source: row.nameCn });
+  }
   return {
     issueId: row.issueId,
     iceCode: row.iceCode,
@@ -286,6 +314,9 @@ function toProductSourceIssueFact(
     fieldLabels: productSourceFieldLabels(row.detail),
     duplicate: row.issueKind === 'duplicate_code_inconsistent' ? productSourceDuplicateFields(row.detail) : null,
     pendingCode,
+    comparison,
+    matchedBy: typeof matchedBy === 'string' ? matchedBy : null,
+    matchedItemId: typeof matchedItemId === 'string' ? matchedItemId : null,
     sourceCodeCandidate: candidate
       && (pendingCode || row.issueKind === 'missing_code' || row.issueKind === 'missing_code_candidate')
       ? {

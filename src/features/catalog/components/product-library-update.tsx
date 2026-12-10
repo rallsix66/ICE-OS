@@ -16,8 +16,10 @@ import {
   assignProductSourceCodeAction,
   decideDuplicateSourceRowAction,
   getProductSourcePanelAction,
-  readProductSourceNowAction,
+  updateProductSourceNowAction,
 } from '../product-source/actions';
+import type { ProductSourceUpdateResult } from '../product-source/service';
+import { PriceImportIssues } from './price-import-issues';
 import type { ProductSourcePanelDto, ProductSourceSyncStatusDto } from '../product-source/panel-types';
 import { PARTIAL_WRITTEN_NOTICE, receiptSentence } from '../product-source/receipt-copy';
 import { clearDetailCache } from '../shell/catalog-detail-cache';
@@ -26,7 +28,7 @@ import styles from './product-library-update.module.css';
 type ProductSourceIssue = ProductSourcePanelDto['issues'][number];
 type TabKey = 'changes' | 'issues' | 'history';
 type PanelRead = {
-  sourceStatus: ProductSourceSyncStatusDto;
+  statusKey: string;
   dto: ProductSourcePanelDto | null;
   error: string | null;
   readAt: number;
@@ -265,6 +267,7 @@ export function ProductLibraryUpdate({
   const [busy, startTransition] = useTransition();
   const [checking, setChecking] = useState(false);
   const [cardMessage, setCardMessage] = useState('');
+  const [checkResult, setCheckResult] = useState<ProductSourceUpdateResult | null>(null);
   const [modalMessage, setModalMessage] = useState('');
   const [appliedResult, setAppliedResult] = useState<AppliedReceipt | null>(null);
   const [issueBusyKey, setIssueBusyKey] = useState<string | null>(null);
@@ -281,10 +284,16 @@ export function ProductLibraryUpdate({
     }
   }, []);
 
-  const currentPanel = panel?.sourceStatus === sourceStatus ? panel : null;
+  const statusKey = sourceStatus ? JSON.stringify(sourceStatus) : '';
+  const currentPanel = panel?.statusKey === statusKey ? panel : null;
   const dto = currentPanel?.dto ?? null;
   const panelLoading = open && sourceStatus !== null && currentPanel === null;
-  const status = checking ? { label: '检查中', tone: 'blue' as const } : statusOf(sourceStatus, dto);
+  const status = checking ? { label: '检查中', tone: 'blue' as const }
+    : checkResult && !checkResult.completed ? { label: '更新未完成', tone: 'red' as const }
+    : (checkResult?.product?.counts?.needsReview ?? 0) > 0
+      || (checkResult?.prices && (!checkResult.prices.ok || checkResult.prices.issues.length > 0))
+      ? { label: '部分需核对', tone: 'amber' as const }
+      : statusOf(sourceStatus, dto);
   const preview = dto?.preview ?? null;
   const changedCount = preview?.changed.length ?? 0;
   /** 已读到的候选货号优先，避免被同号事项挤到列表末尾。 */
@@ -308,25 +317,25 @@ export function ProductLibraryUpdate({
   }, [initialPanel]);
 
   useEffect(() => {
-    if (!panelLoading || !sourceStatus) return;
+    if (!panelLoading || !statusKey) return;
     let active = true;
     const readAt = Date.now();
     void getProductSourcePanelAction().then(
       (result) => {
         if (!active) return;
         setPanel({
-          sourceStatus,
+          statusKey,
           dto: result.success ? result.data ?? null : null,
           error: result.success && result.data ? null : result.error ?? '商品库更新读取失败。',
           readAt,
         });
       },
       () => {
-        if (active) setPanel({ sourceStatus, dto: null, error: '商品库更新读取失败。', readAt });
+        if (active) setPanel({ statusKey, dto: null, error: '商品库更新读取失败。', readAt });
       },
     );
     return () => { active = false; };
-  }, [panelLoading, sourceStatus]);
+  }, [panelLoading, statusKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -357,23 +366,28 @@ export function ProductLibraryUpdate({
   }
 
   function checkNow() {
-    if (checking) return;
+    if (checking || busy) return;
     setChecking(true);
-    setCardMessage('正在通过飞书读取最新资料…');
+    setCheckResult(null);
+    setCardMessage('正在读取飞书并更新商品资料、成本价格与图片…');
+    const requestId = crypto.randomUUID();
     startTransition(async () => {
       try {
-        const result = await readProductSourceNowAction();
+        const result = await updateProductSourceNowAction({ requestId });
         if (!result.success || !result.data) {
-          setCardMessage(result.error ?? '检查未完成；没有改动商品资料。');
+          setCardMessage(result.error ?? '更新结果未确认，请刷新后核对采用记录。');
           return;
         }
-        setCardMessage(result.data.status === 'unchanged'
-          ? '已检查，来源内容没有新变化。'
-          : result.data.message);
-        invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/sync');
+        const { data } = result;
+        setCardMessage(data.message);
+        setCheckResult(data);
+        setAppliedResult(data.product);
+        setPanel(null);
+        if (data.completed) clearDetailCache();
+        invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
         router.refresh();
       } catch {
-        setCardMessage('检查结果未确认；没有改动商品资料，请刷新后核对。');
+        setCardMessage('更新结果未确认，请刷新后核对采用记录。');
       } finally {
         setChecking(false);
       }
@@ -402,6 +416,7 @@ export function ProductLibraryUpdate({
           writtenNeedsReview: result.data?.writtenNeedsReview ?? null,
         });
         setModalMessage('');
+        setPanel(null);
         clearDetailCache();
         invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
         router.refresh();
@@ -431,6 +446,7 @@ export function ProductLibraryUpdate({
             : result.error ?? '补号未完成。',
         }));
         if (result.success) {
+          setPanel(null);
           clearDetailCache();
           invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
           router.refresh();
@@ -462,6 +478,7 @@ export function ProductLibraryUpdate({
             : result.error ?? '保存未完成。',
         }));
         if (result.success) {
+          setPanel(null);
           invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/sync', '/dashboard/operations');
           router.refresh();
         }
@@ -507,10 +524,37 @@ export function ProductLibraryUpdate({
         {cardMessage ? (
           <p className={styles.cardMessage} role="status" aria-live="polite">{cardMessage}</p>
         ) : null}
+        {checkResult?.product && (
+          <>
+            <AppliedReceiptBox entry={checkResult.product} />
+            {Boolean(checkResult.product.changedRows?.length) && (
+              <details className={styles.checkDetails}>
+                <summary>查看商品处理明细</summary>
+                <ul>
+                  {checkResult.product.changedRows?.map((row, index) => (
+                    <li key={`${row.code}-${index}`}>
+                      <strong>{row.status}</strong> · {[row.code, row.name].filter(Boolean).join(' · ')}
+                      {row.rows.length ? ` · 飞书第 ${row.rows.join('、')} 行` : ''}
+                      {row.reason ? ` · ${row.reason}` : ''}
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/dashboard/catalog?pending=open">打开商品库待处理</Link>
+              </details>
+            )}
+          </>
+        )}
+        {checkResult?.prices && (
+          <div className={styles.checkDetails}>
+            <strong>成本价格与图片</strong>
+            <p>{checkResult.prices.message}</p>
+            <PriceImportIssues issues={checkResult.prices.issues} />
+          </div>
+        )}
 
         <div className={syncStyles.cardActions}>
           <button type="button" className={syncStyles.primaryButton} onClick={checkNow}
-            disabled={!sourceStatus || checking} aria-busy={checking} data-testid="sync-product-library-check">
+            disabled={checking || busy || fallbackReason === 'forbidden'} aria-busy={checking} data-testid="sync-product-library-check">
             <RefreshCw size={14} aria-hidden />
             {checking ? '检查中…' : '检查更新'}
           </button>

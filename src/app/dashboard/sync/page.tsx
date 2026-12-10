@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getMemberSyncStatus } from '@/features/access/server/member-menu-reads';
 import { MemberSyncView } from '@/features/inventory/components/member-sync-view';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
-import { SyncView } from '@/features/inventory/components/sync-view';
+import { SyncCardLoading, SyncView } from '@/features/inventory/components/sync-view';
+import syncStyles from '@/features/inventory/components/sync-view.module.css';
 import { PriceSourceCard } from '@/features/inventory/components/price-source-card';
 import { ShipmentSyncSource } from '@/features/shipment/components/shipment-sync-source';
 import { getShipmentSourceStatus } from '@/features/shipment/server/reads';
@@ -22,11 +24,7 @@ import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domest
 import { isBigSellerLoginEnabled } from '@/features/inventory/server/bigseller-login';
 import { ProductLibraryUpdate } from '@/features/catalog/components/product-library-update';
 import { getProductSourceSyncStatus } from '@/features/catalog/product-source/service';
-import type {
-  InventoryDomesticSnapshotDto,
-  InventoryOverviewDto,
-  InventoryWarehouseReadStateV2Dto,
-} from '@/features/inventory/types';
+import { getItemPriceSourceStateAction } from '@/features/catalog/price-source/actions';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -63,7 +61,7 @@ export default async function SyncPage({
     try {
       sources = await getMemberSyncStatus({ profileUserId: activeUser.id });
     } catch (error) {
-      return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard" backLabel="返回工作台" />;
+      return <WorkspaceReadView moduleHref="/dashboard/sync"><ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard" backLabel="返回工作台" /></WorkspaceReadView>;
     }
     return <WorkspaceReadView moduleHref="/dashboard/sync"><MemberSyncView sources={sources} /></WorkspaceReadView>;
   }
@@ -72,68 +70,82 @@ export default async function SyncPage({
   try {
     identity = await requireInventoryAdmin();
   } catch (error) {
-    return <ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard/catalog" backLabel="返回 ICE 商品库" />;
+    return <WorkspaceReadView moduleHref="/dashboard/sync"><ReadFailurePanel kind={classifyReadFailure(error)} backHref="/dashboard/catalog" backLabel="返回 ICE 商品库" /></WorkspaceReadView>;
   }
 
-  const [overviewSettled, warehouseStatesSettled, domesticSettled, shipmentSource, productSource] = await Promise.allSettled([
-    getInventorySyncOverview(identity),
-    getInventoryWarehouseStates(identity),
-    getInventoryDomesticSnapshot(identity),
-    getShipmentSourceStatus(),
-    getProductSourceSyncStatus(),
-  ]);
+  const overviewRead = getInventorySyncOverview(identity);
+  const warehouseRead = getInventoryWarehouseStates(identity).catch(() => null);
+  const domesticRead = getInventoryDomesticSnapshot(identity).catch(() => null);
+  const shipment = Promise.allSettled([getShipmentSourceStatus()]);
+  const product = Promise.allSettled([getProductSourceSyncStatus()]);
+  const price = getItemPriceSourceStateAction();
+  const [overviewSettled] = await Promise.allSettled([overviewRead]);
   if (overviewSettled.status === 'rejected') {
     return (
-      <ReadFailurePanel
+      <WorkspaceReadView moduleHref="/dashboard/sync"><ReadFailurePanel
         kind={classifyReadFailure(overviewSettled.reason)}
         backHref="/dashboard/catalog"
         backLabel="返回 ICE 商品库"
         extra={<p style={{ margin: '10px 0 0', color: 'light-dark(#8d98a8, var(--ice-ui-muted))', fontSize: '12px' }}>同步总览没有读到，因此不显示任何任务数量或“全部成功”状态。</p>}
-      />
+      /></WorkspaceReadView>
     );
   }
-  const overview: InventoryOverviewDto = overviewSettled.value;
-  const warehouseStates: InventoryWarehouseReadStateV2Dto[] | null = warehouseStatesSettled.status === 'fulfilled'
-    ? warehouseStatesSettled.value
-    : null;
-  const warehouseStatesError = warehouseStatesSettled.status === 'rejected'
-    ? (classifyReadFailure(warehouseStatesSettled.reason) === 'forbidden' ? '当前账号无权读取逐仓状态' : '逐仓状态读取失败（网络或后台异常）')
-    : null;
-  // 国内快照读取失败时保持 null：来源行显示“未读取/文件日期见库存页”，不显示 0 或假成功。
-  const domesticSnapshot: InventoryDomesticSnapshotDto | null = domesticSettled.status === 'fulfilled'
-    ? domesticSettled.value
-    : null;
-
-  const productSourceForbidden = productSource.status === 'rejected' && productSource.reason instanceof Error
-    && /无权|权限|停用|登录|FORBIDDEN|DENIED|42501/i.test(productSource.reason.message);
+  const overview = overviewSettled.value;
 
   return (
     <WorkspaceReadView moduleHref="/dashboard/sync">
       <SyncView
         overview={overview}
         query={query}
-        warehouseStates={warehouseStates}
-        warehouseStatesError={warehouseStatesError}
-        domesticSnapshot={domesticSnapshot}
+        warehouseRead={warehouseRead}
+        domesticRead={domesticRead}
         loginEnabled={isBigSellerLoginEnabled()}
         viewer={{ actorId: identity.profileUserId, accountId: overview.account.accountId ?? '' }}
         shipmentCard={(
-          <ShipmentSyncSource
-            key="sync-shipment"
-            status={shipmentSource.status === 'fulfilled' ? shipmentSource.value : null}
-            error={shipmentSource.status === 'rejected' ? errorMessageOf(shipmentSource.reason) : null}
-          />
+          <Suspense key="shipment" fallback={<SyncCardLoading title="物流在途" className={syncStyles.cardFeishu} />}>
+            <ShipmentSyncCard read={shipment} />
+          </Suspense>
         )}
         productLibraryCard={(
-          <ProductLibraryUpdate
-            key="sync-product-library"
-            sourceStatus={productSource.status === 'fulfilled' ? productSource.value : null}
-            fallbackReason={productSourceForbidden ? 'forbidden' : 'read_failed'}
-            initialPanel={sp.panel === 'product-update'}
-          />
+          <Suspense key="product-library" fallback={<SyncCardLoading title="商品库更新" className={syncStyles.cardProduct} />}>
+            <ProductSyncCard read={product} initialPanel={sp.panel === 'product-update'} />
+          </Suspense>
         )}
-        priceCard={<PriceSourceCard key="sync-price" />}
+        priceCard={(
+          <Suspense key="prices" fallback={<SyncCardLoading title="成本价格与图片" />}>
+            <PriceSyncCard read={price} />
+          </Suspense>
+        )}
       />
     </WorkspaceReadView>
   );
+}
+
+async function ShipmentSyncCard({ read }: {
+  read: Promise<[PromiseSettledResult<Awaited<ReturnType<typeof getShipmentSourceStatus>>>]>;
+}) {
+  const [source] = await read;
+  return <ShipmentSyncSource
+    status={source.status === 'fulfilled' ? source.value : null}
+    error={source.status === 'rejected' ? errorMessageOf(source.reason) : null}
+  />;
+}
+
+async function ProductSyncCard({ read, initialPanel }: {
+  read: Promise<[PromiseSettledResult<Awaited<ReturnType<typeof getProductSourceSyncStatus>>>]>;
+  initialPanel: boolean;
+}) {
+  const [source] = await read;
+  const forbidden = source.status === 'rejected' && source.reason instanceof Error
+    && /无权|权限|停用|登录|FORBIDDEN|DENIED|42501/i.test(source.reason.message);
+  return <ProductLibraryUpdate
+    sourceStatus={source.status === 'fulfilled' ? source.value : null}
+    fallbackReason={forbidden ? 'forbidden' : 'read_failed'}
+    initialPanel={initialPanel}
+  />;
+}
+
+async function PriceSyncCard({ read }: { read: ReturnType<typeof getItemPriceSourceStateAction> }) {
+  const source = await read;
+  return <PriceSourceCard initialState={source.data} readError={source.message} />;
 }

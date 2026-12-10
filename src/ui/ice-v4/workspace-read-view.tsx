@@ -14,6 +14,7 @@ export type WorkspaceReadModule =
 export const WorkspaceReadRegistry = createContext<{
   register: (moduleHref: WorkspaceReadModule, view: ReactNode) => void;
   showingSavedView: boolean;
+  showingSyncView: boolean;
   scope: string | null;
 } | null>(null);
 
@@ -36,13 +37,14 @@ export async function verifyWorkspaceReadScope(scope: string, signal?: AbortSign
 export function WorkspaceReadView({ moduleHref, children }: { moduleHref: WorkspaceReadModule; children: ReactNode }) {
   const registry = useContext(WorkspaceReadRegistry);
   const register = registry?.register;
+  const showingSavedView = registry?.showingSavedView ?? false;
   useLayoutEffect(() => {
     register?.(moduleHref, children);
-  }, [register, moduleHref, children]);
-  return registry?.showingSavedView ? null : (
+  }, [register, moduleHref, children, showingSavedView]);
+  return showingSavedView ? null : (
     <>
       <span data-workspace-read-module={moduleHref} hidden />
-      {children}
+      {moduleHref !== '/dashboard/sync' || !registry?.showingSyncView ? children : null}
     </>
   );
 }

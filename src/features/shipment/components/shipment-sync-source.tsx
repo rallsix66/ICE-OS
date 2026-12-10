@@ -94,7 +94,6 @@ export function ShipmentSyncSource({
       className={`${syncStyles.sourceCard} ${syncStyles.cardFeishu}`}
       id="feishu-shipment"
       data-testid="sync-shipment-source"
-      data-stagger="2"
       aria-label="飞书物流在途"
     >
       <header className={syncStyles.cardHead}>

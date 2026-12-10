@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { Activity, useState } from 'react';
 import {
   ChevronRight,
   ChevronsLeft,
@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { LogoutButton } from '@/app/dashboard/_components/logout-button';
 import { AppearanceMenu } from './appearance-menu';
-import { PageTransition } from './page-transition';
 import { useWorkspaceRevisit } from './use-workspace-revisit';
 import { WorkspaceReadRegistry } from './workspace-read-view';
 import styles from './ice-v4.module.css';
@@ -155,19 +154,20 @@ export function IceV4WorkspaceShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const { register, preview, isReusedPath, navigate, clear } = useWorkspaceRevisit(readScope);
+  const { register, preview, syncView, showSync, waiting, navigate, cancelPendingCheck, clear } = useWorkspaceRevisit(readScope);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const sidebarAction = sidebarCollapsed ? '展开侧栏' : '收起侧栏';
   const SidebarIcon = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
   const items = NAV.filter(({ requires }) => isAdmin || !requires || (requires !== 'admin' && menus[requires]));
   const currentRole = roleLabel(roleName);
-  const visiblePath = preview?.href.split(/[?#]/, 1)[0] ?? pathname;
+  const visiblePath = showSync ? '/dashboard/sync' : preview?.href.split(/[?#]/, 1)[0] ?? pathname;
   const active = resolveActive(visiblePath, items) ?? items[0];
   const currentPage = pageLabel(visiblePath, active?.label ?? '工作台');
   const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
-    <div className={`${styles.app} ${shellStyles.workspaceShell}`} data-sidebar-collapsed={sidebarCollapsed || undefined}>
+    <div className={`${styles.app} ${shellStyles.workspaceShell}`} data-sidebar-collapsed={sidebarCollapsed || undefined}
+      data-navigation-waiting={waiting || undefined}>
       <aside className={`${styles.sidebar} ${shellStyles.sidebar}`}>
         <div className={shellStyles.brand} role="img" aria-label="ICE">
           <Image className={shellStyles.brandMark} src="/favicon.ico" alt="" width={34} height={34} unoptimized />
@@ -233,11 +233,13 @@ export function IceV4WorkspaceShell({
             </div>
             <LogoutButton onLogout={clear} />
           </div>
+          <span className={shellStyles.navigationProgress} data-testid="workspace-navigation-progress" aria-hidden="true" />
         </header>
-        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main" data-workspace-revisit={isReusedPath || undefined}>
-          <WorkspaceReadRegistry.Provider value={{ register, showingSavedView: preview !== null, scope: readScope }}>
-            <div hidden={preview !== null}>{children}</div>
-            {preview && <PageTransition key={preview.href}>{preview.view}</PageTransition>}
+        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main" onClickCapture={cancelPendingCheck}>
+          <WorkspaceReadRegistry.Provider value={{ register, showingSavedView: preview !== null, showingSyncView: showSync && !preview, scope: readScope }}>
+            <div hidden={preview !== null || showSync}>{children}</div>
+            {syncView && <Activity mode={showSync && !preview ? 'visible' : 'hidden'}>{syncView.view}</Activity>}
+            {preview && <div key={preview.href}>{preview.view}</div>}
           </WorkspaceReadRegistry.Provider>
         </main>
       </div>

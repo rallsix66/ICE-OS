@@ -31,6 +31,7 @@ import type {
   CatalogIssueModule,
   CatalogIssueSourceCandidateRow,
   CatalogIssueSourceReview,
+  CatalogSourceComparison,
   CatalogIssueToolbarModel,
   CatalogPendingItem,
 } from './types';
@@ -125,6 +126,9 @@ export type ProductSourceIssueFact = {
   rows: number[];
   /** 问题字段中文标签；没有具体字段时为空数组（如来源缺码）。 */
   fieldLabels: string[];
+  comparison?: CatalogSourceComparison[];
+  matchedBy?: string | null;
+  matchedItemId?: string | null;
   /** 同号多行的逐字段差异（来自既有事项 detail）；其他事项为 null。 */
   duplicate?: {
     fields: Array<{
@@ -523,15 +527,26 @@ function productSourceCopy(fact: ProductSourceIssueFact): { reason: string; diff
         differences: [],
       };
     case 'field_conflict':
-    case 'field_group_conflict':
       return {
         reason: fieldsText
           ? `本地与来源同时修改了${fieldsText}，需要人工确认保留哪个值。`
           : '本地与来源同时修改了资料，需要人工确认保留哪个值。',
         differences: [],
       };
+    case 'field_group_conflict':
+    case 'group_field_conflict':
+      return {
+        reason: fieldsText ? `${fieldsText}是一组资料，其中有值冲突，需要一起核对。` : '同组字段存在冲突，需要一起核对。',
+        differences: [],
+      };
     case 'suspected_code_change':
-      return { reason: '来源货号与现有商品的对应关系需要人工确认。', differences: [] };
+      if (fact.matchedBy === 'barcode') return { reason: '飞书和现有商品的条码相同，货号不同。', differences: [] };
+      return {
+        reason: fact.matchedBy === 'nameCn' || fact.matchedBy === 'normalizedName'
+          ? '飞书货号与现有商品不同，商品名称相同或相近。'
+          : '飞书货号可能对应到现有商品，需要核对两边的资料。',
+        differences: [],
+      };
     case 'capture_incomplete':
     case 'header_contract_invalid':
       return { reason: '本批来源读取不完整，需要人工查看批次。', differences: [] };
@@ -588,6 +603,7 @@ function productSourceReview(fact: ProductSourceIssueFact): CatalogIssueSourceRe
     specificationText: (fact.specificationText ?? '').trim() || '规格未填写',
     candidateRows: fact.kind === 'duplicate_code_inconsistent' ? duplicateCandidateRows(fact) : [],
     candidateCode: fact.sourceCodeCandidate?.sourceCode ?? null,
+    comparison: fact.comparison,
   };
 }
 
@@ -601,15 +617,20 @@ function productSourceIssue(
     ?? fact.iceCode
     ?? (fact.rows.length ? `来源第 ${fact.rows.join('、')} 行` : '来源待核对行');
   const { reason, differences } = productSourceCopy(fact);
+  const referenceItemId = fact.itemId ?? fact.matchedItemId;
   const detail: CatalogIssueDetail = {
     fieldLabels: fact.fieldLabels,
     rows: fact.rows,
     sourceHref: moduleFacts.sourceHref,
     sourceLabel: moduleFacts.sourceLabel,
     productHref: fact.itemId ? catalogDetailHref(fact.itemId) : null,
-    fixGuidance: fact.itemId
-      ? '修正入口：先在「飞书原表」核对来源行，或在商品资料修正本地值；改完后到「数据同步 → 飞书商品资料」重新读取并应用本批。'
-      : '修正入口：先在飞书原表补齐或修正该行，再到「数据同步 → 飞书商品资料」重新读取并应用本批；系统不按名称自动建档或合并。',
+    fixGuidance: fact.kind === 'suspected_code_change'
+      ? '对照两边资料和实物条码。确认同款后，核正飞书上的正式货号；确认是新品后，核正该行的身份资料。保存后点「检查更新」。'
+      : fact.kind === 'field_conflict' || fact.kind === 'field_group_conflict' || fact.kind === 'group_field_conflict'
+        ? '对照两边的值，核实正确资料后修正不一致的一边，再点「检查更新」。'
+        : fact.kind === 'unit_unconfirmed'
+          ? '先核对这个值的计量单位，再打开「处理字段」确认采用口径。'
+          : '打开飞书原表，按行号找到异常字段。修正后返回「数据同步」，点「检查更新」。',
     resolveNote: '只关闭本条来源待核对事项，不改写商品资料；商品资料仍以最近一次「已采用」批次为准。',
   };
   return withTargetHref({
@@ -628,7 +649,7 @@ function productSourceIssue(
     action: 'available',
     actionNote: '打开「飞书商品资料」核对来源行：可重新读取、应用本批或标记已处理；标记已处理只关闭事项，不改写商品资料。',
     actionHref: productSourceReviewHref(fact.issueId),
-    referenceHref: fact.itemId ? catalogDetailHref(fact.itemId) : null,
+    referenceHref: referenceItemId ? catalogDetailHref(referenceItemId) : null,
     closure: 'defined',
     closureNote: '在飞书原表修正并重新读取、采用后，或人工核对后标记已处理，本事项从待处理消失；标记已处理不改写商品资料。',
     permissionLabel: '需要商品资料/来源维护权限（管理员）',
@@ -814,5 +835,11 @@ export function buildCatalogPendingItems(issues: CatalogIssue[]): CatalogPending
       candidateCode: issue.sourceReview?.candidateCode ?? null,
       fieldLabels: issue.detail?.fieldLabels ?? [],
       referenceHref: issue.referenceHref,
+      sourceRows: issue.detail?.rows,
+      sourceHref: issue.detail?.sourceHref,
+      comparison: issue.sourceReview?.comparison,
+      fixGuidance: issue.detail?.fixGuidance ?? (issue.action === 'available' ? issue.actionNote : undefined),
+      reviewHref: issue.itemId && issue.sourceReview?.kind === 'unit_unconfirmed'
+        ? issue.actionHref : null,
     }));
 }

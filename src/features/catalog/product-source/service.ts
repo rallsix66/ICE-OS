@@ -4,6 +4,8 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cache } from 'react';
 import { requireCatalogAdmin } from '../authorization';
+import { priceSheetFromGrid } from '../price-source/feishu-price-reader';
+import { importPriceSheet, type ImportPriceResult } from '../price-source/import';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import { storePrivateArtifact } from '../evidence-store';
 import { CATALOG_FIELD_LABELS } from '../local-display/field-labels';
@@ -345,6 +347,8 @@ function captureErrorLabel(code: string | null): string {
   switch (code) {
     case 'FEISHU_CLI_MISSING':
       return '服务器的飞书读取工具未就绪，请联系管理员';
+    case 'FEISHU_CLI_INCOMPATIBLE':
+      return '服务器当前使用的飞书读取工具不支持读取工作表，请管理员配置支持工作表读取的版本';
     case 'FEISHU_CAPTURE_WRITE_FAILED':
       return '读取结果无法保存，请联系管理员检查商品来源快照目录';
     case 'FEISHU_CLI_TIMEOUT':
@@ -355,9 +359,9 @@ function captureErrorLabel(code: string | null): string {
     case 'FEISHU_DOC_INVALID':
       return '文档节点不是电子表格或 token 与登记不一致';
     case 'FEISHU_SHEET_MISSING':
-      return '未找到登记的工作表 Sheet1（工作表可能已删除或改名）';
+      return '未找到登记的「商品库」工作表，请核对飞书来源';
     case 'FEISHU_HEADER_INVALID':
-      return '表头与 27 个已知表头不一致（列被改名/增删）';
+      return '商品库表头校验失败，请核对是否有列被改名或移除';
     case 'FEISHU_GRID_INVALID':
     case 'FEISHU_READ_INCOMPLETE':
       return '读取范围不完整（行数/列数与工作表网格不一致）';
@@ -1207,7 +1211,7 @@ interface PreparedSnapshot {
 }
 
 async function loadSnapshotByKey(snapshotKey: string): Promise<PreparedSnapshot> {
-  const localReader = reader();
+  const localReader = createLocalSnapshotReader({ reuseLoadedSnapshots: true });
   const summaries = await localReader.listSnapshots();
   const summary = summaries.find((entry) => entry.snapshotKey === snapshotKey);
   if (!summary) throw new Error('PRODUCT_SOURCE_SNAPSHOT_NOT_FOUND');
@@ -1401,6 +1405,7 @@ export interface ApplyProductSourceSnapshotResult {
   writtenItems?: number | null;
   /** 实际写入中仍为 needs_review 的条数（与 writtenItems 同源）；回执无结果明细时为 null。 */
   writtenNeedsReview?: number | null;
+  changedRows?: Array<{ code: string | null; name: string | null; rows: number[]; status: string; reason: string }>;
 }
 
 async function applySnapshot(snapshotKey: string, requestId: string): Promise<ApplyProductSourceSnapshotResult> {
@@ -1431,7 +1436,16 @@ async function applySnapshot(snapshotKey: string, requestId: string): Promise<Ap
       '该来源快照已经采用过；本次未重复建立商品或追加修订，以下为该批次的原始结果。',
     );
   }
-  return receiptResult(receipt, receipt.status, receiptExplanation(receipt.status));
+  return {
+    ...receiptResult(receipt, receipt.status, receiptExplanation(receipt.status)),
+    changedRows: receipt.results?.filter((row) => row.action !== 'unchanged').map((row) => ({
+      code: row.iceCode,
+      name: row.nameCn,
+      rows: row.rowNumbers,
+      status: classificationLabel(row.missing ? 'missing' : classificationOf(row.action)),
+      reason: row.reasonText,
+    })),
+  };
 }
 
 export async function applyProductSourceSnapshot(input: unknown): Promise<ApplyProductSourceSnapshotResult> {
@@ -1597,6 +1611,53 @@ export async function readProductSourceNow(): Promise<{
     status: 'captured',
     capturedAt: result.capturedAt,
     message: `飞书读取完成（${captureSummaryOf(prepared.snapshot)}）。${previewMessage(plan)}`,
+  };
+}
+
+export interface ProductSourceUpdateResult {
+  message: string;
+  completed: boolean;
+  product: ApplyProductSourceSnapshotResult | null;
+  prices: ImportPriceResult | null;
+}
+
+/** 手动检查先采用已校验的商品资料，再用同一份来源按正式货号同步价格和图片。 */
+export async function updateProductSourceNow(input: unknown): Promise<ProductSourceUpdateResult> {
+  const { requestId } = applyProductSourceSchema.pick({ requestId: true }).parse(input);
+  const identity = await requireCatalogAdmin('catalog:write');
+  const capture = await captureFeishuProductSource({ snapshotDir: sourceRoot(), includeGrid: true });
+  const { snapshotKey, grid } = capture;
+  if (capture.status === 'failed' || !snapshotKey || !grid) {
+    return {
+      completed: false,
+      message: `飞书检查失败。${captureErrorLabel(capture.errorCode)}。请核对来源后重试。`,
+      product: null,
+      prices: null,
+    };
+  }
+
+  const alreadyAdopted = capture.status === 'unchanged' && await withReadOnlyAppDb(identity, async (client) => {
+    const { rows } = await client.query(`
+      SELECT 1 FROM catalog.product_source_batch b
+      JOIN catalog.product_source_profile p ON p.id = b.profile_id
+      WHERE p.profile_key = $1 AND b.snapshot_key = $2 AND b.status IN ('applied','partial')
+      LIMIT 1
+    `, [SOURCE_PROFILE_KEY, snapshotKey]);
+    return rows.length > 0;
+  });
+  const product = alreadyAdopted ? null : await applySnapshot(snapshotKey, requestId);
+  const productStatus = product?.receiptStatus ?? product?.status;
+  if (productStatus === 'failed' || productStatus === 'rejected_stale') {
+    return { completed: false, message: '商品资料更新未完成。请查看批次明细，处理后再检查更新。', product, prices: null };
+  }
+  const prices = await importPriceSheet(identity, () => priceSheetFromGrid(grid, capture.capturedAt));
+  return {
+    completed: true,
+    message: alreadyAdopted
+      ? '已读取飞书，商品基础资料与已采用版本一致。'
+      : '已读取飞书并处理商品基础资料。',
+    product,
+    prices,
   };
 }
 

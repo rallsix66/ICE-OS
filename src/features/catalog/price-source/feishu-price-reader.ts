@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { resolveFeishuCliRunner } from '../product-source/feishu-capture';
+import { resolveFeishuCliRunner, type FeishuCapturedGrid } from '../product-source/feishu-capture';
 
 /**
  * 飞书「商品库」成本价格 + 产品图片读取（2026-11-26 确认）。
@@ -38,6 +38,7 @@ export interface PriceSheetRead {
   rows: PriceSheetRow[];
   duplicateCodes: string[];
   ambiguousCodes: string[];
+  invalidPrices: Array<{ code: string; row: number }>;
   gridRows: number;
   gridColumns: number;
 }
@@ -166,6 +167,7 @@ export function buildPriceRows(cellValues: unknown[][], gridColumns: number): {
   rows: PriceSheetRow[];
   duplicateCodes: string[];
   ambiguousCodes: string[];
+  invalidPrices: PriceSheetRead['invalidPrices'];
 } {
   if (cellValues.length < 2) throw new PriceSheetError('PRICE_SHEET_EMPTY', '成本价格表只有表头，没有数据行');
   const headers = (cellValues[0] ?? []).map((cell) => text(cell));
@@ -179,12 +181,17 @@ export function buildPriceRows(cellValues: unknown[][], gridColumns: number): {
   void gridColumns;
 
   const grouped = new Map<string, Array<PriceSheetRow>>();
+  const invalidPrices: PriceSheetRead['invalidPrices'] = [];
   for (let index = 1; index < cellValues.length; index += 1) {
     const raw = (cellValues[index] ?? []) as unknown[];
     const code = text(raw[codeIndex]).toUpperCase();
     if (!code) continue;
     const image = imageOf(imageIndex >= 0 ? raw[imageIndex] : null);
     const price = parseCostPrice(raw[priceIndex]);
+    const rawPrice = text(raw[priceIndex]);
+    if (price === null && rawPrice && rawPrice !== '-' && rawPrice !== '--') {
+      invalidPrices.push({ code, row: index + 1 });
+    }
     const effectiveAt = effectiveIndex >= 0 ? parseEffectiveTime(raw[effectiveIndex]) : null;
     const row: PriceSheetRow = {
       code,
@@ -230,7 +237,11 @@ export function buildPriceRows(cellValues: unknown[][], gridColumns: number): {
   rows.sort((a, b) => a.sourceRow - b.sourceRow);
   duplicateCodes.sort();
   ambiguousCodes.sort();
-  return { rows, duplicateCodes, ambiguousCodes };
+  return { rows, duplicateCodes, ambiguousCodes, invalidPrices };
+}
+
+export function priceSheetFromGrid({ values, ...grid }: FeishuCapturedGrid, readAt: string): PriceSheetRead {
+  return { ...grid, readAt, ...buildPriceRows(values, grid.gridColumns) };
 }
 
 function resolveRunner(options: { cliRunnerPath?: string }): string {
@@ -248,8 +259,8 @@ export function readPriceSheet(options: { cliRunnerPath?: string } = {}): PriceS
   const infoData = parseJson(infoRun.stdout);
   const sheetsBox = record(infoData.sheets);
   const entries = Array.isArray(sheetsBox.sheets) ? sheetsBox.sheets.map(record) : [];
-  const target = entries.find((entry) => text(entry.sheet_id) === PRICE_SHEET_ID) ?? entries[0];
-  if (!target) throw new PriceSheetError('PRICE_SHEET_MISSING', '成本价格表没有工作表');
+  const target = entries.find((entry) => text(entry.sheet_id) === PRICE_SHEET_ID);
+  if (!target) throw new PriceSheetError('PRICE_SHEET_MISSING', '未找到登记的飞书商品库工作表');
   const grid = record(target.grid_properties);
   const gridRows = integerOrNull(grid.row_count);
   const gridColumns = integerOrNull(grid.column_count);
@@ -268,18 +279,14 @@ export function readPriceSheet(options: { cliRunnerPath?: string } = {}): PriceS
     if (!Array.isArray(row)) throw new PriceSheetError('PRICE_GRID_INVALID', `第 ${index + 1} 行不是数组`);
     return row;
   });
-  const built = buildPriceRows(cellValues, gridColumns);
-  return {
-    readAt: new Date().toISOString(),
+  return priceSheetFromGrid({
+    values: cellValues,
     revision: integerOrNull(readData.revision) ?? integerOrNull(valueRange.revision),
     docTitle: text(record(infoData.properties).title) || '飞书商品库',
     rawSha256: crypto.createHash('sha256').update(readRun.stdout).digest('hex'),
-    rows: built.rows,
-    duplicateCodes: built.duplicateCodes,
-    ambiguousCodes: built.ambiguousCodes,
     gridRows,
     gridColumns,
-  };
+  }, new Date().toISOString());
 }
 
 /** 按 fileToken 下载图片（飞书媒体接口），返回字节与内容类型；失败抛 PriceSheetError。 */

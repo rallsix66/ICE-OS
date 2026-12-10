@@ -11,7 +11,6 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { InactiveAccountPage } from './_components/inactive-account-page';
 import { IceV4WorkspaceShell } from '@/ui/ice-v4/workspace-shell';
-import { PageTransition } from '@/ui/ice-v4/page-transition';
 import { workspaceReadScope } from '@/ui/ice-v4/workspace-read-scope';
 
 export default async function DashboardLayout({
@@ -56,7 +55,7 @@ export default async function DashboardLayout({
         sync: access?.canViewSync === true,
       }}
     >
-      <PageTransition>{children}</PageTransition>
+      {children}
     </IceV4WorkspaceShell>
   );
 }

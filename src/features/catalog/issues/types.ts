@@ -84,7 +84,10 @@ export type CatalogIssueSourceReview = {
   candidateRows: CatalogIssueSourceCandidateRow[];
   /** 最新来源已读到的候选正式货号；没有时为 null。 */
   candidateCode: string | null;
+  comparison?: CatalogSourceComparison[];
 };
+
+export type CatalogSourceComparison = { label: string; current: string | null; source: string | null };
 
 /**
  * 飞书原表「生产工厂」列公式错误的一条明细（只读证据）。
@@ -136,6 +139,11 @@ export type CatalogPendingItem = {
   fieldLabels: string[];
   /** 只读的「在商品详情查看」定位；没有对应商品时为 null。 */
   referenceHref: string | null;
+  sourceRows?: number[];
+  sourceHref?: string | null;
+  fixGuidance?: string;
+  comparison?: CatalogSourceComparison[];
+  reviewHref?: string | null;
   /** 飞书原表「生产工厂」公式错误分组（仅 source_formula_errors 项有值）。 */
   formulaErrors?: CatalogFormulaErrorGroup | null;
   /** 工厂资料提示的读取状态（仅 source_formula_fixed / source_formula_unreadable 项有值）。 */

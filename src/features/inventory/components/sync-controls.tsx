@@ -61,8 +61,7 @@ export function SyncControls({
   selectedWarehouseIds,
   pendingLocked,
   viewer,
-  lastSuccessText,
-  lastSuccessAlert,
+  lastSuccess,
   domesticCard,
   shipmentCard,
   productLibraryCard,
@@ -74,8 +73,7 @@ export function SyncControls({
   pendingLocked: boolean;
   viewer: LocalViewerIdentity | null;
   /** 最近一次成功批次时间（逐仓最后完整成功批次取最新）；没有成功批次时为「尚无成功记录」。 */
-  lastSuccessText: string;
-  lastSuccessAlert: string | null;
+  lastSuccess: ReactNode;
   /** 聚水潭来源卡片（服务端渲染；只读快照，不提供立即同步）。 */
   domesticCard: ReactNode;
   /** 飞书 · 物流在途来源卡片（服务端渲染；读取状态统一在本页）。 */
@@ -106,6 +104,17 @@ export function SyncControls({
   const localOwner = local ? localUnknownOwnerCheck(local, viewer) : { trusted: true, reason: null };
   /** 设置弹窗与卡片触发按钮：打开后焦点进弹窗，关闭后回到触发按钮。 */
   const settingsToggleRef = useRef<HTMLButtonElement | null>(null);
+  const scopeVersion = `${overview.scope.version}:${overview.scope.warehouseCount}:${overview.scope.empty}`;
+  const [draftScopeVersion, setDraftScopeVersion] = useState(scopeVersion);
+  if (draftScopeVersion !== scopeVersion) {
+    setDraftScopeVersion(scopeVersion);
+    setEnabled(overview.settings.enabled);
+    setIntervalValue(saved.inputValue);
+    setIntervalUnit(saved.inputUnit);
+    setIntervalError('');
+    setSelected(selectedWarehouseIds);
+    setClearConfirm(false);
+  }
 
   const warehouses = overview.warehouses ?? [];
   // 首屏排序必须确定性（不依赖 locale/ICU）：先已确认参与，再按仓库外部编码/名称码点。
@@ -437,7 +446,6 @@ export function SyncControls({
       <section
         className={`${styles.sourceCard} ${styles.cardBigseller}`}
         data-testid="sync-source-row-bigseller"
-        data-stagger="0"
         aria-label="BigSeller 海外库存同步"
       >
         <header className={styles.cardHead}>
@@ -456,10 +464,7 @@ export function SyncControls({
         <dl className={styles.cardFacts}>
           <div data-testid="sync-source-last-data">
             <dt>最近成功</dt>
-            <dd>
-              {lastSuccessText}
-              {lastSuccessAlert ? <small>{lastSuccessAlert}</small> : null}
-            </dd>
+            <dd>{lastSuccess}</dd>
           </div>
           <div data-testid="sync-source-next-plan">
             <dt>下次同步</dt>

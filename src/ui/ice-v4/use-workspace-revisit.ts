@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { verifyWorkspaceReadScope, WORKSPACE_READ_INVALIDATED, type WorkspaceReadModule } from './workspace-read-view';
 
 const REUSE_MS = 30_000;
@@ -49,15 +49,33 @@ export function useWorkspaceRevisit(scope: string | null) {
   const check = useRef<AbortController | null>(null);
   const restore = useRef<{ href: string; position?: Position } | null>(null);
   const [preview, showPreview] = useState<SavedView | null>(null);
-  const [reusedPath, setReusedPath] = useState<string | null>(null);
-  const visiblePreview = preview?.href.split(/[?#]/, 1)[0] === pathname ? preview : null;
+  const [revalidating, startRevalidation] = useTransition();
+  const [navigationPending, startNavigation] = useTransition();
+  const [checking, setChecking] = useState(false);
+  const [syncView, setSyncView] = useState<{ view: ReactNode } | null>(null);
+  const [syncActive, setSyncActive] = useState(false);
+  const [revealingSync, setRevealingSync] = useState(false);
+  const [, updateSyncView] = useTransition();
+  if (revealingSync && pathname === '/dashboard/sync') setRevealingSync(false);
+  // A verified revisit can reveal the retained view while Next is still fetching the route.
+  const showSync = syncActive && syncView !== null
+    && (pathname === '/dashboard/sync' || (revealingSync && window.location.pathname === '/dashboard/sync'));
+  // pushState updates the address before the router commits the new server tree.
+  const visiblePreview = revalidating && preview && currentHref() === preview.href ? preview : null;
+  const cancelPendingCheck = () => {
+    check.current?.abort();
+    setChecking(false);
+  };
 
   const clear = useCallback(() => {
     saved.current.clear();
     check.current?.abort();
     restore.current = null;
     showPreview(null);
-    setReusedPath(null);
+    setChecking(false);
+    setSyncActive(false);
+    setRevealingSync(false);
+    setSyncView(null);
   }, []);
 
   // The shell is keyed by authorization scope at its server entry.
@@ -66,7 +84,9 @@ export function useWorkspaceRevisit(scope: string | null) {
       check.current?.abort();
       restore.current = null;
       showPreview(null);
-      setReusedPath(null);
+      setChecking(false);
+      setSyncActive(false);
+      setRevealingSync(false);
     };
     const invalidate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return;
@@ -89,9 +109,13 @@ export function useWorkspaceRevisit(scope: string | null) {
   const register = useCallback((moduleHref: WorkspaceReadModule, view: ReactNode) => {
     const currentPath = window.location.pathname;
     if (!scope || !matchesModule(currentPath, moduleHref)) return;
-    setReusedPath((previous) => previous === currentPath ? previous : null);
     const href = currentHref();
-    saved.current.set(moduleHref, { moduleHref, href, view, readAt: Date.now() });
+    const position = saved.current.get(moduleHref)?.position;
+    saved.current.set(moduleHref, { moduleHref, href, view, readAt: Date.now(), position });
+    if (moduleHref === '/dashboard/sync') {
+      updateSyncView(() => setSyncView((previous) => previous?.view === view ? previous : { view }));
+      setSyncActive(true);
+    }
     const returning = restore.current;
     if (returning?.href === href) {
       showPreview(null);
@@ -107,55 +131,68 @@ export function useWorkspaceRevisit(scope: string | null) {
     if (visiblePreview) restorePosition(visiblePreview.position);
   }, [visiblePreview]);
 
-  useEffect(() => {
-    if (!preview) return;
-    // A failed or redirected route may never register a successful replacement.
-    const timer = window.setTimeout(() => showPreview(null), 2500);
-    return () => window.clearTimeout(timer);
-  }, [preview]);
+  useLayoutEffect(() => {
+    if (showSync && restore.current?.href === currentHref()) {
+      restorePosition(restore.current.position);
+      restore.current = null;
+    }
+  }, [showSync]);
 
   function navigate(moduleHref: string, event: { preventDefault(): void }) {
-    check.current?.abort();
+    cancelPendingCheck();
     const current = [...saved.current.values()].find(({ moduleHref }) => matchesModule(window.location.pathname, moduleHref));
     const successfulView = document.querySelector('[data-workspace-read-module]')?.getAttribute('data-workspace-read-module');
-    if (current && (successfulView === current.moduleHref || visiblePreview?.moduleHref === current.moduleHref)) {
+    if (current && (successfulView === current.moduleHref || visiblePreview?.moduleHref === current.moduleHref || showSync)) {
       current.href = currentHref();
       current.position = readPosition();
     }
-    if (matchesModule(window.location.pathname, moduleHref)) return;
+    if (matchesModule(window.location.pathname, moduleHref)) {
+      if (moduleHref === '/dashboard/sync') event.preventDefault();
+      return;
+    }
     const target = saved.current.get(moduleHref);
     if (!target || !scope) {
-      showPreview(null);
       restore.current = null;
       return;
     }
     event.preventDefault();
     restore.current = { href: target.href, position: target.position };
-    if (Date.now() - target.readAt > REUSE_MS) {
-      showPreview(null);
-      router.push(target.href, { scroll: false });
+    const syncRevisit = moduleHref === '/dashboard/sync' && syncView !== null;
+    if (!syncRevisit && Date.now() - target.readAt > REUSE_MS) {
+      startNavigation(() => router.push(target.href, { scroll: false }));
       return;
     }
 
     const pending = new AbortController();
     check.current = pending;
+    const leavingHref = currentHref();
+    setChecking(true);
     void verifyWorkspaceReadScope(scope, pending.signal)
       .then((canReuse) => {
         if (pending.signal.aborted) return;
-        if (canReuse && Date.now() - target.readAt <= REUSE_MS) {
+        setChecking(false);
+        if (currentHref() !== leavingHref) return;
+        if (canReuse && (syncRevisit || Date.now() - target.readAt <= REUSE_MS)) {
           // 先设置地址并展示已读视图，随后用同一个历史项接收服务端结果。
           window.history.pushState(null, '', target.href);
-          // 同一目的地从缓存切到服务端结果时也不重新淡入。
-          setReusedPath(window.location.pathname);
-          showPreview(target);
-          router.replace(target.href, { scroll: false });
+          if (syncRevisit) {
+            setSyncActive(true);
+            setRevealingSync(true);
+          }
+          else showPreview(target);
+          startRevalidation(() => router.replace(target.href, { scroll: false }));
           return;
         }
-        if (!canReuse) saved.current.clear();
+        if (!canReuse) {
+          saved.current.clear();
+          setSyncActive(false);
+          setRevealingSync(false);
+          setSyncView(null);
+        }
         showPreview(null);
-        router.push(target.href, { scroll: false });
+        startNavigation(() => router.push(target.href, { scroll: false }));
       });
   }
 
-  return { register, preview: visiblePreview, isReusedPath: reusedPath === pathname, navigate, clear };
+  return { register, preview: visiblePreview, syncView, showSync, waiting: checking || navigationPending, navigate, cancelPendingCheck, clear };
 }

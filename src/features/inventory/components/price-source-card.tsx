@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { clearDetailCache } from '@/features/catalog/shell/catalog-detail-cache';
 import { BadgeDollarSign, RefreshCw } from 'lucide-react';
 import styles from './sync-view.module.css';
 import { StatusPill } from './display';
+import { PriceImportIssues } from '@/features/catalog/components/price-import-issues';
 import { formatTimestamp, type Tone } from '../model';
 import {
-  getItemPriceSourceStateAction,
   importFeishuPricesAction,
   type ImportPriceResult,
 } from '@/features/catalog/price-source/actions';
@@ -19,23 +19,14 @@ import type { ItemPriceSourceState } from '@/features/catalog/price-source/reads
  * 数据同步 › 飞书成本价格 + 产品图片（049）。
  * 点一次读取：价格历史、旧票历史价、图片引用一起更新；不写飞书原表。
  */
-export function PriceSourceCard() {
+export function PriceSourceCard({ initialState: state, readError }: {
+  initialState: ItemPriceSourceState | null;
+  readError: string | null;
+}) {
   const router = useRouter();
-  const [state, setState] = useState<ItemPriceSourceState | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [result, setResult] = useState<ImportPriceResult | null>(null);
-  const [loading, setLoading] = useState(true);
   const [pending, startPending] = useTransition();
-
-  useEffect(() => {
-    let cancelled = false;
-    void getItemPriceSourceStateAction().then((response) => {
-      if (cancelled) return;
-      setLoading(false);
-      if (response.ok && response.data) setState(response.data);
-    });
-    return () => { cancelled = true; };
-  }, []);
 
   function runImport() {
     setMessage(null);
@@ -49,9 +40,6 @@ export function PriceSourceCard() {
           clearDetailCache();
           invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync');
           router.refresh();
-          void getItemPriceSourceStateAction().then((next) => {
-            if (next.ok && next.data) setState(next.data);
-          });
         }
       } catch {
         setMessage('读取结果暂未确认，请刷新页面后核对。');
@@ -68,7 +56,7 @@ export function PriceSourceCard() {
   let status: { label: string; tone: Tone } = { label: '未读取', tone: 'amber' };
   if (pending) status = { label: '读取中', tone: 'blue' };
   else if (lastStatus === 'success') status = { label: '已读取', tone: 'green' };
-  else if (lastStatus === 'failed') status = { label: '读取失败', tone: 'red' };
+  else if (lastStatus === 'failed' || readError) status = { label: '读取失败', tone: 'red' };
 
   return (
     <section
@@ -92,21 +80,22 @@ export function PriceSourceCard() {
         <div>
           <dt>最近成功读取</dt>
           <dd data-testid="sync-source-prices-last-read">
-            {lastReadAt ? (formatTimestamp(lastReadAt) || '时间未提供') : loading ? '读取中…' : '尚未读取'}
+            {lastReadAt ? (formatTimestamp(lastReadAt) || '时间未提供') : '尚无成功读取记录'}
           </dd>
         </div>
         <div>
           <dt>已保存价格 / 历史价</dt>
           <dd data-testid="sync-source-prices-counts">
-            {loading ? '—' : `${inserted + Number(counts?.effectiveUpdated ?? 0) + Number(counts?.unchanged ?? 0)} 条`}
-            {!loading && legacySeeded > 0 ? <small className={styles.factSub}>新增旧票历史价 {legacySeeded} 条</small> : null}
-            {!loading && imageCount > 0 ? <small className={styles.factSub}>图片引用更新 {imageCount} 个</small> : null}
+            {counts ? `${inserted + Number(counts.effectiveUpdated ?? 0) + Number(counts.unchanged ?? 0)} 条` : '—'}
+            {legacySeeded > 0 ? <small className={styles.factSub}>新增旧票历史价 {legacySeeded} 条</small> : null}
+            {imageCount > 0 ? <small className={styles.factSub}>图片引用更新 {imageCount} 个</small> : null}
           </dd>
         </div>
       </dl>
-      {message ? (
-        <p className={styles.cardNotice} data-testid="sync-source-prices-message">{message}</p>
+      {message || readError ? (
+        <p className={styles.cardNotice} data-testid="sync-source-prices-message">{message ?? readError}</p>
       ) : null}
+      {result && <PriceImportIssues issues={result.issues} />}
       <div className={styles.cardActions}>
         <button
           type="button"
