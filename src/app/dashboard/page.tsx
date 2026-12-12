@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
@@ -25,6 +25,7 @@ export const metadata: Metadata = { title: '经营总览' };
 export default async function DashboardHomePage() {
   const actor = await getCurrentActiveUser();
   if (!actor) redirect('/auth/login');
+  if (actor.domesticWarehouseCode) notFound();
 
   const access = await getMyInventoryAccess().catch(() => null);
   const isAdmin = actor.roleName === 'admin' || access?.isAdmin === true;

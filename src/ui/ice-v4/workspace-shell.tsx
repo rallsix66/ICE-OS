@@ -10,6 +10,8 @@ import {
   ChevronsRight,
   LayoutDashboard,
   Package,
+  ClipboardList,
+  Warehouse,
   Boxes,
   RefreshCw,
   Truck,
@@ -30,7 +32,7 @@ type NavItem = {
   requires?: 'admin' | keyof MemberMenus;
 };
 
-type MemberMenus = Record<'inventory' | 'shipment' | 'catalog' | 'operations' | 'sync', boolean>;
+type MemberMenus = Record<'overview' | 'procurement' | 'domesticDispatch' | 'inventory' | 'shipment' | 'catalog' | 'operations' | 'sync', boolean>;
 
 /**
  * 一级常驻导航：经营总览 → 商品库 → 商品库存 → 物流在途 → 操作记录 → 数据同步。
@@ -42,6 +44,7 @@ const NAV: NavItem[] = [
     href: '/dashboard',
     label: '经营总览',
     icon: LayoutDashboard,
+    requires: 'overview',
     match: (pathname) => pathname === '/dashboard' || pathname.startsWith('/dashboard?'),
   },
   {
@@ -55,10 +58,22 @@ const NAV: NavItem[] = [
       || pathname.startsWith('/dashboard/catalog/issues'),
   },
   {
+    href: '/dashboard/procurement',
+    label: '采购下单',
+    icon: ClipboardList,
+    requires: 'procurement',
+  },
+  {
     href: '/dashboard/inventory',
     label: '商品库存',
     icon: Boxes,
     requires: 'inventory',
+  },
+  {
+    href: '/dashboard/domestic-dispatch',
+    label: '国内发货',
+    icon: Warehouse,
+    requires: 'domesticDispatch',
   },
   {
     href: '/dashboard/in-transit',

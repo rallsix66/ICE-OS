@@ -45,6 +45,9 @@ export default async function DashboardLayout({
       isAdmin={isAdmin}
       initialSidebarCollapsed={sidebarCollapsed}
       menus={{
+        overview: !activeUser.domesticWarehouseCode,
+        procurement: access?.canViewProcurement === true,
+        domesticDispatch: access?.canViewDomesticDispatch === true,
         inventory: access?.canViewInventory === true || access?.canViewDomesticInventory === true,
         shipment: access?.canViewShipment === true,
         catalog: access?.canViewCatalog === true,

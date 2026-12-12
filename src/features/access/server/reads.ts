@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
+import { getCurrentActiveUser, requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
+import { notFound, redirect } from 'next/navigation';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import type {
   AccessAccountDetailDto,
@@ -71,6 +72,8 @@ function normalizeRolePermissions(row: Record<string, unknown>): RolePermissions
     canViewCatalog: bool(row.canViewCatalog),
     canViewOperations: bool(row.canViewOperations),
     canViewSync: bool(row.canViewSync),
+    canViewProcurement: bool(row.canViewProcurement),
+    canViewDomesticDispatch: bool(row.canViewDomesticDispatch),
   };
 }
 
@@ -97,6 +100,8 @@ function normalizeAccount(raw: unknown): AccessAccountDto | null {
     profileId,
     displayName: text(row.displayName),
     email: textOrNull(row.email),
+    phone: textOrNull(row.phone),
+    domesticWarehouseCode: textOrNull(row.domesticWarehouseCode),
     isActive: bool(row.isActive),
     isSystemAdmin: bool(row.isSystemAdmin),
     roleId: textOrNull(row.roleId),
@@ -132,6 +137,13 @@ function normalizeAccountDetail(raw: unknown): AccessAccountDetailDto | null {
 export async function requireAccessAdmin(): Promise<DbIdentity> {
   const actor = await requireActiveAdmin();
   return { profileUserId: actor.id };
+}
+
+export async function requireSupplyChainMenu(menu: 'procurement' | 'domestic_dispatch') {
+  const actor = await getCurrentActiveUser();
+  if (!actor) redirect('/auth/login');
+  const access = await getInventoryAccessForIdentity({ profileUserId: actor.id });
+  if (!(menu === 'procurement' ? access?.canViewProcurement : access?.canViewDomesticDispatch)) notFound();
 }
 
 /** 当前会话的菜单、金额与范围权限。 */

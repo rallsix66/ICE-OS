@@ -58,6 +58,8 @@ const ROLE_CAPABILITIES = [
   ['canViewCatalog', 'ICE 商品库'],
   ['canViewOperations', '操作记录'],
   ['canViewSync', '数据同步'],
+  ['canViewProcurement', '采购下单'],
+  ['canViewDomesticDispatch', '国内发货'],
 ] as const;
 
 /**
@@ -143,12 +145,12 @@ export function AccountManager({
 
         <form className={styles.toolbar} method="get" action="/dashboard/permissions/accounts">
           <label className={styles.toolbarField}>
-            <span className={styles.label}>搜索姓名或登录账号</span>
+            <span className={styles.label}>搜索姓名或手机号</span>
             <input
               className={styles.input}
               name="q"
               defaultValue={filters.q}
-              placeholder="姓名 / 邮箱"
+              placeholder="姓名 / 手机号"
               data-testid="account-search"
             />
           </label>
@@ -189,7 +191,7 @@ export function AccountManager({
           <table className={`${styles.table} ${accountStyles.table}`}>
             <thead>
               <tr>
-                <th scope="col">姓名 / 登录账号</th>
+                <th scope="col">姓名 / 手机号</th>
                 <th scope="col">角色</th>
                 <th scope="col">海外库存金额</th>
                 <th scope="col">海外仓库</th>
@@ -209,7 +211,7 @@ export function AccountManager({
                   <th scope="row">
                     <strong className={accountStyles.displayName}>{account.displayName}</strong>
                     <span className={accountStyles.accountEmail}>
-                      {isFeishuAccountEmail(account.email) ? '飞书登录' : account.email ?? '—'}
+                      {account.phone ?? (isFeishuAccountEmail(account.email) ? '飞书账号' : account.email ?? '未绑定')}
                     </span>
                   </th>
                   <td>{account.roleName ?? (account.isSystemAdmin ? '管理员' : '—')}</td>
@@ -242,12 +244,11 @@ export function AccountManager({
                         type="button"
                         className={styles.linkButton}
                         onClick={() => { void openEdit(account.profileId, 'account'); }}
-                        disabled={account.isSystemAdmin}
                         data-testid="account-edit"
                       >
                         编辑
                       </button>
-                      {!account.isSystemAdmin ? (
+                      {!account.isSystemAdmin && !account.domesticWarehouseCode ? (
                         <button
                           type="button"
                           className={styles.linkButton}
@@ -309,12 +310,11 @@ function AccountDialog({
   onSaved: (text: string) => void;
 }) {
   const editing = dialog.mode === 'edit' ? dialog.account : null;
-  const feishuAccount = isFeishuAccountEmail(editing?.email);
-  const canResetPassword = Boolean(editing) && !feishuAccount;
+  const canResetPassword = editing && (editing.phone || (!editing.isSystemAdmin && !isFeishuAccountEmail(editing.email)));
   const [displayName, setDisplayName] = useState(editing?.displayName ?? '');
-  const [email, setEmail] = useState(editing?.email ?? '');
+  const [phone, setPhone] = useState(editing?.phone ?? '');
   const [password, setPassword] = useState('');
-  const [roleId, setRoleId] = useState(editing ? (editing.roleId ?? '') : defaultRoleId);
+  const [roleId, setRoleId] = useState(editing?.isSystemAdmin ? 'admin' : editing ? (editing.roleId ?? '') : defaultRoleId);
   const [isActive, setIsActive] = useState(editing?.isActive ?? true);
   const [selected, setSelected] = useState<string[]>(editing?.warehouses.map((row) => row.warehouseId) ?? []);
   const [selectedMarkets, setSelectedMarkets] = useState<string[]>(editing?.logisticsMarkets ?? []);
@@ -323,6 +323,9 @@ function AccountDialog({
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const selectedRole = roles.find((role) => role.roleId === roleId);
+  const warehouseOnly = selectedRole?.presetKey === 'domestic_warehouse';
+  const canEditScope = roleId !== 'admin' && !warehouseOnly;
+  const visibleTab = activeTab === 'scope' && !canEditScope ? 'account' : activeTab;
 
   function toggleWarehouse(warehouseId: string) {
     setSelected((current) => (current.includes(warehouseId)
@@ -350,6 +353,7 @@ function AccountDialog({
         ? await updateAccessAccountAction({
           profileId: editing.profileId,
           displayName,
+          phone,
           roleId,
           isActive,
           warehouseIds: selected,
@@ -357,7 +361,7 @@ function AccountDialog({
         })
         : await createAccessAccountAction({
           displayName,
-          email,
+          phone,
           password,
           roleId,
           warehouseIds: selected,
@@ -395,21 +399,23 @@ function AccountDialog({
               {editing ? `编辑账号 · ${editing.displayName}` : '新增账号'}
             </DialogTitle>
             <DialogDescription className={accountStyles.caption}>
-              {feishuAccount ? '飞书登录' : editing?.email ?? '配置登录账号、角色及数据范围。'}
+              {editing?.phone ?? '配置手机号与角色。'}
             </DialogDescription>
           </div>
           <button type="button" className={accountStyles.close} onClick={onClose} disabled={pending} aria-label="关闭">
             <X size={19} aria-hidden="true" />
           </button>
         </header>
-        <Tabs.Root value={activeTab} onValueChange={setActiveTab} className={accountStyles.tabs}>
+        <Tabs.Root value={visibleTab} onValueChange={setActiveTab} className={accountStyles.tabs}>
           <Tabs.List className={accountStyles.tabList} aria-label="账号设置">
             <Tabs.Tab className={accountStyles.tab} value="account" data-testid="account-tab-details">
               <UserRound size={15} aria-hidden="true" /> 账号与角色
             </Tabs.Tab>
-            <Tabs.Tab className={accountStyles.tab} value="scope" data-testid="account-tab-scope">
-              <Warehouse size={15} aria-hidden="true" /> 数据范围
-            </Tabs.Tab>
+            {canEditScope && (
+              <Tabs.Tab className={accountStyles.tab} value="scope" data-testid="account-tab-scope">
+                <Warehouse size={15} aria-hidden="true" /> 数据范围
+              </Tabs.Tab>
+            )}
             {canResetPassword ? (
               <Tabs.Tab className={accountStyles.tab} value="password" data-testid="account-tab-password">
                 <KeyRound size={15} aria-hidden="true" /> 密码
@@ -437,20 +443,18 @@ function AccountDialog({
                   data-testid="account-name"
                 />
               </label>
-              {!feishuAccount ? (
-                <label className={styles.field}>
-                  <span className={styles.label}>登录账号（邮箱）</span>
-                  <input
-                    className={styles.input}
-                    type="email"
-                    value={email}
-                    readOnly={Boolean(editing)}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="name@company.com"
-                    data-testid="account-email"
-                  />
-                </label>
-              ) : null}
+              <label className={styles.field}>
+                <span className={styles.label}>手机号</span>
+                <input
+                  className={styles.input}
+                  type="tel"
+                  value={phone}
+                  maxLength={11}
+                  autoComplete="off"
+                  onChange={(event) => setPhone(event.target.value)}
+                  data-testid="account-phone"
+                />
+              </label>
               {!editing ? (
                 <label className={styles.field}>
                   <span className={styles.label}>初始密码（至少 8 位）</span>
@@ -469,14 +473,17 @@ function AccountDialog({
                 <select
                   className={styles.select}
                   value={roleId}
+                  disabled={editing?.isSystemAdmin}
                   onChange={(event) => setRoleId(event.target.value)}
                   data-testid="account-role"
                 >
                   <option value="" disabled>请选择角色</option>
+                  <option value="admin">管理员 / 运营</option>
                   {roles.map((role) => <option key={role.roleId} value={role.roleId}>{role.name}</option>)}
                 </select>
               </label>
             </div>
+            {warehouseOnly && <p className={accountStyles.caption}>国内仓库 · 广州昕兰仓</p>}
             {selectedRole ? (
               <section className={accountStyles.roleSummary} aria-label={`${selectedRole.name}的角色权限`}>
                 <h3 className={accountStyles.sectionTitle}>角色权限</h3>
@@ -496,6 +503,7 @@ function AccountDialog({
               <input
                 type="checkbox"
                 checked={isActive}
+                disabled={editing?.isSystemAdmin}
                 onChange={(event) => setIsActive(event.target.checked)}
                 data-testid="account-active"
               />
@@ -612,7 +620,7 @@ function AccountDialog({
         </Tabs.Root>
         <footer className={`${styles.dialogFoot} ${accountStyles.dialogFooter}`}>
           <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={pending}>取消</button>
-          {activeTab === 'password' ? (
+          {visibleTab === 'password' ? (
             <button
               type="button"
               className={styles.primaryButton}

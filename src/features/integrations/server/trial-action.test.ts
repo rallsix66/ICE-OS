@@ -10,7 +10,7 @@ vi.mock('../crm/auth', () => ({ getConfiguredCrmInventoryAccess: vi.fn() }));
 vi.mock('../crm/product-inventory', () => ({ getCrmProductInventory: vi.fn() }));
 vi.mock('./call-records', () => ({ recordIntegrationCall: vi.fn() }));
 
-const admin = { id: 'admin-profile', roleName: 'admin', displayName: 'Administrator', email: undefined, isActive: true } as const;
+const admin = { id: 'admin-profile', roleName: 'admin', displayName: 'Administrator', email: undefined, isActive: true, domesticWarehouseCode: null } as const;
 const member = {
   ok: true,
   identity: { profileUserId: 'member-profile' },
@@ -18,7 +18,7 @@ const member = {
     signedIn: true, isAdmin: false, roleName: '库存对接', canViewCatalog: true,
     canViewInventory: true, canViewAmount: false, canViewDomesticInventory: false,
     canViewDomesticInventoryValue: false, canViewShipment: false, canViewShipmentValue: false,
-    canSuggestInventoryMapping: false, canViewOperations: false, canViewSync: false,
+    canSuggestInventoryMapping: false, canViewOperations: false, canViewSync: false, canViewProcurement: false, canViewDomesticDispatch: false,
     warehouses: [], warehouseCount: 0, scopeEmpty: true, shipmentMarkets: [],
   },
 } as const satisfies Awaited<ReturnType<typeof getConfiguredCrmInventoryAccess>>;

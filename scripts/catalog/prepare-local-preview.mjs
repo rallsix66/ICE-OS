@@ -223,6 +223,11 @@ const DEPENDENT_SQL = [
     requires: [],
     requiresFunctions: ['catalog.is_admin()'],
   },
+  {
+    path: 'db/catalog/069_phone_auth_and_scm_roles.sql',
+    requires: ['p0_02_auth.user', 'catalog.account_access_market'],
+    requiresFunctions: ['catalog.access_role_json(catalog.access_role)', 'catalog.read_access_account(uuid)'],
+  },
 ];
 
 async function applyCatalogSql(run) {

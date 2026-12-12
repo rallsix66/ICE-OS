@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 // 路由会话守卫 —— 只使用 Better Auth 的 P0-02 session 探针，不再回退旧认证。
-async function hasValidSession(request: NextRequest, probeOrigin: string): Promise<boolean> {
+async function probeSession(request: NextRequest, probeOrigin: string) {
   const probeUrl = new URL('/api/p0-02/session', probeOrigin);
   try {
     const response = await fetch(probeUrl, {
@@ -11,9 +11,9 @@ async function hasValidSession(request: NextRequest, probeOrigin: string): Promi
       },
       cache: 'no-store',
     });
-    return response.status === 204;
+    return response;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -25,15 +25,24 @@ export async function updateSession(request: NextRequest) {
   const probeOrigin = port && new URL(authOrigin).protocol === 'https:'
     ? `http://127.0.0.1:${port}`
     : request.url;
-  const authenticated = await hasValidSession(request, probeOrigin);
+  const session = await probeSession(request, probeOrigin);
+  const authenticated = session?.status === 204;
+  const warehouseOnly = authenticated && session.headers.get('X-ICEOS-Domestic-Warehouse') === '1';
+  const warehouseHome = '/dashboard/domestic-dispatch';
 
   if (authenticated && pathname === '/auth/login') {
-    return NextResponse.redirect(new URL('/dashboard', authOrigin));
+    return NextResponse.redirect(new URL(warehouseOnly ? warehouseHome : '/dashboard', authOrigin));
   }
   if (!authenticated && pathname.startsWith('/dashboard')) {
     const loginUrl = new URL('/auth/login', authOrigin);
     loginUrl.searchParams.set('redirect', pathname);
     return NextResponse.redirect(loginUrl);
+  }
+  if (warehouseOnly && pathname !== warehouseHome) {
+    return new NextResponse('无权访问此页面。', {
+      status: 403,
+      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+    });
   }
   return NextResponse.next({ request });
 }

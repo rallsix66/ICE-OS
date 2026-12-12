@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 import { NextRequest } from 'next/server';
@@ -65,7 +65,7 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
 
     it('通过 /api/p0-02/session 探针校验会话', () => {
       expect(middleware).toMatch(/\/api\/p0-02\/session/);
-      expect(middleware).toMatch(/response\.status\s*===\s*204/);
+      expect(middleware).toMatch(/session\?\.status\s*===\s*204/);
     });
 
     it('未登录访问 /dashboard/* → 重定向 /auth/login', () => {
@@ -75,7 +75,7 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
 
     it('已登录访问 /auth/login → 重定向 /dashboard', () => {
       expect(middleware).toMatch(/authenticated\s*&&\s*pathname\s*===\s*['"]\/auth\/login['"]/);
-      expect(middleware).toMatch(/new URL\(\s*['"]\/dashboard['"]/);
+      expect(middleware).toContain("warehouseOnly ? warehouseHome : '/dashboard'");
     });
 
     it('不包含 Supabase 客户端或 cookie 刷新逻辑', () => {
@@ -139,5 +139,38 @@ describe('会话守卫的地址选择', () => {
 
     expect(probe).toHaveBeenCalledWith(new URL('http://localhost:3011/api/p0-02/session'), expect.anything());
     expect(result.headers.get('location')).toBe('http://localhost:3011/auth/login?redirect=%2Fdashboard');
+  });
+});
+
+describe('外协国内仓隔离', () => {
+  beforeEach(() => {
+    vi.stubEnv('P0_02_BETTER_AUTH_URL', 'http://localhost:3011');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(
+      new Response(null, { status: 204, headers: { 'X-ICEOS-Domestic-Warehouse': '1' } }),
+    )));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('登录后直接进入国内发货', async () => {
+    const result = await updateSession(new NextRequest('http://localhost:3011/auth/login'));
+    expect(result.headers.get('location')).toBe('http://localhost:3011/dashboard/domestic-dispatch');
+  });
+
+  it.each(['/dashboard', '/dashboard/inventory', '/dashboard/procurement'])(
+    '在页面读数前拒绝访问 %s', async (pathname) => {
+      const result = await updateSession(new NextRequest('http://localhost:3011' + pathname));
+      expect(result.status).toBe(403);
+      expect(result.headers.get('x-middleware-next')).toBeNull();
+      expect(await result.text()).toBe('无权访问此页面。');
+    },
+  );
+
+  it('允许请求国内发货，由页面执行菜单鉴权', async () => {
+    const result = await updateSession(new NextRequest('http://localhost:3011/dashboard/domestic-dispatch'));
+    expect(result.headers.get('x-middleware-next')).toBe('1');
   });
 });

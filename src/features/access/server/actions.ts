@@ -1,6 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { mainlandPhone } from '@/lib/phone-number';
 
 import { callAppRpc, withAppDb } from '@/lib/database/app-db';
 import { getAccessAccount, requireAccessAdmin } from './reads';
@@ -32,13 +34,12 @@ const KNOWN_ERRORS: Record<string, string> = {
   ACCESS_ACCOUNT_NAME_REQUIRED: '请填写姓名。',
   ACCESS_ACCOUNT_NAME_TOO_LONG: '姓名最多 60 个字。',
   ACCESS_ACCOUNT_AUTH_USER_REQUIRED: '账号创建缺少认证账号，请重试。',
-  ACCESS_ACCOUNT_AUTH_USER_TAKEN: '该登录邮箱已绑定其它账号。',
-  ACCESS_ACCOUNT_EMAIL_TAKEN: '这个登录账号（邮箱）已经存在，请换一个。',
-  ACCESS_ACCOUNT_EMAIL_INVALID: '登录账号需要是有效邮箱。',
-  ACCESS_ACCOUNT_FEISHU_EMAIL_RESERVED: '这是飞书登录专用的地址，请换一个邮箱。',
+  ACCESS_ACCOUNT_AUTH_USER_TAKEN: '该认证账号已绑定其他资料。',
+  ACCESS_ACCOUNT_PHONE_INVALID: '请输入 11 位中国大陆手机号。',
+  ACCESS_ACCOUNT_PHONE_REQUIRED: '请先为账号绑定手机号。',
+  ACCESS_ROLE_SCM_PRESET: '国内供应链预置角色不能删除。',
   ACCESS_ACCOUNT_PASSWORD_INVALID: '密码不符合要求，请重新填写。',
   ACCESS_ACCOUNT_PASSWORD_UNAVAILABLE: '当前认证服务无法修改密码，请稍后重试。',
-  ACCESS_ACCOUNT_FEISHU_PASSWORD_UNAVAILABLE: '飞书账号通过飞书登录，无法在 ICEOS 重置密码。',
   ACCESS_ADMIN_ACCOUNT_IMMUTABLE: '管理员账号由系统维护，不能在这里改角色、范围或停用。',
   CATALOG_FORBIDDEN: '当前账号没有权限执行这个操作。',
   '未登录或账户已停用': '登录状态已失效，请重新登录。',
@@ -49,9 +50,12 @@ function messageOf(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   const code = raw.split(':')[0]?.trim() ?? raw;
   if (KNOWN_ERRORS[code]) return KNOWN_ERRORS[code];
+  if (/auth_user_phone_unique|profile_phone_unique/.test(raw)) return '该手机号已绑定其他账号。';
+  if (raw.includes('access_role_domestic_warehouse_menus')) return '外协国内仓仅可使用国内发货。';
   if (raw.includes('access_role_name_unique') || /duplicate key/i.test(raw)) return '已经有同名角色，请换一个名称。';
   if (raw.includes('access_role_name_check')) return '角色名称需要 1–20 个字。';
   if (raw.includes('access_role_amount_requires_view')) return '要允许查看金额，必须先允许库存查看。';
+  if (error instanceof z.ZodError) return error.issues[0]?.message ?? '请检查账号设置。';
   if (/ACCESS_ACCOUNT_AUTH_FAILED/.test(raw)) return '认证服务没有建成这个账号，请稍后重试。';
   return '操作没有完成，请刷新后重试；如果反复失败，请查看服务端日志。';
 }
@@ -78,27 +82,29 @@ function cleanText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-function uuidList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((entry): entry is string => typeof entry === 'string'
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entry)))];
-}
-
 function uuidOrNull(value: unknown): string | null {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
     ? value : null;
 }
 
-/** 物流市场是飞书来源国家原值（中文），这里只做格式收敛，是否真实存在由数据库入口校验。 */
-function marketKeys(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value
-    .filter((entry): entry is string => typeof entry === 'string')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0 && entry.length <= 40))].slice(0, 20);
-}
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const accountFields = z.object({
+  displayName: z.string().trim().min(1, '请填写姓名。').max(60, '姓名最多 60 个字。'),
+  roleId: z.union([z.literal('admin'), z.guid()]).transform((id) => id === 'admin' ? null : id),
+  warehouseIds: z.array(z.guid()),
+  marketKeys: z.array(z.unknown()).transform((keys) => [...new Set(keys
+    .filter((key): key is string => typeof key === 'string')
+    .map((key) => key.trim())
+    .filter((key) => key.length > 0 && key.length <= 40))].slice(0, 20)),
+  isActive: z.boolean(),
+});
+const accountPassword = z.string().min(8, '密码至少需要 8 位。').max(128, '密码最多 128 位。');
+const newAccount = accountFields.extend({ phone: mainlandPhone, password: accountPassword });
+const accountProfileId = z.guid();
+const accountUpdate = accountFields.extend({
+  profileId: accountProfileId,
+  phone: z.literal('').transform(() => null).or(mainlandPhone),
+});
+const passwordReset = z.object({ profileId: accountProfileId, password: accountPassword });
 
 /** 编辑弹窗打开时读取账号详情（含仓库范围）；只服务管理员。 */
 export async function getAccessAccountDetailAction(
@@ -144,6 +150,8 @@ export async function saveAccessRoleAction(input: RolePermissions & {
       input.canViewCatalog === true,
       input.canViewOperations === true,
       input.canViewSync === true,
+      input.canViewProcurement === true,
+      input.canViewDomesticDispatch === true,
     ]);
     return role;
   });
@@ -160,7 +168,7 @@ export async function deleteAccessRoleAction(roleId: string): Promise<AccessActi
 
 export async function createAccessAccountAction(input: {
   displayName: string;
-  email: string;
+  phone: string;
   password: string;
   roleId: string;
   warehouseIds: string[];
@@ -169,23 +177,15 @@ export async function createAccessAccountAction(input: {
 }): Promise<AccessActionResult> {
   return perform(async () => {
     const identity = await requireAccessAdmin();
-    const displayName = cleanText(input.displayName, 60);
-    const email = cleanText(input.email, 120).toLowerCase();
-    const password = typeof input.password === 'string' ? input.password : '';
-    const roleId = uuidOrNull(input.roleId);
-    const warehouseIds = uuidList(input.warehouseIds);
-    const markets = marketKeys(input.marketKeys);
-    if (!displayName) throw new Error('ACCESS_ACCOUNT_NAME_REQUIRED');
-    if (!EMAIL_RE.test(email)) throw new Error('ACCESS_ACCOUNT_EMAIL_INVALID');
-    if (isFeishuAccountEmail(email)) throw new Error('ACCESS_ACCOUNT_FEISHU_EMAIL_RESERVED');
-    if (password.length < 8) throw new Error('ACCESS_ACCOUNT_PASSWORD_INVALID');
-    if (!roleId) throw new Error('ACCESS_ROLE_NOT_FOUND');
-    const { authUserId } = await provisionAuthAccount({ email, password, name: displayName });
+    const { displayName, phone, password, roleId, warehouseIds, marketKeys, isActive } = newAccount.parse(input);
+    const { authUserId, email } = await provisionAuthAccount({ password, name: displayName });
     try {
       await callAppRpc(identity, 'catalog.create_access_account',
-        [authUserId, email, displayName, roleId, warehouseIds, input.isActive === true, markets]);
+        [authUserId, email, displayName, roleId, warehouseIds, isActive, marketKeys, phone]);
     } catch (error) {
-      await deleteAuthAccount(authUserId);
+      await deleteAuthAccount(authUserId).catch((cleanupError: unknown) => {
+        console.error('清理未完成的手机号账号失败', cleanupError);
+      });
       throw error;
     }
   });
@@ -194,6 +194,7 @@ export async function createAccessAccountAction(input: {
 export async function updateAccessAccountAction(input: {
   profileId: string;
   displayName: string;
+  phone: string;
   roleId: string;
   isActive: boolean;
   warehouseIds: string[];
@@ -201,17 +202,9 @@ export async function updateAccessAccountAction(input: {
 }): Promise<AccessActionResult> {
   return perform(async () => {
     const identity = await requireAccessAdmin();
-    const profileId = uuidOrNull(input.profileId);
-    const roleId = uuidOrNull(input.roleId);
-    if (!profileId) throw new Error('ACCESS_ACCOUNT_NOT_FOUND');
-    if (!roleId) throw new Error('ACCESS_ROLE_NOT_FOUND');
+    const { profileId, displayName, phone, roleId, warehouseIds, marketKeys, isActive } = accountUpdate.parse(input);
     await callAppRpc(identity, 'catalog.update_access_account', [
-      profileId,
-      cleanText(input.displayName, 60),
-      roleId,
-      input.isActive === true,
-      uuidList(input.warehouseIds),
-      marketKeys(input.marketKeys),
+      profileId, displayName, roleId, isActive, warehouseIds, marketKeys, phone,
     ]);
   });
 }
@@ -234,21 +227,17 @@ export async function resetAccessPasswordAction(input: {
 }): Promise<AccessActionResult> {
   return perform(async () => {
     const identity = await requireAccessAdmin();
-    const profileId = uuidOrNull(input.profileId);
-    const password = typeof input.password === 'string' ? input.password : '';
-    if (!profileId) throw new Error('ACCESS_ACCOUNT_NOT_FOUND');
-    if (password.length < 8) throw new Error('ACCESS_ACCOUNT_PASSWORD_INVALID');
-    // 认证账号 id 只从服务端读取，不接受客户端传入；同时用同一份账号类型标记
-    // 拒绝管理员账号（页面虽已禁用编辑，服务端仍必须以现有标志为准）。
+    const { profileId, password } = passwordReset.parse(input);
     const target = await withAppDb(identity, async (client) => {
       const result = await client.query<{
-        result: { authUserId?: string | null; isSystemAdmin?: boolean; email?: string | null } | null;
+        result: { authUserId: string | null; phone: string | null; email: string | null; isSystemAdmin: boolean } | null;
       }>('SELECT catalog.read_access_account($1) AS result', [profileId]);
       return result.rows[0]?.result ?? null;
     });
     if (!target?.authUserId) throw new Error('ACCESS_ACCOUNT_NOT_FOUND');
-    if (target.isSystemAdmin === true) throw new Error('ACCESS_ADMIN_ACCOUNT_IMMUTABLE');
-    if (isFeishuAccountEmail(target.email)) throw new Error('ACCESS_ACCOUNT_FEISHU_PASSWORD_UNAVAILABLE');
+    if (!target.phone && (target.isSystemAdmin || isFeishuAccountEmail(target.email))) {
+      throw new Error('ACCESS_ACCOUNT_PHONE_REQUIRED');
+    }
     await setAuthAccountPassword(target.authUserId, password);
     // 成功改密后留痕：操作者由 audit.actor_id 记录，detail 只有目标与动作，不含密码/哈希。
     await callAppRpc(identity, 'catalog.record_access_password_reset', [profileId]);

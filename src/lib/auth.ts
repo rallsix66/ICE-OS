@@ -2,7 +2,7 @@
 // 认证统一使用 Better Auth（本地 PostgreSQL）；旧 Supabase 登录回退已移除。
 import { cache } from 'react';
 import { withAppDb } from '@/lib/database/app-db';
-import { getP002AuthSessionUser, getP002ProfileUserId } from '@/lib/independent-platform/p0-02-session';
+import { getP002AuthSessionUser, getP002ProfileUserId, type P002AuthSessionUser } from '@/lib/independent-platform/p0-02-session';
 
 export interface CurrentUser {
   id: string;
@@ -13,7 +13,7 @@ export interface CurrentUser {
 
 interface CachedAuthProfile {
   authUser: { id: string; email?: string } | null;
-  profile: { display_name: string | null; is_active: boolean; role: { name: string } | null } | null;
+  profile: { display_name: string | null; is_active: boolean; domestic_warehouse_code: string | null; role: { name: string } | null } | null;
   profileError: string | null;
 }
 
@@ -26,8 +26,9 @@ async function loadProfileForUser(profileUserId: string): Promise<{
       display_name: string;
       is_active: boolean;
       role_name: string | null;
+      domestic_warehouse_code: string | null;
     }>(
-      `SELECT p.display_name, p.is_active, r.name AS role_name
+      `SELECT p.display_name, p.is_active, p.domestic_warehouse_code, r.name AS role_name
        FROM profiles p
        JOIN role r ON r.id = p.role_id
        WHERE p.id = $1
@@ -42,6 +43,7 @@ async function loadProfileForUser(profileUserId: string): Promise<{
       profile: {
         display_name: row.display_name,
         is_active: row.is_active,
+        domestic_warehouse_code: row.domestic_warehouse_code,
         role: { name: row.role_name ?? 'operator' },
       },
       profileError: null,
@@ -49,12 +51,12 @@ async function loadProfileForUser(profileUserId: string): Promise<{
   });
 }
 
-const cachedGetAuthProfile = cache(async (): Promise<CachedAuthProfile> => {
-  const sessionUser = await getP002AuthSessionUser();
+const cachedGetAuthProfile = cache(async (verifiedUser?: P002AuthSessionUser): Promise<CachedAuthProfile> => {
+  const sessionUser = verifiedUser ?? await getP002AuthSessionUser();
   if (!sessionUser) {
     return { authUser: null, profile: null, profileError: null };
   }
-  const profileUserId = await getP002ProfileUserId();
+  const profileUserId = await getP002ProfileUserId(sessionUser.id);
   if (!profileUserId) {
     return { authUser: null, profile: null, profileError: null };
   }
@@ -75,7 +77,7 @@ const cachedGetAuthProfile = cache(async (): Promise<CachedAuthProfile> => {
 });
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const { authUser, profile } = await cachedGetAuthProfile();
+  const { authUser, profile } = await cachedGetAuthProfile(undefined);
   if (!authUser) return null;
 
   return {
@@ -101,10 +103,11 @@ export async function requireAuth(): Promise<CurrentUser> {
 
 export interface CurrentActiveUser extends CurrentUser {
   isActive: true;
+  domesticWarehouseCode: string | null;
 }
 
-export async function getCurrentActiveUser(): Promise<CurrentActiveUser | null> {
-  const { authUser, profile, profileError } = await cachedGetAuthProfile();
+export async function getCurrentActiveUser(verifiedUser?: P002AuthSessionUser): Promise<CurrentActiveUser | null> {
+  const { authUser, profile, profileError } = await cachedGetAuthProfile(verifiedUser);
   if (!authUser) return null;
   if (profileError) throw new Error(profileError);
   if (!profile || !profile.is_active) return null;
@@ -115,6 +118,7 @@ export async function getCurrentActiveUser(): Promise<CurrentActiveUser | null> 
     displayName: profile.display_name ?? authUser.email?.split('@')[0] ?? '用户',
     roleName: profile.role?.name ?? 'operator',
     isActive: true,
+    domesticWarehouseCode: profile.domestic_warehouse_code,
   };
 }
 

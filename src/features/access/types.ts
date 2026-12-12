@@ -12,6 +12,8 @@ export interface RolePermissions {
   canViewCatalog: boolean;
   canViewOperations: boolean;
   canViewSync: boolean;
+  canViewProcurement: boolean;
+  canViewDomesticDispatch: boolean;
 }
 
 export interface AccessRoleDto extends RolePermissions {
@@ -35,6 +37,8 @@ export interface AccessAccountDto {
   profileId: string;
   displayName: string;
   email: string | null;
+  phone: string | null;
+  domesticWarehouseCode: string | null;
   isActive: boolean;
   isSystemAdmin: boolean;
   roleId: string | null;

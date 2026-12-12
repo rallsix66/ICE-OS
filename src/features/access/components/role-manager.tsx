@@ -18,6 +18,8 @@ const TABS = [
 ] as const;
 
 const READ_ONLY_MENUS = [
+  { key: 'canViewProcurement', id: 'role-can-view-procurement', title: '采购下单', hint: '进入采购下单。' },
+  { key: 'canViewDomesticDispatch', id: 'role-can-view-domestic-dispatch', title: '国内发货', hint: '进入国内发货。' },
   { key: 'canViewCatalog', id: 'role-can-view-catalog', title: 'ICE 商品库', hint: '查看商品的基本资料。' },
   { key: 'canViewOperations', id: 'role-can-view-operations', title: '操作记录', hint: '查看自己提交的库存 SKU 对应建议及处理结果。' },
   { key: 'canViewSync', id: 'role-can-view-sync', title: '数据同步', hint: '查看各数据来源的同步状态。' },
@@ -37,6 +39,8 @@ function roleSettings(role: AccessRoleDto | undefined) {
     canViewCatalog: role?.canViewCatalog ?? false,
     canViewOperations: role?.canViewOperations ?? false,
     canViewSync: role?.canViewSync ?? false,
+    canViewProcurement: role?.canViewProcurement ?? false,
+    canViewDomesticDispatch: role?.canViewDomesticDispatch ?? false,
   };
 }
 
@@ -70,6 +74,8 @@ export function RoleManager({
   }
   const selected = displayedRoles.find((role) => role.roleId === selectedId);
   const creating = selectedId === null;
+  const warehouseOnly = selected?.presetKey === 'domestic_warehouse';
+  const scmPreset = selected?.presetKey === 'buyer' || selected?.presetKey === 'finance' || warehouseOnly;
   const original = roleSettings(selected);
   const values = draft ?? original;
   const dirty = values.name !== original.name
@@ -204,7 +210,7 @@ export function RoleManager({
                 type="button"
                 className={shared.dangerButton}
                 onClick={deleteRole}
-                disabled={pending || selected.accountCount > 0}
+                disabled={pending || scmPreset || selected.accountCount > 0}
                 aria-describedby={selected.accountCount > 0 ? 'role-delete-blocked' : undefined}
                 data-testid="role-delete"
               >
@@ -272,7 +278,7 @@ export function RoleManager({
                   title="国内库存"
                   hint="查看聚水潭国内库存快照。"
                   checked={values.canViewDomesticInventory}
-                  disabled={pending}
+                  disabled={pending || warehouseOnly}
                   onChange={(checked) => updateSettings({
                     ...values,
                     canViewDomesticInventory: checked,
@@ -284,7 +290,7 @@ export function RoleManager({
                   title="海外库存"
                   hint="查看账号获授海外仓的库存明细、商品汇总和历史快照。"
                   checked={values.canViewInventory}
-                  disabled={pending}
+                  disabled={pending || warehouseOnly}
                   onChange={(checked) => updateSettings({
                     ...values,
                     canViewInventory: checked,
@@ -300,7 +306,7 @@ export function RoleManager({
                   title="物流在途"
                   hint="查看账号获授物流市场的货票。"
                   checked={values.canViewShipment}
-                  disabled={pending}
+                  disabled={pending || warehouseOnly}
                   onChange={(checked) => updateSettings({
                     ...values,
                     canViewShipment: checked,
@@ -314,7 +320,7 @@ export function RoleManager({
                     title={title}
                     hint={hint}
                     checked={values[key]}
-                    disabled={pending}
+                    disabled={pending || warehouseOnly}
                     onChange={(checked) => updateSettings({ ...values, [key]: checked })}
                   />
                 ))}
@@ -337,7 +343,7 @@ export function RoleManager({
                   title="提交库存 SKU 对应建议"
                   hint={values.canViewInventory ? '可向管理员提交授权仓内未对应 SKU 的商品建议。' : '请先开启海外库存。'}
                   checked={values.canSuggestInventoryMapping}
-                  disabled={pending || !values.canViewInventory}
+                  disabled={pending || warehouseOnly || !values.canViewInventory}
                   onChange={(checked) => updateSettings({ ...values, canSuggestInventoryMapping: checked })}
                 />
               </section>
@@ -358,7 +364,7 @@ export function RoleManager({
                   title="国内库存金额"
                   hint={values.canViewDomesticInventory ? '查看国内库存的估算货值。' : '请先开启国内库存。'}
                   checked={values.canViewDomesticInventoryValue}
-                  disabled={pending || !values.canViewDomesticInventory}
+                  disabled={pending || warehouseOnly || !values.canViewDomesticInventory}
                   onChange={(checked) => updateSettings({ ...values, canViewDomesticInventoryValue: checked })}
                 />
                 <Permission
@@ -366,7 +372,7 @@ export function RoleManager({
                   title="海外库存金额"
                   hint={values.canViewInventory ? '查看授权海外仓库存的估算货值。' : '请先开启海外库存。'}
                   checked={values.canViewAmount}
-                  disabled={pending || !values.canViewInventory}
+                  disabled={pending || warehouseOnly || !values.canViewInventory}
                   onChange={(checked) => updateSettings({ ...values, canViewAmount: checked })}
                 />
                 <Permission
@@ -374,7 +380,7 @@ export function RoleManager({
                   title="查看在途货值"
                   hint={values.canViewShipment ? '显示授权物流市场的发货单价与在途货值。' : '请先开启物流在途。'}
                   checked={values.canViewShipmentValue}
-                  disabled={pending || !values.canViewShipment}
+                  disabled={pending || warehouseOnly || !values.canViewShipment}
                   onChange={(checked) => updateSettings({ ...values, canViewShipmentValue: checked })}
                 />
               </section>
