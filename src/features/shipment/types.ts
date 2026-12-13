@@ -140,6 +140,8 @@ export interface ShipmentSourceCollection {
    * 用这个基础哈希 + 当前覆盖重新算 rawContentHash，保证同一份来源内容会被重新解释一次。
    */
   baseContentHash?: string;
+  /** 本次成功读取实际采用的同号合票决定，用于重读这份原始网格。 */
+  appliedDuplicateSignatures?: string[];
 }
 
 export interface ParsedShipmentItem {
@@ -193,6 +195,7 @@ export interface ParsedShipmentSnapshot {
   sourceKey: string;
   collection: ShipmentSourceCollection;
   tickets: ParsedShipmentTicket[];
+  appliedDuplicateSignatures?: string[];
   /** 原始证据：读到的二维网格与合并区（只存库，不发布到页面）。 */
   raw: {
     values: Array<Array<string | number | null>>;
@@ -247,6 +250,7 @@ export type ShipmentSourceErrorCode =
   | 'SOURCE_SHEET_MISSING'
   | 'SOURCE_HEADER_MISMATCH'
   | 'SOURCE_GRID_INVALID'
+  | 'SOURCE_DUPLICATE_SHIPMENT_REVIEW'
   | 'SOURCE_EMPTY'
   | 'SOURCE_REVISION_MISSING';
 
@@ -1138,6 +1142,16 @@ export interface ShipmentGroupingActiveOverrideDto {
 export interface ShipmentGroupingReviewsDto {
   pending: ShipmentGroupingReviewDto[];
   activeOverrides: ShipmentGroupingActiveOverrideDto[];
+  duplicateReviews?: { pending: ShipmentDuplicateReviewDto[]; active: ShipmentDuplicateReviewDto[] };
+}
+
+export interface ShipmentDuplicateReviewDto {
+  id: string;
+  ticketNo: string;
+  market: string | null;
+  tickets: Array<Pick<ParsedShipmentTicket,
+    'sourceRowStart' | 'sourceRowEnd' | 'purchaseOrder' | 'waybillsText' | 'transportText' | 'arrivalText' | 'statusClass'
+  > & { items: Array<Pick<ParsedShipmentItem, 'sourceRow' | 'productNameRaw' | 'shippedQuantity'>> }>;
 }
 
 /** 货值汇总「全部市场」的一行（按市场分开合计，不把不同商品数量混加）。 */

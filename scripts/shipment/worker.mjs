@@ -95,6 +95,9 @@ async function runOneCycle() {
     outcome = await pipeline.runShipmentRefresh({
       readBy: null,
       readSource: () => source.readShipmentSource(),
+      duplicateSignatures: async () => normalize.normalizeDuplicateSignatures(
+        await rpc('catalog.read_shipment_duplicate_signatures()')),
+      replaceDuplicatePending: (groups) => rpc('catalog.replace_shipment_duplicate_pending($1)', [JSON.stringify(groups)]),
       identityIndex: async () => {
         const raw = await rpc('catalog.worker_read_shipment_identity_index()');
         return normalize.normalizeIdentityIndex(raw);

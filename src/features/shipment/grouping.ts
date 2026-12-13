@@ -57,8 +57,12 @@ export function applyGroupingInterpretationHash(
   baseContentHash: string,
   overrides: ReadonlyArray<Partial<ShipmentGroupingOverrideDto>
   & Pick<ShipmentGroupingOverrideDto, 'kind' | 'spec'>>,
+  appliedDuplicateSignatures: readonly string[] = [],
 ): string {
-  return sha256(`${baseContentHash}${SEPARATOR}grouping${SEPARATOR}${groupingInterpretationSignature(overrides)}`);
+  const grouping = `${baseContentHash}${SEPARATOR}grouping${SEPARATOR}${groupingInterpretationSignature(overrides)}`;
+  return sha256(appliedDuplicateSignatures.length > 0
+    ? `${grouping}${SEPARATOR}duplicate${SEPARATOR}${JSON.stringify([...appliedDuplicateSignatures].sort())}`
+    : grouping);
 }
 
 function recomputeItemKeys(items: readonly ParsedShipmentItem[]): ParsedShipmentItem[] {

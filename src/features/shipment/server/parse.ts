@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   ShipmentSourceError,
   SHIPMENT_SOURCE_KEY,
@@ -359,6 +360,62 @@ function optionalText(raw: string): string | null {
   return raw === '' ? null : raw;
 }
 
+export interface DuplicateShipmentGroup {
+  signature: string;
+  ticketKey: string;
+  ticketNo: string;
+  market: string;
+  tickets: ParsedShipmentTicket[];
+}
+
+export class DuplicateShipmentError extends ShipmentSourceError {
+  constructor(readonly groups: DuplicateShipmentGroup[]) {
+    super('SOURCE_DUPLICATE_SHIPMENT_REVIEW', groups.map((group) =>
+      `单号 ${group.ticketNo} 在第 ${group.tickets.map((ticket) => ticket.sourceRowStart).join('、')} 行重复，请确认是否合为一票`,
+    ).join('；'));
+    this.name = 'DuplicateShipmentError';
+  }
+}
+
+/** 票级来源字段只有一个值。合票时保留各段的不同原文，明细继续按各自分段的依据计算。 */
+function mergeDuplicateTickets(tickets: ParsedShipmentTicket[]): ParsedShipmentTicket {
+  const first = tickets[0]!;
+  const fields = (key: 'transportText' | 'arrivalText' | 'vessel' | 'customsMethod') =>
+    [...new Set(tickets.map((ticket) => ticket[key]).filter((value) => value !== null))].join('\n') || null;
+  const dispatchDates = [...new Set(tickets.map((ticket) => ticket.dispatchedText))];
+  const mixedDates = dispatchDates.length > 1;
+  const sameStatus = tickets.every((ticket) => ticket.statusClass === first.statusClass);
+  const occurrences = new Map<string, number>();
+  const items = tickets.flatMap((ticket) => ticket.items.map((item) => {
+    const index = occurrences.get(item.productNameNorm) ?? 0;
+    occurrences.set(item.productNameNorm, index + 1);
+    // SQL 读入时，明细依据优先于数字列，最后才使用票级依据。
+    const sourceReceiptBasis = item.sourceReceiptBasis
+      ?? (item.sourceReceivedQuantity === null ? ticket.receivedBasis : null);
+    const context = [
+      ticket.waybillsText && `分段运单号：${ticket.waybillsText}`,
+      mixedDates && `分段发出时间：${ticket.dispatchedText ?? '未填写'}`,
+      item.sourceNote,
+    ].filter(Boolean).join('；');
+    return { ...item, itemKey: `${item.productNameNorm}#${index}`, sourceReceiptBasis, sourceNote: context || null };
+  }));
+  return {
+    ...first,
+    sourceRowStart: Math.min(...tickets.map((ticket) => ticket.sourceRowStart)),
+    sourceRowEnd: Math.max(...tickets.map((ticket) => ticket.sourceRowEnd)),
+    waybillsText: [...new Set(tickets.flatMap((ticket) => splitWaybills(ticket.waybillsText).tokens))].join('\n') || null,
+    customsMethod: fields('customsMethod'),
+    transportText: fields('transportText'),
+    arrivalText: fields('arrivalText'),
+    vessel: fields('vessel'),
+    // 定价按票级发出日期。日期不一致时保留原文并让取价进入待核。
+    dispatchedText: mixedDates ? `分段发出：${dispatchDates.map((date) => date ?? '未填写').join(' / ')}` : first.dispatchedText,
+    statusClass: sameStatus ? first.statusClass : 'partial',
+    receivedBasis: sameStatus ? first.receivedBasis : 'pending',
+    items,
+  };
+}
+
 /**
  * 解析入口：把一个已读取的网格转换成票/明细结构。
  *
@@ -370,7 +427,7 @@ export function parseShipmentSnapshot(raw: {
   collection: ShipmentSourceCollection;
   values: Array<Array<string | number | null>>;
   merges: ShipmentSourceMergedRange[];
-}): ParsedShipmentSnapshot {
+}, approvedDuplicateSignatures: readonly string[] = []): ParsedShipmentSnapshot {
   const { collection, values } = raw;
   if (!Array.isArray(values) || values.length < 2) {
     throw new ShipmentSourceError('SOURCE_EMPTY', '读到的表格没有数据行');
@@ -519,8 +576,7 @@ export function parseShipmentSnapshot(raw: {
     throw new ShipmentSourceError('SOURCE_EMPTY', '表头有，但没有可识别的票和明细');
   }
 
-  const tickets: ParsedShipmentTicket[] = [];
-  const seenTicketKeys = new Map<string, number>();
+  const byTicketKey = new Map<string, ParsedShipmentTicket[]>();
   for (const draft of drafts) {
     const purchaseOrder = optionalText(draft.fields.po ?? '');
     const waybills = splitWaybills(draft.fields.waybill ?? '');
@@ -539,16 +595,6 @@ export function parseShipmentSnapshot(raw: {
       ?? waybills.tokens[0]
       ?? `无单号·${market ?? '未知市场'}·行${draft.sourceRowStart}`;
 
-    const duplicate = seenTicketKeys.get(ticketKey);
-    if (duplicate !== undefined) {
-      throw new ShipmentSourceError(
-        'SOURCE_GRID_INVALID',
-        `第 ${draft.sourceRowStart} 行与第 ${duplicate} 行都没有可区分的采购单号/运单号（或编号重复）；`
-        + `请先在原表给其中一票补上单号，避免两票被并成一票`,
-      );
-    }
-    seenTicketKeys.set(ticketKey, draft.sourceRowStart);
-
     const { statusClass, receivedBasis } = classifyShipmentArrival(transportText, arrivalText);
     // H 按商品点名（「某商品：已到货上架」）只作用于命中的明细；未命中保持票级依据。
     const attribution = attributeItemArrival(arrivalText, draft.items);
@@ -559,7 +605,8 @@ export function parseShipmentSnapshot(raw: {
       });
     }
 
-    tickets.push({
+    const segments = byTicketKey.get(ticketKey) ?? [];
+    segments.push({
       ticketKey,
       ticketNo,
       sourceRowStart: draft.sourceRowStart,
@@ -576,12 +623,54 @@ export function parseShipmentSnapshot(raw: {
       receivedBasis,
       items: draft.items,
     });
+    byTicketKey.set(ticketKey, segments);
   }
+
+  const tickets: ParsedShipmentTicket[] = [];
+  const pending: DuplicateShipmentGroup[] = [];
+  const applied: string[] = [];
+  for (const [ticketKey, segments] of byTicketKey) {
+    const first = segments[0]!;
+    if (segments.length === 1) {
+      tickets.push(first);
+      continue;
+    }
+    const rows = segments.map((ticket) => ticket.sourceRowStart).join('、');
+    if (ticketKey.startsWith('FB:') || !first.market || segments.some((ticket) => ticket.market !== first.market)) {
+      throw new ShipmentSourceError('SOURCE_GRID_INVALID',
+        `第 ${rows} 行没有可合票的同市场单号，请先在原表给其中一票补上单号或核对国家`);
+    }
+
+    // 优先以运单集合标识分段。运单为空或相同时，再用规范化品名区别；
+    // 行号、到货进度和发货数量都不是身份的一部分。
+    const waybills = segments.map((ticket) => JSON.stringify([...new Set(
+      splitWaybills(ticket.waybillsText).tokens.map((token) => token.normalize('NFKC').toUpperCase()),
+    )].sort()));
+    const members = segments.map((ticket, index) => {
+      const waybill = waybills[index]!;
+      const hasUniqueWaybill = waybill !== '[]'
+        && waybills.indexOf(waybill) === waybills.lastIndexOf(waybill);
+      const names = hasUniqueWaybill ? null : [...new Set(ticket.items.map((item) => item.productNameNorm))].sort();
+      return { ticket, key: JSON.stringify([waybill, names]) };
+    }).sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    // 特征相同的段按原表顺序保留每条明细；签名保留重复次数，新增第三段需要另行确认。
+    const signature = createHash('sha256').update(JSON.stringify([
+      collection.docToken, collection.sheetId, ticketKey, first.market, members.map((member) => member.key),
+    ])).digest('hex');
+    if (approvedDuplicateSignatures.includes(signature)) {
+      tickets.push(mergeDuplicateTickets(members.map((member) => member.ticket)));
+      applied.push(signature);
+    } else {
+      pending.push({ signature, ticketKey, ticketNo: first.ticketNo, market: first.market, tickets: segments });
+    }
+  }
+  if (pending.length) throw new DuplicateShipmentError(pending);
 
   return {
     sourceKey: SHIPMENT_SOURCE_KEY,
     collection: { ...collection, headers, lastNonEmptyRow },
     tickets,
+    ...(applied.length ? { appliedDuplicateSignatures: applied.sort() } : {}),
     raw: { values, merges: raw.merges },
   };
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   classifyShipmentArrival,
   computeLastNonEmptyRow,
+  DuplicateShipmentError,
   normalizeProductName,
   parseShipmentSnapshot,
   resolveShipmentHeaders,
@@ -120,16 +121,6 @@ describe('shipment source parse', () => {
     expect(() => parseShipmentSnapshot({ collection: collection(), values: noProduct, merges: [] })).toThrow(/缺少产品名称/);
   });
 
-  it('同一票标识重复时拒绝，不合并成一张票（提示补单号）', () => {
-    const duplicated = [
-      HEADER,
-      ['产品A', 1, '泰国', null, 'WB-1', 'PO-1', null, null, null, null],
-      ['产品B', 1, '泰国', null, 'WB-2', 'PO-1', null, null, null, null],
-    ];
-    expect(() => parseShipmentSnapshot({ collection: collection(), values: duplicated, merges: [] }))
-      .toThrow(/补上单号/);
-  });
-
   it('品名规范化、弱身份签名与运单号切分', () => {
     expect(normalizeProductName('  ICE LERSKIN\u3000护发精油-无花果 ')).toBe('icelerskin护发精油-无花果');
     expect(normalizeProductName('ＣＨＩＣ.PEAK 唇泥')).toBe('chic.peak唇泥');
@@ -140,6 +131,85 @@ describe('shipment source parse', () => {
       .not.toBe(shipmentFallbackSignature('越南', '百世正报', ['a']));
     expect(splitWaybills('88036324/88036325\n88035152').tokens).toEqual(['88036324', '88036325', '88035152']);
     expect(splitWaybills(null)).toEqual({ raw: '', tokens: [] });
+  });
+});
+
+describe('来源重复单号待确认与合票', () => {
+  type Row = Array<string | number | null>;
+  const first: Row = ['产品A', 10, '泰国', null, 'WB-1', 'PO-1', '已离港', null, null, '2026/10/13'];
+  const second: Row = ['产品A', 20, '泰国', null, 'WB-2', 'PO-1', null, '已到货上架', null, '2026/10/14'];
+  function read(rows: Row[], approvals: string[] = [], sheet = collection()) {
+    return parseShipmentSnapshot({ collection: sheet, values: [[...HEADER, '累计到货量'], ...rows], merges: [] }, approvals);
+  }
+  function conflicts(rows: Row[]) {
+    try {
+      read(rows);
+    } catch (error) {
+      if (error instanceof DuplicateShipmentError) return error.groups;
+      throw error;
+    }
+    throw new Error('预期重复单号需要确认');
+  }
+
+  it('首次指出全部冲突；批准一组后其余单号仍等待确认', () => {
+    const rows = [first, second, ['产品B', 4, '泰国', null, '1', 'PO-2'], ['产品C', 5, '泰国', null, '2', 'PO-2']];
+    const groups = conflicts(rows);
+    expect(groups.map(({ ticketNo, market }) => [ticketNo, market])).toEqual([['PO-1', '泰国'], ['PO-2', '泰国']]);
+    expect(groups[0]!.tickets.map((ticket) => ticket.sourceRowStart)).toEqual([2, 3]);
+    expect(() => read(rows, [groups[0]!.signature])).toThrow(/单号 PO-2/);
+    expect(read(rows, groups.map((g) => g.signature)).tickets).toHaveLength(2);
+  });
+
+  it('同两段移行、调数量或进度仍沿用；新增分段、替换运单或换表需要确认', () => {
+    const approved = [conflicts([first, second])[0]!.signature];
+    const rows = [[], second, ['新名称', 99, '泰国', null, 'WB-1', 'PO-1', '送往仓库']];
+    const result = read(rows, approved);
+    expect(result.tickets).toHaveLength(1);
+    expect(result.appliedDuplicateSignatures).toEqual(approved);
+    expect(result.tickets[0]!.items.map((i) => i.shippedQuantity)).toEqual([99, 20]);
+    expect(() => read([...rows, ['产品A', 10, '泰国', null, 'WB-3', 'PO-1']], approved)).toThrow(DuplicateShipmentError);
+    expect(() => read([first, ['产品A', 20, '泰国', null, 'WB-3', 'PO-1']], approved)).toThrow(DuplicateShipmentError);
+    expect(() => read([first, second], approved, collection({ sheetId: 'other' }))).toThrow(DuplicateShipmentError);
+    expect(read([first], approved).appliedDuplicateSignatures).toBeUndefined();
+  });
+
+  it('同品名保留每段来源行、状态、运单和发出日期；显式累计量继续优先于票级状态', () => {
+    const numeric: Row = ['产品B', 8, null, null, null, null, null, null, null, null, 3];
+    const rows = [second, first, numeric];
+    const ticket = read(rows, [conflicts(rows)[0]!.signature]).tickets[0]!;
+    expect(ticket).toMatchObject({ ticketKey: 'PO:PO-1', sourceRowStart: 2, sourceRowEnd: 4, statusClass: 'partial',
+      receivedBasis: 'pending', waybillsText: 'WB-1\nWB-2', dispatchedText: '分段发出：2026/10/13 / 2026/10/14' });
+    expect(ticket.items.map((item) => [item.itemKey, item.sourceRow, item.sourceReceiptBasis, item.sourceReceivedQuantity])).toEqual([
+      ['产品a#0', 3, 'status_in_transit_zero', null],
+      ['产品b#0', 4, null, 3],
+      ['产品a#1', 2, 'status_arrived_full', null],
+    ]);
+    expect(ticket.items[2]!.sourceNote).toContain('WB-2');
+  });
+
+  it('同运单用分段品名区分；跨市场及无编号票仍须核对来源', () => {
+    const a: Row = ['产品A', 1, '泰国', null, '运单'];
+    const b: Row = ['产品B', 2, '泰国', null, '运单'];
+    const signatures = [conflicts([a, b])[0]!.signature];
+    expect(read([b, a], signatures).tickets[0]!.dispatchedText).toBeNull();
+    expect(() => read([a, ['产品C', 2, '泰国', null, '运单']], signatures)).toThrow(DuplicateShipmentError);
+    expect(() => read([a, a], signatures)).toThrow(DuplicateShipmentError);
+    expect(() => read([a, ['产品B', 2, '越南', null, '运单']], signatures)).toThrow(/核对国家/);
+    expect(() => read([a.slice(0, 4), a.slice(0, 4)])).toThrow(/补上单号/);
+  });
+
+  it('同号、同运单、同商品的两段也可确认，明细保持来源顺序，第三段需要新决定', () => {
+    const a: Row = ['产品A', 12, '菲律宾', null, 'WB-1', 'PO-1'];
+    const b: Row = ['产品A', 30, '菲律宾', null, 'WB-1', 'PO-1'];
+    const group = conflicts([a, b])[0]!;
+    expect(group.tickets.map((segment) => segment.items[0]!.shippedQuantity)).toEqual([12, 30]);
+    const approved = [group.signature];
+    const result = read([[], b, a], approved);
+    expect(result.appliedDuplicateSignatures).toEqual(approved);
+    expect(result.tickets).toHaveLength(1);
+    expect(result.tickets[0]!.items.map((item) => [item.itemKey, item.sourceRow, item.shippedQuantity]))
+      .toEqual([['产品a#0', 3, 30], ['产品a#1', 4, 12]]);
+    expect(() => read([a, b, a], approved)).toThrow(DuplicateShipmentError);
   });
 });
 

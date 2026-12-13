@@ -8,6 +8,7 @@ import type {
   ShipmentAutoReaderStatusDto,
   ShipmentDetailDto,
   ShipmentDetailItemDto,
+  ShipmentDuplicateReviewDto,
   ShipmentGroupingContextDto,
   ShipmentGroupingDecision,
   ShipmentGroupingOverrideDto,
@@ -989,6 +990,49 @@ export interface ShipmentSnapshotRawDto {
   values: Array<Array<string | number | null>>;
   merges: ShipmentSourceMergedRange[];
   collection: Raw;
+}
+
+export function normalizeDuplicateSignatures(value: unknown): string[] {
+  return array(value).filter((signature): signature is string =>
+    typeof signature === 'string' && /^[a-f0-9]{64}$/.test(signature));
+}
+
+export function normalizeDuplicateShipmentReviews(value: unknown): NonNullable<ShipmentGroupingReviewsDto['duplicateReviews']> {
+  const raw = record(value);
+  function reviews(entries: unknown): ShipmentDuplicateReviewDto[] {
+    return array(entries).flatMap((entry) => {
+      const review = record(entry);
+      const id = textOrNull(review.id);
+      const ticketNo = textOrNull(review.ticketNo);
+      if (!id || !ticketNo) return [];
+      const tickets = array(review.tickets).flatMap((entry) => {
+        const ticket = record(entry);
+        const sourceRowStart = intOrNull(ticket.sourceRowStart);
+        const sourceRowEnd = intOrNull(ticket.sourceRowEnd);
+        if (sourceRowStart === null || sourceRowEnd === null) return [];
+        return [{
+          sourceRowStart,
+          sourceRowEnd,
+          purchaseOrder: textOrNull(ticket.purchaseOrder),
+          waybillsText: textOrNull(ticket.waybillsText),
+          transportText: textOrNull(ticket.transportText),
+          arrivalText: textOrNull(ticket.arrivalText),
+          statusClass: statusClass(ticket.statusClass),
+          items: array(ticket.items).flatMap((entry) => {
+            const item = record(entry);
+            const sourceRow = intOrNull(item.sourceRow);
+            const shippedQuantity = intOrNull(item.shippedQuantity);
+            const productNameRaw = textOrNull(item.productNameRaw);
+            return sourceRow !== null && shippedQuantity !== null && productNameRaw
+              ? [{ sourceRow, shippedQuantity, productNameRaw }]
+              : [];
+          }),
+        }];
+      });
+      return tickets.length >= 2 ? [{ id, ticketNo, market: textOrNull(review.market), tickets }] : [];
+    });
+  }
+  return { pending: reviews(raw.pending), active: reviews(raw.active) };
 }
 
 /** 最新成功快照的原始网格（人工决定后重新解释用）；没有快照/raw 返回 null。 */

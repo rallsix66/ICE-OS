@@ -219,6 +219,11 @@ const DEPENDENT_SQL = [
     requiresFunctions: ['catalog.read_inventory_sale_forecasts(uuid[])', 'catalog.read_inventory_warehouse_rows(text,text,text)'],
   },
   {
+    path: 'db/catalog/065_shipment_duplicate_reviews.sql',
+    requires: ['catalog.shipment', 'catalog.shipment_item'],
+    requiresFunctions: ['catalog.shipment_effective_status_class(uuid)', 'catalog.shipment_worker_role_allowed()'],
+  },
+  {
     path: 'db/catalog/066_integration_calls.sql',
     requires: [],
     requiresFunctions: ['catalog.is_admin()'],

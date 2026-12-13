@@ -48,7 +48,8 @@ import {
   buildGroupingOverrideForDecision,
   groupingReviewTicketKeys,
 } from '../grouping';
-import { normalizeAssociationResult, normalizeGroupingResolve, normalizeManualResult, normalizeRefreshResult } from './normalize';
+import { shortShipmentFailure } from '../model';
+import { normalizeAssociationResult, normalizeDuplicateSignatures, normalizeGroupingResolve, normalizeManualResult, normalizeRefreshResult } from './normalize';
 
 /**
  * /dashboard/in-transit 的服务端动作（页面主动刷新 + 明细商品关联）。
@@ -90,6 +91,10 @@ function emptyRefreshResult(readAt: string): ShipmentRefreshResultDto {
  */
 export async function refreshShipmentSource(): Promise<ShipmentRefreshResultDto> {
   const identity = await requireShipmentAdmin();
+  return runManualShipmentRefresh(identity);
+}
+
+async function runManualShipmentRefresh(identity: DbIdentity): Promise<ShipmentRefreshResultDto> {
   const owner = `manual:${identity.profileUserId}:${randomUUID()}`;
   const lease = await callAppRpc<{ claimed?: unknown; busy?: unknown }>(
     identity,
@@ -107,6 +112,12 @@ export async function refreshShipmentSource(): Promise<ShipmentRefreshResultDto>
     const result = await runShipmentRefresh({
       readBy: identity.profileUserId,
       readSource: readShipmentSource,
+      duplicateSignatures: async () => normalizeDuplicateSignatures(await callAppRpc<unknown>(
+        identity, 'catalog.read_shipment_duplicate_signatures', [],
+      )),
+      replaceDuplicatePending: (groups) => callAppRpc<unknown>(
+        identity, 'catalog.replace_shipment_duplicate_pending', [JSON.stringify(groups)],
+      ),
       identityIndex: getShipmentIdentityIndex,
       grouping: getShipmentGroupingContext,
       ingest: (snapshot: IngestShipmentSnapshot) => callAppRpc<unknown>(
@@ -144,6 +155,29 @@ export async function refreshShipmentSource(): Promise<ShipmentRefreshResultDto>
     } catch {
       // 释放失败不改变本次读取结果：租约 15 分钟后自动过期，不会永久锁住来源。
     }
+  }
+}
+
+export async function setShipmentDuplicateDecision(
+  id: string,
+  approved: boolean,
+): Promise<{ saved: boolean; refreshOk: boolean; errorMessage: string | null }> {
+  const identity = await requireShipmentAdmin();
+  if (typeof id !== 'string' || !UUID_PATTERN.test(id) || typeof approved !== 'boolean') {
+    return { saved: false, refreshOk: false, errorMessage: '合票复核参数有误，请刷新后重试。' };
+  }
+  const saved = await callAppRpc<boolean>(identity, 'catalog.set_shipment_duplicate_decision', [id, approved]);
+  if (!saved) {
+    return { saved: false, refreshOk: false, errorMessage: '这条合票复核已更新，请刷新后查看。' };
+  }
+  try {
+    const result = await runManualShipmentRefresh(identity);
+    const refreshOk = result.ok || (!approved && result.errorCode === 'SOURCE_DUPLICATE_SHIPMENT_REVIEW');
+    return { saved: true, refreshOk, errorMessage: refreshOk ? null : result.errorMessage };
+  } catch (error) {
+    return { saved: true, refreshOk: false, errorMessage: shortShipmentFailure(error) };
+  } finally {
+    revalidatePath(IN_TRANSIT_PATH);
   }
 }
 
@@ -479,11 +513,12 @@ async function reingestShipmentGrouping(
   if (!raw) return null;
   const context = await getShipmentGroupingContext();
   const collection = raw.collection as unknown as ShipmentSourceCollection;
+  const appliedDuplicateSignatures = normalizeDuplicateSignatures(raw.collection.appliedDuplicateSignatures);
   const parsed = parseShipmentSnapshot({
     collection,
     values: raw.values,
     merges: raw.merges,
-  });
+  }, appliedDuplicateSignatures);
   const tickets = applyGroupingOverrides(parsed.tickets, context.overrides);
   // 绑定沿用的来源是复核登记时「拆开之前」的票与明细绑定（evidence 上次一侧），
   // 不是当前已经拆开/合并后的分组——当前分组里被拆出去的新明细本来就没带原绑定。
@@ -508,7 +543,7 @@ async function reingestShipmentGrouping(
       ...parsed.collection,
       readBy: identity.profileUserId,
       baseContentHash,
-      rawContentHash: applyGroupingInterpretationHash(baseContentHash, context.overrides),
+      rawContentHash: applyGroupingInterpretationHash(baseContentHash, context.overrides, appliedDuplicateSignatures),
     },
     tickets: tickets.map((ticket, index) => ({
       ...ticket,

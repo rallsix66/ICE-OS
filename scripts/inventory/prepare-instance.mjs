@@ -194,6 +194,7 @@ async function ensureSchema(owner, evidence) {
   const feishuAdminPreauthorizationsFile = 'db/catalog/062_feishu_admin_preauthorizations.sql';
   const inventorySaleForecastsFile = 'db/catalog/063_inventory_sale_forecasts.sql';
   const warehouseRowForecastsFile = 'db/catalog/064_warehouse_row_forecasts.sql';
+  const shipmentDuplicateReviewsFile = 'db/catalog/065_shipment_duplicate_reviews.sql';
   const integrationCallsFile = 'db/catalog/066_integration_calls.sql';
   const phoneAuthAndScmRolesFile = 'db/catalog/069_phone_auth_and_scm_roles.sql';
   const procurementFile = 'db/catalog/070_procurement_v1.sql';
@@ -277,6 +278,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, feishuAdminPreauthorizationsFile));
   applied.push(await applySql(owner, inventorySaleForecastsFile));
   applied.push(await applySql(owner, warehouseRowForecastsFile));
+  applied.push(await applySql(owner, shipmentDuplicateReviewsFile));
   applied.push(await applySql(owner, integrationCallsFile));
   applied.push(await applySql(owner, phoneAuthAndScmRolesFile));
   applied.push(await applySql(owner, procurementFile));

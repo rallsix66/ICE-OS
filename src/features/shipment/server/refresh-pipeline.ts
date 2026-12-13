@@ -8,8 +8,8 @@ import {
   type ShipmentRefreshResultDto,
 } from '../types';
 import { planShipmentIdentities } from './identity';
-import { normalizeRefreshResult, type ShipmentSnapshotRawDto } from './normalize';
-import { parseShipmentSnapshot } from './parse';
+import { normalizeDuplicateSignatures, normalizeRefreshResult, type ShipmentSnapshotRawDto } from './normalize';
+import { DuplicateShipmentError, parseShipmentSnapshot, type DuplicateShipmentGroup } from './parse';
 import {
   applyGroupingInterpretationHash,
   applyGroupingOverrides,
@@ -54,6 +54,8 @@ export interface ShipmentRefreshDeps {
   readBy: string | null;
   /** 真实读取飞书来源（失败抛 ShipmentSourceError）。 */
   readSource(): Promise<RawShipmentSourceReadInput>;
+  duplicateSignatures(): Promise<string[]>;
+  replaceDuplicatePending(groups: DuplicateShipmentGroup[]): Promise<unknown>;
   /** 现有票身份索引（含本次来源未见的历史行）。 */
   identityIndex(): Promise<ShipmentIdentityIndexRow[]>;
   /**
@@ -120,8 +122,9 @@ export async function runShipmentRefresh(deps: ShipmentRefreshDeps): Promise<Shi
   const empty = emptyResult(readAt);
   try {
     // 外部数据只在入口解析一次：source 负责读取校验，parse 负责表头/分组/到货口径。
-    const read = await deps.readSource();
-    const parsed = parseShipmentSnapshot(read);
+    const [read, duplicateSignatures] = await Promise.all([deps.readSource(), deps.duplicateSignatures()]);
+    const parsed = parseShipmentSnapshot(read, duplicateSignatures);
+    await deps.replaceDuplicatePending([]);
     // 身份索引、人工覆盖、上一成功原始网格并行读取（都只读；上一快照必须在入库前取）。
     const [existing, grouping, previousRaw] = await Promise.all([
       deps.identityIndex(),
@@ -139,7 +142,7 @@ export async function runShipmentRefresh(deps: ShipmentRefreshDeps): Promise<Shi
         collection: previousRaw.collection as unknown as IngestShipmentSnapshot['collection'],
         values: previousRaw.values,
         merges: previousRaw.merges,
-      });
+      }, normalizeDuplicateSignatures(previousRaw.collection.appliedDuplicateSignatures));
       const previousGrouping = buildRawGroupingState(previousParsed.tickets, existing);
       // 身份匹配照旧：在原始（未覆盖）票上做匹配，供检测判断「哪张票延续了哪张原票」。
       const rawIdentities = planShipmentIdentities(existing, parsed.tickets);
@@ -165,7 +168,8 @@ export async function runShipmentRefresh(deps: ShipmentRefreshDeps): Promise<Shi
         ...parsed.collection,
         readBy: deps.readBy,
         baseContentHash,
-        rawContentHash: applyGroupingInterpretationHash(baseContentHash, grouping.overrides),
+        appliedDuplicateSignatures: parsed.appliedDuplicateSignatures,
+        rawContentHash: applyGroupingInterpretationHash(baseContentHash, grouping.overrides, parsed.appliedDuplicateSignatures),
       },
       tickets,
       raw: parsed.raw,
@@ -187,6 +191,7 @@ export async function runShipmentRefresh(deps: ShipmentRefreshDeps): Promise<Shi
     }
     return result;
   } catch (error) {
+    if (error instanceof DuplicateShipmentError) await deps.replaceDuplicatePending(error.groups);
     const failure = describeShipmentFailure(error);
     await deps.recordFailure({ readAt, ...failure });
     return { ...empty, ok: false, errorCode: failure.errorCode, errorMessage: failure.errorMessage };

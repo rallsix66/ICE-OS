@@ -507,6 +507,7 @@ const SOURCE_ERROR_LABELS: Record<string, string> = {
   SOURCE_SHEET_MISSING: '来源工作表不存在',
   SOURCE_HEADER_MISMATCH: '来源表头与约定不一致',
   SOURCE_GRID_INVALID: '来源网格数据无效',
+  SOURCE_DUPLICATE_SHIPMENT_REVIEW: '飞书单号重复，请在物流在途页面打开「待处理」确认合票',
   SOURCE_EMPTY: '来源没有可读取的数据',
   SOURCE_REVISION_MISSING: '来源缺少版本号',
 };
@@ -945,6 +946,8 @@ export function shipmentFailureReason(errorCode: string | null, errorMessage: st
     return '飞书读取超时';
   }
   switch (errorCode) {
+    case 'SOURCE_DUPLICATE_SHIPMENT_REVIEW':
+      return '飞书单号重复，待确认合票';
     case 'SOURCE_CLI_MISSING':
       return '飞书读取工具未就绪';
     case 'SOURCE_CLI_BAD_JSON':
