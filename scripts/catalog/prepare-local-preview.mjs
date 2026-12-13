@@ -233,6 +233,11 @@ const DEPENDENT_SQL = [
     requires: ['catalog.catalog_item', 'catalog.account_access'],
     requiresFunctions: ['catalog.require_menu_read(text)', 'catalog.read_member_catalog_items(text,integer,uuid)'],
   },
+  {
+    path: 'db/catalog/071_domestic_jst_import_alerts.sql',
+    requires: ['catalog.scm_purchase_order'],
+    requiresFunctions: ['catalog.require_menu_read(text)', 'catalog.read_inventory_domestic_links()'],
+  },
 ];
 
 async function applyCatalogSql(run) {

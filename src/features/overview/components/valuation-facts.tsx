@@ -25,7 +25,7 @@ export function ValuationFacts({ data }: { data: HomePageData }) {
   return (
     <div className={styles.valuation}>
       <ul className={styles.valuationFacts}>
-        <li>国内库存 <strong>{data.domesticFileDate ?? '—'}</strong>，聚水潭冻结表的文件日期</li>
+        <li>国内库存 <strong>{data.domesticFileDate ?? '—'}</strong>，聚水潭快照日期</li>
         <li>海外库存 <strong>{formatTimestamp(aggregate.times.overseas) || '—'}</strong>，最近一次仓库库存观测时间</li>
         <li>物流在途 <strong>{formatTimestamp(aggregate.times.transit) || '—'}</strong>，最近一次成功读取时间</li>
         <li>预测日销量和预计可售天数沿用 BigSeller 库存清单的仓库 SKU 数据，空值显示「—」。</li>

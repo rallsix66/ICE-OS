@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { ArrowRight, Boxes, ChevronDown, Clock3, Ship, Warehouse } from 'lucide-react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
@@ -77,7 +77,7 @@ function StageCard({
         </p>
       ) : null}
       <div className={styles.stageFoot}>
-        <span className={styles.stageTime} title={kind === 'domestic' ? '最近冻结文件日期' : '最近数据观测时间'}>
+        <span className={styles.stageTime} title={kind === 'domestic' ? '最近国内库存快照日期' : '最近数据观测时间'}>
           <Clock3 size={14} aria-hidden />
           {dateTime ? <time dateTime={dateTime}>{date}</time> : date}
         </span>
@@ -89,7 +89,7 @@ function StageCard({
   );
 }
 
-export function BusinessOverviewPage({ data }: { data: HomePageData }) {
+export function BusinessOverviewPage({ data, domesticAlerts }: { data: HomePageData; domesticAlerts?: ReactNode }) {
   const { aggregate } = data;
   const showAmounts = data.amountsVisible && !data.costReadFailed;
   const amountStateText = data.costReadFailed ? '进货价读取失败' : '无金额权限';
@@ -102,7 +102,7 @@ export function BusinessOverviewPage({ data }: { data: HomePageData }) {
           <>
             <HomeInfoPopover title="数据说明">
               <dl className={interactions.sourceRows}>
-                <div><dt>国内库存</dt><dd>聚水潭库存快照，以卡片上的文件日期为准。</dd></div>
+                <div><dt>国内库存</dt><dd>聚水潭库存快照，日期见国内库存卡片。</dd></div>
                 <div><dt>海外库存</dt><dd>BigSeller 库存清单，含预测日销量和预计可售天数。</dd></div>
                 <div><dt>物流在途</dt><dd>飞书物流货票，统计可确认的剩余在途数量。</dd></div>
               </dl>
@@ -151,6 +151,8 @@ export function BusinessOverviewPage({ data }: { data: HomePageData }) {
           amountStateText={amountStateText}
         />
       </section>
+
+      {domesticAlerts}
 
       {data.details && (
         <HomeRiskPanel domestic={data.domesticMonitor}>

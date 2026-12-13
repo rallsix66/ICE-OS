@@ -79,6 +79,8 @@ export function InventoryView({
   bindingReady,
   showValue,
   snapshot,
+  domesticHistory,
+  inventoryImport,
 }: {
   query: InventoryQueryState;
   effectiveFilters: { warehouse: string; market: string };
@@ -88,6 +90,8 @@ export function InventoryView({
   scopeEmpty: boolean;
   allowDomestic: boolean;
   allowOverseas: boolean;
+  domesticHistory: ReactNode;
+  inventoryImport: ReactNode;
   warehouseRows: WarehouseRowsPageResult | null;
   productSummary: ProductSummaryMergeResult | null;
   warehouseStates: InventoryWarehouseReadStateV2Dto[];
@@ -145,7 +149,7 @@ export function InventoryView({
   const showValueColumn = showValue === true;
 
   const showWarehouseForecast = allowOverseas && !domesticScope;
-  const warehouseColumns = warehouseTableColumns(showValueColumn, showWarehouseForecast);
+  const warehouseColumns = warehouseTableColumns(showValueColumn, showWarehouseForecast, domesticScope);
   const marketDetail = !domesticScope && effectiveFilters.market !== 'all';
   const summaryColumns = summaryTableColumns({
     merged: productSummary, domesticOnlyScope: domesticScope, showValue: showValueColumn, showTransit, marketDetail,
@@ -203,7 +207,7 @@ export function InventoryView({
 
   return (
     <div className={`${styles.page} ${query.snapshot ? styles.pageSnapshot : ''} ${query.view === 'product' && !query.snapshot ? styles.pageProductSummary : ''}`} data-testid="inventory-page">
-      <PageHeading title={query.view === 'product' && !query.snapshot ? '商品汇总' : '商品库存'} />
+      <PageHeading title={query.view === 'product' && !query.snapshot ? '商品汇总' : '商品库存'} actions={inventoryImport} />
 
       <div className={styles.viewTabs} role="tablist" aria-label="库存视图" data-testid="inventory-view-tabs">
         <Link
@@ -224,7 +228,7 @@ export function InventoryView({
         >
           商品汇总
         </Link>
-        {allowOverseas ? (
+        {allowOverseas || allowDomestic ? (
           <Link
             className={`${styles.viewTab} ${query.snapshot ? styles.viewTabActive : ''}`}
             role="tab"
@@ -237,8 +241,21 @@ export function InventoryView({
         ) : null}
       </div>
 
+      {query.snapshot && allowDomestic && allowOverseas ? (
+        <nav className={styles.viewTabs} aria-label="快照来源">
+          <Link className={`${styles.viewTab} ${domesticScope ? styles.viewTabActive : ''}`}
+            href="/dashboard/inventory?snap=1&source=domestic" aria-current={domesticScope ? 'page' : undefined}>
+            国内库存（聚水潭）
+          </Link>
+          <Link className={`${styles.viewTab} ${!domesticScope ? styles.viewTabActive : ''}`}
+            href="/dashboard/inventory?snap=1&source=overseas" aria-current={!domesticScope ? 'page' : undefined}>
+            海外仓库存
+          </Link>
+        </nav>
+      ) : null}
+
       {query.snapshot ? (
-        <InventorySnapshotView
+        domesticScope ? domesticHistory : <InventorySnapshotView
           query={listQuery}
           warehouses={warehouses}
           warehouseId={snapshot.warehouseId}

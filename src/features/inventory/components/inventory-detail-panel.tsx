@@ -732,7 +732,7 @@ function DomesticRecords({ rows }: { rows: InventoryDomesticRowDto[] }) {
   if (rows.length === 0) {
     return (
       <p className={styles.detailNote} data-testid="inventory-detail-domestic-empty">
-        没有国内冻结记录
+        暂无国内库存记录
       </p>
     );
   }

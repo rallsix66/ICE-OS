@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
@@ -6,6 +7,7 @@ import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { classifyReadFailure } from '@/features/inventory/model';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { BusinessOverviewPage } from '@/features/overview/components/business-overview-page';
+import { DomesticInventoryAlerts } from '@/features/overview/components/domestic-inventory-alerts';
 import { buildDomesticMonitor } from '@/features/overview/domestic-monitor';
 import { getBusinessOverviewData } from '@/features/overview/server/reads';
 import { MemberOverviewPage } from '@/features/member-overview/components/member-overview-page';
@@ -29,6 +31,12 @@ export default async function DashboardHomePage() {
 
   const access = await getMyInventoryAccess().catch(() => null);
   const isAdmin = actor.roleName === 'admin' || access?.isAdmin === true;
+
+  const domesticAlerts = isAdmin || access?.canViewDomesticInventory ? (
+    <Suspense fallback={<p role="status">国内库存变动通知读取中…</p>}>
+      <DomesticInventoryAlerts actorId={actor.id} admin={isAdmin} />
+    </Suspense>
+  ) : null;
 
   if (!isAdmin) {
     if (!access) {
@@ -63,6 +71,7 @@ export default async function DashboardHomePage() {
         canViewInventory={canViewInventory}
         canViewShipment={canViewShipment}
         domestic={domestic}
+        domesticAlerts={domesticAlerts}
         domesticMonitor={domestic ? buildDomesticMonitor(domestic) : null}
         inventory={sections.inventory}
         shipment={sections.shipment}
@@ -84,5 +93,5 @@ export default async function DashboardHomePage() {
     );
   }
 
-  return <BusinessOverviewPage data={data} />;
+  return <BusinessOverviewPage data={data} domesticAlerts={domesticAlerts} />;
 }

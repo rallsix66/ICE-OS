@@ -76,6 +76,7 @@ export function WarehouseRowsTable({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const sort = query.sort ? { key: query.sort, dir: query.sortDir } : null;
+  const showActual = query.source === 'domestic' && controls.isVisible('actual');
 
   function handleSort(key: string) {
     const column = columns.find((entry) => entry.key === key);
@@ -119,6 +120,7 @@ export function WarehouseRowsTable({
               <tr>
                 <SortableTh column={columnOf(columns, 'name')} controls={controls} sort={sort} onSort={handleSort} className={styles.stickyCol} sticky />
                 {controls.isVisible('warehouse') ? <SortableTh column={columnOf(columns, 'warehouse')} controls={controls} sort={sort} onSort={handleSort} sticky /> : null}
+                {showActual ? <SortableTh column={columnOf(columns, 'actual')} controls={controls} className={styles.numericHead} sticky /> : null}
                 {controls.isVisible('available') ? <SortableTh column={columnOf(columns, 'available')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {showForecast && controls.isVisible('forecastDailySales') ? <SortableTh column={columnOf(columns, 'forecastDailySales')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {showForecast && controls.isVisible('estimatedSellableDays') ? <SortableTh column={columnOf(columns, 'estimatedSellableDays')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
@@ -134,7 +136,7 @@ export function WarehouseRowsTable({
                 const isDomestic = row.source === 'domestic';
                 const availableText = row.warehouseAvailable !== null && row.warehouseAvailable !== undefined
                   ? formatQuantityOr(row.warehouseAvailable, '—')
-                  : '—';
+                  : isDomestic ? '未提供' : '—';
                 return (
                   <tr
                     key={row.rowKey}
@@ -156,6 +158,7 @@ export function WarehouseRowsTable({
                         {isDomestic ? <span className={styles.rowSub}>聚水潭</span> : null}
                       </td>
                     ) : null}
+                    {showActual ? <td className={styles.numCell}>{formatQuantityOr(row.onHand, '未提供')}</td> : null}
                     {controls.isVisible('available') ? (
                       <td className={styles.numCell}>
                         <span>{availableText}</span>

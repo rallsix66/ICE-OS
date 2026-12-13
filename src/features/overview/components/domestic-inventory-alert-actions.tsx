@@ -1,0 +1,38 @@
+'use client';
+
+import { useActionState } from 'react';
+import type { DomesticInventoryAlert } from '@/features/inventory/server/domestic-reads';
+import { updateDomesticAlert } from '@/features/inventory/server/domestic-actions';
+import styles from './domestic-inventory-alerts.module.css';
+
+export function DomesticInventoryAlertActions({ alert }: { alert: DomesticInventoryAlert }) {
+  const [message, action, pending] = useActionState(updateDomesticAlert, null);
+  const orders = alert.orders ?? [];
+  return (
+    <>
+      {orders.length > 0 ? (
+        <form className={styles.actions} action={action}>
+          <input type="hidden" name="alertId" value={alert.id} />
+          {orders.length === 1 ? <input type="hidden" name="orderId" value={orders[0].id} /> : (
+            <select name="orderId" aria-label="核销采购单" defaultValue="" required disabled={pending}>
+              <option value="" disabled>选择采购单</option>
+              {orders.map((order) => (
+                <option key={order.id} value={order.id}>{order.orderNo} · 待到 {order.remaining}</option>
+              ))}
+            </select>
+          )}
+          <button className={styles.reconcile} disabled={pending} type="submit">
+            {orders.length === 1 ? `核销至采购单 ${orders[0].orderNo}` : '核销至采购单'}
+          </button>
+        </form>
+      ) : null}
+      {alert.isRead ? <span className={styles.meta}>已读</span> : (
+        <form action={action}>
+          <input type="hidden" name="alertId" value={alert.id} />
+          <button disabled={pending} type="submit">标为已读</button>
+        </form>
+      )}
+      {message ? <small className={styles.decrease} role="alert">{message}</small> : null}
+    </>
+  );
+}

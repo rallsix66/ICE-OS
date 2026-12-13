@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { ArrowRight, Boxes, Ship, Warehouse, ShieldAlert } from 'lucide-react';
@@ -385,6 +386,7 @@ export function MemberOverviewPage({
   shipment,
   risks = null,
   accessError = null,
+  domesticAlerts,
 }: {
   canViewInventory: boolean;
   canViewShipment: boolean;
@@ -394,11 +396,13 @@ export function MemberOverviewPage({
   shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
   risks?: MemberOverviewSections['risks'];
   accessError?: string | null;
+  domesticAlerts?: ReactNode;
 }) {
   const hasAny = domestic || canViewInventory || canViewShipment;
   return (
     <div className={styles.page} data-testid="member-overview-page">
       <PageHeading title="经营总览" />
+      {domesticAlerts}
 
       {accessError ? (
         <section className={styles.error} role="status" data-testid="member-overview-access-error">

@@ -1,0 +1,35 @@
+.card {
+  padding: 16px 20px;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: 12px;
+  background: var(--ice-ui-surface);
+}
+
+.heading, .row, .actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.heading, .row { justify-content: space-between; }
+.heading h2 { margin: 0; font-size: 16px; }
+.heading a { color: var(--ice-ui-accent); }
+.list { list-style: none; margin: 12px 0 0; padding: 0; max-height: 24rem; overflow: auto; }
+.row { padding: 10px 0; border-top: 1px solid var(--ice-ui-line); font-size: 13px; }
+.actions { flex-wrap: wrap; justify-content: flex-end; }
+.meta { color: var(--ice-ui-muted); font-size: 12px; }
+.increase { color: light-dark(#067647, #68d6a8); }
+.decrease { color: light-dark(#b42318, #ffa293); }
+
+.actions button, .actions select {
+  padding: 5px 9px;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: 6px;
+  background: var(--ice-ui-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.actions button { cursor: pointer; }
+.actions button:disabled { cursor: wait; opacity: .6; }
+.actions .reconcile { background: #2456a7; color: white; }
