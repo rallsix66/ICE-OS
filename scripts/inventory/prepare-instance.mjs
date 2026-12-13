@@ -200,6 +200,7 @@ async function ensureSchema(owner, evidence) {
   const procurementFile = 'db/catalog/070_procurement_v1.sql';
   const domesticImportFile = 'db/catalog/071_domestic_jst_import_alerts.sql';
   const domesticDispatchFile = 'db/catalog/072_domestic_dispatch_v1.sql';
+  const bigSellerUploadFile = 'db/catalog/073_bigseller_manual_excel_import.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -284,6 +285,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, procurementFile));
   applied.push(await applySql(owner, domesticImportFile));
   applied.push(await applySql(owner, domesticDispatchFile));
+  applied.push(await applySql(owner, bigSellerUploadFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

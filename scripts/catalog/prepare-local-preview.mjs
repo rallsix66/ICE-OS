@@ -248,6 +248,12 @@ const DEPENDENT_SQL = [
     requires: ['catalog.shipment_item'],
     requiresFunctions: ['catalog.read_shipment_market_summary_v2(text)', 'catalog.require_menu_read(text)'],
   },
+  {
+    path: 'db/catalog/073_bigseller_manual_excel_import.sql',
+    requires: ['catalog.inventory_sync_run'],
+    requiresFunctions: ['catalog.register_inventory_export(uuid,uuid,jsonb)',
+      'catalog.publish_inventory_warehouse(uuid,uuid,jsonb,jsonb)'],
+  },
 ];
 
 async function applyCatalogSql(run) {
