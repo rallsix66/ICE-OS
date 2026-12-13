@@ -346,8 +346,7 @@ describe('待处理问题索引 — 飞书商品资料来源待核对', () => {
     expect(duplicate.detail?.fieldLabels).toEqual(['商品条码']);
     expect(duplicate.detail?.productHref).toBe(`/dashboard/catalog?detail=${ITEM_A}&${FROM_QUERY}`);
     expect(duplicate.detail?.sourceHref).toBe('https://example.feishu.cn/wiki/demo');
-    expect(duplicate.detail?.fixGuidance).toContain('重新读取');
-    expect(duplicate.detail?.fixGuidance).toContain('应用本批');
+    expect(duplicate.detail?.fixGuidance).toContain('检查更新');
     expect(duplicate.action).toBe('available');
     expect(duplicate.actionHref).toContain('/dashboard/catalog/sources');
     expect(duplicate.actionHref).toContain('#product-source');
@@ -373,7 +372,7 @@ describe('待处理问题索引 — 飞书商品资料来源待核对', () => {
     expect(missing.detail?.productHref).toBeNull();
     expect(missing.summary).toContain('来源缺码');
     expect(missing.detail?.fixGuidance).toContain('飞书原表');
-    expect(missing.detail?.fixGuidance).toContain('重新读取');
+    expect(missing.detail?.fixGuidance).toContain('检查更新');
   });
 
   it('来源事项的业务文案同样不含内部标记', () => {

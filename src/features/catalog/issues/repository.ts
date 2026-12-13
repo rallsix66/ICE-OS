@@ -120,12 +120,13 @@ type ProductSourceIssueDbRow = {
   i.detail,
   i.item_id,
   ic.revision AS item_revision,
-  c.ice_code,
-  v.name_cn,
+  coalesce(c.ice_code, r.ice_code) AS ice_code,
+  coalesce(v.name_cn, r.detail->>'nameCn') AS name_cn,
   NULLIF(btrim(coalesce(v.fields->'specification'->>'raw', '')), '') AS specification_raw
  FROM catalog.product_source_issue i
  JOIN catalog.product_source_batch b ON b.id = i.batch_id
  JOIN catalog.product_source_profile p ON p.id = b.profile_id
+ LEFT JOIN catalog.product_source_result r ON r.batch_id = i.batch_id AND r.source_key = i.source_key
  LEFT JOIN catalog.catalog_item_code c ON c.item_id = i.item_id
  LEFT JOIN catalog.item_current ic ON ic.item_id = i.item_id
  LEFT JOIN catalog.item_revision v ON v.item_id = ic.item_id AND v.revision = ic.revision
