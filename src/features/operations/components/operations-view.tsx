@@ -129,7 +129,7 @@ export function OperationsView({
             <span>处理结果</span>
             <span>详情</span>
           </div>
-          <div className={styles.listScroll}>
+          <div className={styles.listScroll} data-workspace-scroll>
             {page.rows.map((record) => <OperationRecord key={record.id} record={record} />)}
           </div>
           {range && page.total > 0 && !failed ? (
@@ -248,6 +248,7 @@ function OperationRecord({ record }: { record: OperationRecordDto }) {
       data-action={record.action}
       data-category={record.category}
       data-record-id={record.id}
+      data-workspace-detail={record.id}
     >
       <summary className={styles.recordSummary}>
         <span className={styles.timeCell} data-testid="operation-record-time">

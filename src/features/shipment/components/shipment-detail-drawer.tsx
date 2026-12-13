@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import { Disclosure } from '@/ui/ice-v4/data-surface';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
@@ -29,7 +28,7 @@ import {
   ticketTitle,
   waybillsText,
 } from '../model';
-import type { ShipmentDetailDto, ShipmentDetailItemDto } from '../types';
+import type { ShipmentDetailDto, ShipmentDetailItemDto, ShipmentListRowDto } from '../types';
 import { ShipmentAssociationEditor } from './association-editor';
 import { ShipmentManualCorrectionDialog } from './shipment-manual-correction-dialog';
 import { restoreShipmentItemSourceJudgement } from '../server/actions';
@@ -58,24 +57,30 @@ export function ShipmentDetailDrawer({
   detail,
   detailError,
   loading,
+  preview,
   focusItemId = '',
   readOnly = false,
   showValue = !readOnly,
+  onRetry,
+  onChanged,
   onClose,
 }: {
   detail: ShipmentDetailDto | null;
   detailError: string | null;
   /** 刚点开、服务端详情还没返回时为 true（显示读取中，不显示空态）。 */
   loading: boolean;
+  preview: (Pick<ShipmentListRowDto, 'market' | 'purchaseOrder' | 'waybillsText'>
+    & Partial<Pick<ShipmentListRowDto, 'effectiveStatusClass'>>) | null;
   /** 从汇总带过来的明细 id：高亮并滚动到该行。 */
   focusItemId?: string;
   /** 成员只读（045）：无改票/绑定/修正入口，也不显示变更记录页签。 */
   readOnly?: boolean;
   /** 是否显示货值与单位成本：管理员恒为真；成员仅在获授「查看在途货值」时为真。 */
   showValue?: boolean;
+  onRetry: () => void;
+  onChanged: () => void;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [editingItemId, setEditingItemId] = useState('');
@@ -121,6 +126,7 @@ export function ShipmentDetailDrawer({
   }, [onClose, correctingItemId]);
 
   const shipment = detail?.shipment ?? null;
+  const heading = shipment ?? preview;
   const items = detail?.items ?? [];
   const missingItems = detail?.missingItems ?? [];
   const revisions = detail?.revisions ?? [];
@@ -165,7 +171,7 @@ export function ShipmentDetailDrawer({
         setRowError(manualResultErrorText(result));
         return;
       }
-      router.refresh();
+      onChanged();
     } catch {
       setRowError('恢复失败：网络或传输异常，未保存');
     } finally {
@@ -196,7 +202,7 @@ export function ShipmentDetailDrawer({
               data-testid="shipment-detail-title"
               className={styles.detailTitle}
             >
-              {shipment ? ticketTitle(shipment.purchaseOrder, shipment.waybillsText) : '货票详情'}
+              {heading ? ticketTitle(heading.purchaseOrder, heading.waybillsText) : '货票详情'}
             </h2>
           </div>
           <button
@@ -227,7 +233,20 @@ export function ShipmentDetailDrawer({
           {readOnly || tab === 'detail' ? (
             <div role="tabpanel" id="shipment-detail-panel-detail" aria-labelledby="shipment-detail-tab-detail" data-testid="shipment-detail-panel">
           {loading ? (
-            <p className={styles.detailEmpty} data-testid="shipment-detail-loading">正在读取货票…</p>
+            <>
+              {preview ? (
+                <div className={styles.detailStatusLine} data-testid="shipment-detail-preview">
+                  <span>{marketText(preview.market)}</span>
+                  {preview.effectiveStatusClass ? (
+                    <span className={styles.statusCellLine}>
+                      <span className={styles.statusDot} data-tone={shipmentStatusTone(preview.effectiveStatusClass)} aria-hidden />
+                      {shipmentStatusLabel(preview.effectiveStatusClass)}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+              <p className={styles.detailEmpty} data-testid="shipment-detail-loading">正在读取货票明细…</p>
+            </>
           ) : detailError ? (
             <>
               <p className={styles.inlineError} role="alert" data-testid="shipment-detail-error">{detailError}</p>
@@ -235,7 +254,7 @@ export function ShipmentDetailDrawer({
                 <button
                   type="button"
                   className={`${surface.button} ${surface.buttonSmall}`}
-                  onClick={() => router.refresh()}
+                  onClick={onRetry}
                   data-testid="shipment-detail-retry"
                 >
                   重试
@@ -523,7 +542,7 @@ export function ShipmentDetailDrawer({
                   onSaved={(payload) => {
                     setEditingItemId('');
                     setAssocNotice(associationSavedNotice(payload));
-                    router.refresh();
+                    onChanged();
                   }}
                 />
               ) : null}
@@ -631,7 +650,7 @@ export function ShipmentDetailDrawer({
             onClose={() => setCorrectingItemId('')}
             onSaved={() => {
               setCorrectingItemId('');
-              router.refresh();
+              onChanged();
             }}
           />
         ) : null}

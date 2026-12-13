@@ -11,7 +11,7 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { InactiveAccountPage } from './_components/inactive-account-page';
 import { IceV4WorkspaceShell } from '@/ui/ice-v4/workspace-shell';
-import { PageTransition } from '@/ui/ice-v4/page-transition';
+import { workspaceReadScope } from '@/ui/ice-v4/workspace-read-scope';
 
 export default async function DashboardLayout({
   children,
@@ -37,9 +37,12 @@ export default async function DashboardLayout({
     ? access.roleName
     : activeUser.roleName;
   const sidebarCollapsed = (await cookies()).get('ice_sidebar_collapsed')?.value === '1';
+  const readScope = workspaceReadScope(activeUser.id, activeUser.roleName, access);
 
   return (
     <IceV4WorkspaceShell
+      key={readScope ?? activeUser.id}
+      readScope={readScope}
       displayName={activeUser.displayName}
       roleName={displayRole}
       isAdmin={isAdmin}
@@ -55,7 +58,7 @@ export default async function DashboardLayout({
         sync: access?.canViewSync === true,
       }}
     >
-      <PageTransition>{children}</PageTransition>
+      {children}
     </IceV4WorkspaceShell>
   );
 }

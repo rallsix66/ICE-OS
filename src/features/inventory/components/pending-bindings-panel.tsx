@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
 import { PendingGroup, PendingItem } from '@/ui/ice-v4/pending-entry';
+import { invalidateWorkspaceReadViews, verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import styles from './inventory.module.css';
 import {
   buildConfirmMappingsIntent,
@@ -63,6 +64,13 @@ interface GroupDraft {
 
 const EMPTY_META: GroupMeta = { loading: false, skuCandidates: [], searchResults: [], error: null };
 
+export type PendingBindingsCache = Map<string, {
+  rows: PendingBindingRow[];
+  until: number;
+  expandedSku: string | null;
+  candidates: Map<string, PendingBindingCandidate[]>;
+}>;
+
 function defaultDraft(group: PendingBindingGroup): GroupDraft {
   return {
     itemId: '',
@@ -96,16 +104,21 @@ function rowLabel(row: PendingBindingRow): string {
 export function PendingBindingsPanel({
   viewer,
   pendingLocked,
+  cache,
+  cacheKey,
   onClose,
   onSaved,
 }: {
   viewer: LocalViewerIdentity | null;
   pendingLocked: boolean;
+  cache: PendingBindingsCache;
+  cacheKey: string;
   onClose: () => void;
   /** 保存成功：通知入口按成功条数即时下调徽标数量（不整页刷新，避免弹窗被卸载）。 */
   onSaved: (savedRows: number) => void;
 }) {
   const router = useRouter();
+  const scope = useContext(WorkspaceReadRegistry)?.scope ?? null;
   const local = useSyncExternalStore(subscribeLocalUnknown, getLocalUnknownSnapshot, getLocalUnknownServerSnapshot);
   const localOwner = local ? localUnknownOwnerCheck(local, viewer) : { trusted: true, reason: null };
   const writeLocked = pendingLocked || Boolean(local);
@@ -124,24 +137,44 @@ export function PendingBindingsPanel({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     void (async () => {
+      const saved = cache.get(cacheKey);
+      if (reloadNonce === 0 && scope && saved && saved.until > Date.now()
+        && await verifyWorkspaceReadScope(scope, controller.signal)) {
+        if (cancelled) return;
+        setRows(saved.rows);
+        setLoadState('ok');
+        if (saved.expandedSku && saved.candidates.has(saved.expandedSku)) {
+          setExpandedSku(saved.expandedSku);
+          setMetas(Object.fromEntries([...saved.candidates].map(([sku, skuCandidates]) =>
+            [sku, { ...EMPTY_META, skuCandidates }])));
+        }
+        return;
+      }
+      if (cancelled) return;
+      cache.clear();
       setLoadState('loading');
       setLoadError(null);
-      const result = await getInventoryPendingBindingsAction();
+      const result = await getInventoryPendingBindingsAction().catch(() => null);
       if (cancelled) return;
-      if (result.ok && result.data && result.data.state === 'ok') {
+      if (result?.ok && result.data && result.data.state === 'ok') {
+        cache.set(cacheKey, {
+          rows: result.data.rows, until: Date.now() + 30_000, expandedSku: null, candidates: new Map(),
+        });
         setRows(result.data.rows);
         setLoadState('ok');
         return;
       }
       setRows(null);
       setLoadState('error');
-      setLoadError(result.message ?? (result.data?.state === 'read_failed' ? result.data.error : '待绑定清单读取失败；请重试。'));
+      setLoadError(result?.message ?? (result?.data?.state === 'read_failed' ? result.data.error : '待绑定清单读取失败；请重试。'));
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [reloadNonce]);
+  }, [cache, cacheKey, reloadNonce, scope]);
 
   const groups = groupPendingBindingRows(rows ?? []);
 
@@ -162,16 +195,20 @@ export function PendingBindingsPanel({
 
   async function toggleGroup(group: PendingBindingGroup): Promise<void> {
     const sku = group.externalSku;
+    const saved = cache.get(cacheKey);
     if (expandedSku === sku) {
+      if (saved) saved.expandedSku = null;
       setExpandedSku(null);
       return;
     }
+    if (saved) saved.expandedSku = sku;
     setExpandedSku(sku);
     if (!drafts[sku]) setDrafts((current) => ({ ...current, [sku]: defaultDraft(group) }));
     if (metas[sku]) return;
     setMetas((current) => ({ ...current, [sku]: { ...EMPTY_META, loading: true } }));
     try {
       const result = await getSkuWarehousePriorBindingsAction({ externalSku: sku });
+      if (result.ok && saved && saved.candidates.size < 12) saved.candidates.set(sku, result.candidates);
       setMetas((current) => ({
         ...current,
         [sku]: {
@@ -300,6 +337,10 @@ export function PendingBindingsPanel({
       }
       // 2) 原动作（服务端按同一 requestId 幂等）。
       const result = await confirmInventoryMappingsAction({ mappings: entries, requestId, intent });
+      if (result.outcomeUnknown || (result.applied ?? 0) > 0) cache.delete(cacheKey);
+      if ((result.applied ?? 0) > 0) {
+        invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard/catalog', '/dashboard', '/dashboard/operations');
+      }
       if (result.outcomeUnknown) {
         setMessage(sku, { text: result.message, tone: settlementTone(result) });
         router.refresh();

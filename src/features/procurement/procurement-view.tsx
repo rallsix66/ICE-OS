@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { SingleDayPicker } from '@/features/operations/components/single-day-picker';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { Checkbox, PageHeading, SearchField } from '@/ui/ice-v4/data-surface';
 import { saveProcurement, searchProcurementProducts } from './server/actions';
 import type { InvoiceStatus, ProcurementData, ProcurementOrder, ProcurementProduct } from './server/reads';
@@ -207,6 +208,7 @@ export function ProcurementView({ data: initialData }: { data: ProcurementData }
         const result = await saveProcurement(form);
         if ('error' in result) setError(result.error);
         else {
+          invalidateWorkspaceReadViews('/dashboard/procurement');
           setData(result.data);
           if (isCreate) {
             setFilter(filters[0]);

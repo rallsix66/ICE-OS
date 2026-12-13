@@ -302,6 +302,13 @@ function itemDiffIssues(itemDiff: ItemDiff, evaluation: SourceRowEvaluation): Pl
       detail: {
         group: groupKey,
         fields: [...FIELD_GROUPS[groupKey as FieldGroupKey]],
+        fieldValues: itemDiff.fields
+          .filter((field) => FIELD_GROUPS[groupKey as FieldGroupKey].some((key) => key === field.fieldKey))
+          .map((field) => ({
+            fieldKey: field.fieldKey,
+            beforeRaw: field.localRaw,
+            sourceRaw: field.source.state === 'observed' ? normalizeCellText(field.source.raw) : null,
+          })),
         rows: evaluation.rowNumbers,
       },
     });
@@ -748,6 +755,7 @@ function planUnboundCode(
               matchedBy: identityHint.matchedBy,
               matchedItemCode: identityHint.itemIceCode,
               sourceCode: evaluation.iceCode,
+              sourceBarcode: logicalBarcode,
             },
           },
           ...parsedIssues.map((entry) => entry.issue),

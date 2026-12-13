@@ -2,12 +2,11 @@
 
 import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { callAppRpc, withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
+import { callAppRpc } from '@/lib/database/app-db';
 import { requireAccessAdmin } from '@/features/access/server/reads';
 import { downloadPriceImage, PriceSheetError, readPriceSheet } from './feishu-price-reader';
-import { listThumbnailJobs, prepareCatalogThumbnails } from './thumbnail-preparation.mjs';
+import { importPriceSheet, type ImportPriceResult } from './import';
 import {
-  getItemCodeIndex,
   getItemImage,
   getItemImageRef,
   getItemPriceHistory,
@@ -24,15 +23,7 @@ import {
  * - 价格写入/生效时间修正/图片缓存都走 SECURITY DEFINER + require_admin，并写 inventory_audit。
  */
 
-export interface ImportPriceResult {
-  ok: boolean;
-  message: string;
-  counts: Record<string, unknown> | null;
-  unmatchedCodes: string[];
-  ambiguousCodes: string[];
-  duplicateCodes: string[];
-  lastReadAt: string | null;
-}
+export type { ImportPriceResult } from './import';
 
 export async function importFeishuPricesAction(): Promise<ImportPriceResult> {
   let actor;
@@ -43,110 +34,20 @@ export async function importFeishuPricesAction(): Promise<ImportPriceResult> {
       ok: false,
       message: error instanceof Error ? error.message : '当前账号没有读取飞书成本表的权限。',
       counts: null,
+      issues: [],
       unmatchedCodes: [],
       ambiguousCodes: [],
       duplicateCodes: [],
       lastReadAt: null,
     };
   }
-  try {
-    const sheet = readPriceSheet();
-    const codes = await getItemCodeIndex(actor);
-    const byCode = new Map(codes.map((row) => [row.iceCode.toUpperCase(), row]));
-    const unmatched = new Set<string>();
-    const rows = [];
-    for (const row of sheet.rows) {
-      const item = byCode.get(row.code);
-      if (!item) {
-        unmatched.add(row.code);
-        continue;
-      }
-      rows.push({
-        itemId: item.itemId,
-        code: row.code,
-        price: row.price,
-        effectiveAt: row.effectiveAt,
-        effectiveSource: row.effectiveSource,
-        sourceRow: row.sourceRow,
-        imageToken: row.imageToken,
-        imageStatus: row.imageStatus,
-        imageWidth: row.imageWidth,
-        imageHeight: row.imageHeight,
-      });
-    }
-    const payload = {
-      readAt: sheet.readAt,
-      revision: sheet.revision,
-      docTitle: sheet.docTitle,
-      rawSha256: sheet.rawSha256,
-      rows,
-      unmatchedCodes: [...unmatched].sort(),
-      ambiguousCodes: sheet.ambiguousCodes,
-      duplicateCodes: sheet.duplicateCodes,
-    };
-    const applied = await callAppRpc<{ ok: boolean; cutoffAt: string; counts: Record<string, unknown> }>(
-      actor,
-      'catalog.apply_item_price_import',
-      [payload],
-    );
-    let thumbnailMessage = '';
-    if (applied?.ok) {
-      try {
-        const imageIds = rows.filter((row) => row.imageStatus === 'available').map((row) => row.itemId);
-        if (imageIds.length) {
-          const jobs = await withReadOnlyAppDb(actor, (client) => listThumbnailJobs(client, imageIds, false));
-          const counts = await prepareCatalogThumbnails(jobs, {
-            readClient: (read) => withReadOnlyAppDb(actor, read),
-            writeClient: (write) => withAppDb(actor, write),
-            cachedOnly: false,
-            download: downloadPriceImage,
-          });
-          if (counts.pending) {
-            const unfinished = counts.failed + counts.skipped;
-            thumbnailMessage = ` 已生成 ${counts.generated} 张缩略图。`
-              + (unfinished ? ` ${unfinished} 张待下次读取时重试。` : '');
-          }
-        }
-      } catch {
-        thumbnailMessage = ' 本次缩略图准备失败，可再次读取重试。';
-      }
-    }
+  const result = await importPriceSheet(actor, readPriceSheet);
+  if (result.ok) {
     revalidatePath('/dashboard/sync');
     revalidatePath('/dashboard/catalog');
     revalidatePath('/dashboard/in-transit');
-    const inserted = Number(applied?.counts?.inserted ?? 0);
-    const effectiveUpdated = Number(applied?.counts?.effectiveUpdated ?? 0);
-    const unchanged = Number(applied?.counts?.unchanged ?? 0);
-    const legacy = Number(applied?.counts?.legacySeeded ?? 0);
-    const images = Number(applied?.counts?.images ?? 0);
-    return {
-      ok: applied?.ok === true,
-      message: `已读取 ${sheet.rows.length} 个货号；新价格 ${inserted} 条、未变化 ${unchanged} 条`
-        + (effectiveUpdated > 0 ? `，补填或更新调价时间 ${effectiveUpdated} 条` : '')
-        + (legacy > 0 ? `，新增旧票历史价 ${legacy} 条` : '')
-        + (images > 0 ? `，图片引用更新 ${images} 个` : '')
-        + '。'
-        + (unmatched.size > 0 ? ` 未匹配 ICE 商品 ${unmatched.size} 个货号（未写入）。` : '')
-        + (sheet.ambiguousCodes.length > 0 ? ` 同号多价 ${sheet.ambiguousCodes.length} 个（未猜选）。` : '')
-        + thumbnailMessage,
-      counts: applied?.counts ?? null,
-      unmatchedCodes: [...unmatched].sort(),
-      ambiguousCodes: sheet.ambiguousCodes,
-      duplicateCodes: sheet.duplicateCodes,
-      lastReadAt: sheet.readAt,
-    };
-  } catch (error) {
-    const code = error instanceof PriceSheetError ? error.code : null;
-    return {
-      ok: false,
-      message: code ? `${code}：${error instanceof Error ? error.message : '飞书成本表读取失败'}` : (error instanceof Error ? error.message : '飞书成本表读取失败'),
-      counts: null,
-      unmatchedCodes: [],
-      ambiguousCodes: [],
-      duplicateCodes: [],
-      lastReadAt: null,
-    };
   }
+  return result;
 }
 
 export async function getItemPriceHistoryAction(input: { itemId?: unknown }): Promise<{

@@ -28,6 +28,7 @@ import type {
   ShipmentValueProductRowDto,
 } from '../types';
 import { ShipmentAssociationEditor } from './association-editor';
+import { invalidateShipmentViews } from './shipment-read-views';
 
 const EXCLUSION_LABEL: Record<ShipmentSummaryExclusion, string> = {
   unbound: '货票明细未关联商品',
@@ -200,6 +201,7 @@ function AllMarkets({
   };
   const onSaved = (payload: ShipmentAssociationSavedPayloadDto) => {
     setSavedNotice(associationSavedNotice(payload));
+    invalidateShipmentViews();
     router.refresh();
   };
 
@@ -609,6 +611,7 @@ function MarketDetail({
     : tabState;
   const onSaved = (payload: ShipmentAssociationSavedPayloadDto) => {
     setSavedNotice(associationSavedNotice(payload));
+    invalidateShipmentViews();
     router.refresh();
   };
   return (

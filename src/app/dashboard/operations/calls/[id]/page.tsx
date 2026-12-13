@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { z } from 'zod';
 import { getIntegrationCall } from '@/features/integrations/server/call-records';
 import { IntegrationCallDetailView } from '@/features/operations/components/integration-calls-view';
@@ -25,5 +26,6 @@ export default async function IntegrationCallDetailPage({
     ? await getIntegrationCall(identity, parsedId.data).catch(() => undefined)
     : null;
 
-  return <IntegrationCallDetailView record={record} returnHref={callsHref(parseIntegrationCallsQuery(filters))} />;
+  const view = <IntegrationCallDetailView record={record} returnHref={callsHref(parseIntegrationCallsQuery(filters))} />;
+  return record ? <WorkspaceReadView moduleHref="/dashboard/operations">{view}</WorkspaceReadView> : view;
 }

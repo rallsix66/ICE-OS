@@ -6,6 +6,7 @@ import { IntegrationPanel } from '@/features/integrations/components/integration
 import styles from '@/features/integrations/components/integration.module.css';
 import { getIntegrationManagementAccess } from '@/features/integrations/server/management';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,7 @@ export default async function IntegrationManagementPage({
   const access = await getIntegrationManagementAccess().catch(() => null);
   const origin = URL.parse(process.env.P0_02_BETTER_AUTH_URL ?? '')?.origin ?? '';
 
-  return (
+  const view = (
     <div className={styles.page} data-testid="integration-management">
       <PageHeading
         title="接口管理"
@@ -58,4 +59,5 @@ export default async function IntegrationManagementPage({
       <IntegrationPanel key={protocol} protocol={protocol} origin={origin} access={access} />
     </div>
   );
+  return access ? <WorkspaceReadView moduleHref="/dashboard/integrations">{view}</WorkspaceReadView> : view;
 }

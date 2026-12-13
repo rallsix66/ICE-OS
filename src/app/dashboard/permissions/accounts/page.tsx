@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import Link from 'next/link';
 
 import { AccountManager } from '@/features/access/components/account-manager';
@@ -61,7 +62,7 @@ export default async function PermissionsAccountsPage({
   }
 
   return (
-    <div className={styles.page}>
+    <WorkspaceReadView moduleHref="/dashboard/permissions"><div className={styles.page}>
       <PageHeading title="权限设置" />
       <nav className={styles.tabs} aria-label="权限设置页签">
         <Link className={styles.tab} href="/dashboard/permissions">角色管理</Link>
@@ -78,6 +79,6 @@ export default async function PermissionsAccountsPage({
         filters={filters}
         rolesHref="/dashboard/permissions"
       />
-    </div>
+    </div></WorkspaceReadView>
   );
 }

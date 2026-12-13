@@ -1,17 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
 import { useTableControls } from '@/ui/ice-v4/table-tools';
+import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import styles from './shipment.module.css';
 import {
   SHIPMENT_MARKET_ALL,
-  buildShipmentDetailHref,
   buildShipmentListHref,
+  parseShipmentSearchParams,
   shipmentLiveStamp,
   shipmentReadFailureText,
   type ShipmentQueryState,
@@ -22,6 +23,7 @@ import type {
   ShipmentGroupingReviewsDto,
   ShipmentListDto,
   ShipmentMarketSummaryDto,
+  ShipmentSourceStatusDto,
   ShipmentValueMarketDetailDto,
   ShipmentValueOverviewDto,
 } from '../types';
@@ -29,9 +31,35 @@ import { ShipmentDetailDrawer } from './shipment-detail-drawer';
 import { ShipmentFilterBar } from './shipment-filter-bar';
 import { ShipmentGroupingReviewEntry } from './shipment-grouping-review';
 import { ShipmentLiveRefresh } from './shipment-live-refresh';
+import { invalidateShipmentViews } from './shipment-read-views';
 import { ShipmentPagination } from './shipment-pagination';
 import { ShipmentValueView } from './shipment-value-view';
 import { SHIPMENT_TABLE_STORAGE_KEY, ShipmentTable, shipmentTableColumns } from './shipment-table';
+
+const TICKET_REUSE_MS = 30_000;
+const MAX_RECENT_TICKETS = 12;
+type TicketOutcome = { detail: ShipmentDetailDto | null; error: string | null };
+type TicketViewData = ShipmentListDto | ShipmentValueOverviewDto;
+type TicketSelection = { viewData: TicketViewData | null; ticket: string; outcome: TicketOutcome | null };
+type RecentTicket = { detail: ShipmentDetailDto; expiresAt: number };
+// 重新读取当前列表或汇总后换一份缓存。侧栏回访可继续使用原授权视图中的结果。
+const recentTickets = new WeakMap<TicketViewData, Map<string, RecentTicket>>();
+
+function recentTicket(viewData: TicketViewData | null, ticket: string): TicketOutcome | null {
+  const saved = viewData ? recentTickets.get(viewData)?.get(ticket) : null;
+  return saved && saved.expiresAt > Date.now() ? { detail: saved.detail, error: null } : null;
+}
+
+function rememberTicket(viewData: TicketViewData | null, detail: ShipmentDetailDto) {
+  if (!viewData) return;
+  const entries = recentTickets.get(viewData) ?? new Map<string, RecentTicket>();
+  const id = detail.shipment.shipmentId;
+  entries.delete(id);
+  entries.set(id, { detail, expiresAt: Date.now() + TICKET_REUSE_MS });
+  const oldest = entries.keys().next().value;
+  if (entries.size > MAX_RECENT_TICKETS && oldest) entries.delete(oldest);
+  recentTickets.set(viewData, entries);
+}
 
 /**
  * /dashboard/in-transit 客户端壳：
@@ -44,6 +72,7 @@ import { SHIPMENT_TABLE_STORAGE_KEY, ShipmentTable, shipmentTableColumns } from 
 export function InTransitView({
   query,
   list,
+  sourceStatus,
   isAdmin,
   canViewShipmentValue = false,
   detail,
@@ -57,7 +86,8 @@ export function InTransitView({
   groupingReviewsError,
 }: {
   query: ShipmentQueryState;
-  list: ShipmentListDto;
+  list: ShipmentListDto | null;
+  sourceStatus: ShipmentSourceStatusDto | null;
   /** 管理员：完整视图；成员：只读列表 + 授权票详情（045）。 */
   isAdmin: boolean;
   /** 成员是否被授予「查看在途货值」（010 角色权限）；管理员恒为真。 */
@@ -77,31 +107,67 @@ export function InTransitView({
   groupingReviewsError: string | null;
 }) {
   const router = useRouter();
+  const readScope = useContext(WorkspaceReadRegistry)?.scope;
+  const params = useSearchParams();
+  const { ticket, item: focusItem } = parseShipmentSearchParams(params);
   const columns = shipmentTableColumns();
   const controls = useTableControls({ storageKey: SHIPMENT_TABLE_STORAGE_KEY, columns });
   const lastTriggerRef = useRef<HTMLElement | null>(null);
-  const pushedRef = useRef(false);
   const wasOpenRef = useRef(false);
-  /** 快速关闭（URL 还没带上 ticket）时先把列表地址 replace 上去，等 in-flight push 落地后再次收起。 */
-  const suppressPushRef = useRef(false);
   const restoreRef = useRef<{ tableTop: number; windowY: number } | null>(null);
-  const [pendingTicket, setPendingTicket] = useState('');
+  const viewData = list ?? valueOverview;
+  const [selection, setSelection] = useState<TicketSelection>(() => ({
+    viewData,
+    ticket,
+    outcome: ticket && ticket === query.ticket
+      ? { detail, error: detailError }
+      : isAdmin ? recentTicket(viewData, ticket) : null,
+  }));
+  if (selection.viewData !== viewData || selection.ticket !== ticket) {
+    setSelection({
+      viewData,
+      ticket,
+      outcome: ticket && selection.viewData !== viewData && ticket === query.ticket
+        ? { detail, error: detailError }
+        : isAdmin ? recentTicket(viewData, ticket) : null,
+    });
+  }
 
-  // 详情导航完成（URL 已带 ticket）后清掉本地「读取中」占位。
   useEffect(() => {
-    if (pendingTicket && query.ticket === pendingTicket) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 外部（URL）状态接管后就地收尾
-      setPendingTicket('');
+    if (detail) rememberTicket(viewData, detail);
+  }, [viewData, detail]);
+
+  useEffect(() => {
+    if (!ticket || selection.outcome) return;
+    const request = new AbortController();
+    async function load() {
+      const saved = !isAdmin && readScope ? recentTicket(viewData, ticket) : null;
+      if (saved && readScope && await verifyWorkspaceReadScope(readScope, request.signal)) {
+        if (!request.signal.aborted) setSelection({ viewData, ticket, outcome: saved });
+        return;
+      }
+      if (request.signal.aborted) return;
+      try {
+        const response = await fetch(`/api/shipments/in-transit/ticket?ticket=${encodeURIComponent(ticket)}`, {
+          signal: request.signal,
+        });
+        const result: { detail?: ShipmentDetailDto | null; error?: string } = await response.json();
+        if (request.signal.aborted) return;
+        const nextDetail = response.ok ? result.detail ?? null : null;
+        if (nextDetail) rememberTicket(viewData, nextDetail);
+        setSelection({ viewData, ticket, outcome: {
+          detail: nextDetail,
+          error: response.ok ? null : result.error ?? '货票读取失败',
+        } });
+      } catch {
+        if (!request.signal.aborted) {
+          setSelection({ viewData, ticket, outcome: { detail: null, error: '网络或传输异常' } });
+        }
+      }
     }
-  }, [pendingTicket, query.ticket]);
-
-  // 快速关闭时 push 可能晚于关闭落地：URL 一旦带上 ticket 立即收回列表地址，
-  // 避免“关掉详情却回到上一页（例如商品库）”并让展开市场/滚动位置丢失。
-  useEffect(() => {
-    if (!suppressPushRef.current || !query.ticket) return;
-    suppressPushRef.current = false;
-    router.replace(buildShipmentListHref(query), { scroll: false });
-  }, [query, router]);
+    void load();
+    return () => request.abort();
+  }, [viewData, ticket, selection.outcome, isAdmin, readScope]);
 
   /** 关闭详情后把列表滚动位置放回打开前（焦点回焦会让原按钮滚进视野）。 */
   const restoreScroll = useCallback(() => {
@@ -117,25 +183,25 @@ export function InTransitView({
     const table = document.querySelector<HTMLElement>('[data-testid="shipment-table-scroll"]');
     restoreRef.current = { tableTop: table?.scrollTop ?? 0, windowY: window.scrollY };
     lastTriggerRef.current = trigger ?? null;
-    pushedRef.current = true;
-    setPendingTicket(shipmentId);
-    router.push(buildShipmentDetailHref(query, shipmentId, itemId), { scroll: false });
-  }, [query, router]);
+    const href = new URL(window.location.href);
+    const wasOpenedHere = window.history.state?.iceShipmentDetail === true;
+    href.searchParams.set('ticket', shipmentId);
+    if (itemId) href.searchParams.set('item', itemId);
+    else href.searchParams.delete('item');
+    if (wasOpenedHere) window.history.replaceState({ iceShipmentDetail: true }, '', href);
+    else window.history.pushState({ iceShipmentDetail: true }, '', href);
+  }, []);
 
   const closeTicket = useCallback(() => {
     const trigger = lastTriggerRef.current;
     lastTriggerRef.current = null;
-    setPendingTicket('');
-    if (pushedRef.current && query.ticket) {
-      // 地址已经是详情：正常回退到打开前的列表地址（保留市场筛选与视图）。
-      pushedRef.current = false;
-      router.back();
+    if (window.history.state?.iceShipmentDetail === true) {
+      window.history.back();
     } else {
-      // 地址还没提交（快速关闭）：用列表地址替换当前项，绝不 back 到上一页；
-      // 若 in-flight 的 push 之后才落地，交给上面的 effect 再收回。
-      suppressPushRef.current = pushedRef.current;
-      pushedRef.current = false;
-      router.replace(buildShipmentListHref(query), { scroll: false });
+      const href = new URL(window.location.href);
+      href.searchParams.delete('ticket');
+      href.searchParams.delete('item');
+      window.history.replaceState(null, '', href);
     }
     if (trigger) {
       window.requestAnimationFrame(() => {
@@ -145,11 +211,11 @@ export function InTransitView({
     } else {
       window.requestAnimationFrame(restoreScroll);
     }
-  }, [query, restoreScroll, router]);
+  }, [restoreScroll]);
 
   // 浏览器后退关掉抽屉：同样把滚动位置放回打开前。
   useEffect(() => {
-    if (query.ticket) {
+    if (ticket) {
       wasOpenRef.current = true;
       return;
     }
@@ -157,16 +223,9 @@ export function InTransitView({
     wasOpenRef.current = false;
     const frame = window.requestAnimationFrame(restoreScroll);
     return () => window.cancelAnimationFrame(frame);
-  }, [query.ticket, restoreScroll]);
+  }, [ticket, restoreScroll]);
 
-  // 浏览器后退关掉抽屉后，恢复「不是本页 push 出来的」状态，避免下次关闭跳回上一页。
-  useEffect(() => {
-    if (!query.ticket && pushedRef.current && !pendingTicket) pushedRef.current = false;
-  }, [query.ticket, pendingTicket]);
-
-  const drawerOpen = Boolean(query.ticket) || Boolean(pendingTicket);
-  const loading = Boolean(pendingTicket) && !query.ticket;
-  const detailForTicket = detail && query.ticket ? detail : null;
+  const outcome = selection.outcome;
   const valueView = isAdmin && query.view === 'value';
   // 货值汇总与列表共用市场筛选；汇总的票数/明细数/市场下拉全部取自同一市场范围，
   // 不再沿用列表关键词过滤后的「共 1 票」（第十三轮）。
@@ -178,7 +237,7 @@ export function InTransitView({
       market: row.unknownMarket ? null : row.market,
       count: row.ticketCount,
     }))
-    : list.markets;
+    : list?.markets ?? [];
   const compactCountText = valueView
     ? (valueScope
       ? `共 ${valueScope.ticketCount} 票 · ${valueScope.itemCount} 条明细`
@@ -190,6 +249,17 @@ export function InTransitView({
     view,
     review: false,
   });
+  const valueTicket = ticket && !outcome && valueView
+    ? marketSummary?.products.flatMap(({ items }) => items).find(({ shipmentId }) => shipmentId === ticket)
+      ?? valueDetails?.flatMap(({ excludedItems }) => excludedItems).find(({ shipmentId }) => shipmentId === ticket)
+    : null;
+  const preview = ticket && !outcome && isAdmin
+    ? list?.rows.find(({ shipmentId }) => shipmentId === ticket) ?? (valueTicket ? {
+      market: valueTicket.market ?? null,
+      purchaseOrder: valueTicket.purchaseOrder,
+      waybillsText: valueTicket.waybillsText,
+    } : null)
+    : null;
 
   return (
     <div className={styles.page} data-testid="in-transit-page">
@@ -198,16 +268,16 @@ export function InTransitView({
         {isAdmin ? <ViewTabs view={valueView ? 'value' : 'list'} hrefFor={viewHref} /> : null}
       </div>
 
-      {isAdmin ? <ShipmentLiveRefresh stamp={shipmentLiveStamp(list.sourceStatus)} /> : null}
+      {isAdmin ? <ShipmentLiveRefresh stamp={sourceStatus ? shipmentLiveStamp(sourceStatus) : ''} /> : null}
 
-      <ShipmentReadFailureNotice sourceStatus={list.sourceStatus} showSyncLink={isAdmin} />
+      {sourceStatus ? <ShipmentReadFailureNotice sourceStatus={sourceStatus} showSyncLink={isAdmin} /> : null}
 
       <ShipmentFilterBar
         query={query}
         markets={valueMarkets}
-        counts={list.counts}
-        absentTickets={list.absentTickets}
-        absentItems={list.absentItems}
+        counts={list?.counts ?? null}
+        absentTickets={list?.absentTickets ?? 0}
+        absentItems={list?.absentItems ?? 0}
         columns={columns}
         controls={controls}
         compact={valueView}
@@ -244,7 +314,7 @@ export function InTransitView({
             onOpenTicket={(shipmentId, itemId) => openTicket(shipmentId, null, itemId)}
           />
         </div>
-      ) : (
+      ) : list ? (
         <div id="shipment-panel-list" role="tabpanel" aria-label="货票列表" className={styles.listPane}>
           <ShipmentTable
             query={query}
@@ -256,16 +326,24 @@ export function InTransitView({
             footer={<ShipmentPagination query={query} total={list.total} limit={list.limit} page={query.page} />}
           />
         </div>
-      )}
+      ) : null}
 
-      {drawerOpen ? (
+      {ticket ? (
         <ShipmentDetailDrawer
-          detail={detailForTicket}
-          detailError={detailError}
-          loading={loading}
-          focusItemId={query.item}
+          key={ticket}
+          detail={outcome?.detail ?? null}
+          detailError={outcome?.error ?? null}
+          loading={outcome === null}
+          preview={preview}
+          focusItemId={focusItem}
           readOnly={!isAdmin}
           showValue={isAdmin || canViewShipmentValue}
+          onRetry={() => setSelection({ viewData, ticket, outcome: null })}
+          onChanged={() => {
+            if (viewData) recentTickets.delete(viewData);
+            invalidateShipmentViews();
+            router.refresh();
+          }}
           onClose={closeTicket}
         />
       ) : null}

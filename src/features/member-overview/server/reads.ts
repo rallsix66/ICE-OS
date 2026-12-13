@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { requireActiveAuth } from '@/lib/auth';
 import { adoptedUnitCostFromFinancial } from '@/features/catalog/local-display/adopted-price';
 import {
   getInventoryProductSummary,
@@ -33,9 +32,9 @@ export interface MemberOverviewSection<T> {
 }
 
 export interface MemberOverviewSections {
-  inventory: MemberOverviewSection<MemberInventorySummaryDto>;
-  shipment: MemberOverviewSection<MemberShipmentSummaryDto>;
-  risks: Awaited<ReturnType<typeof loadInventoryRisks>> | null;
+  inventory: Promise<MemberOverviewSection<MemberInventorySummaryDto>> | null;
+  shipment: Promise<MemberOverviewSection<MemberShipmentSummaryDto>> | null;
+  risks: Promise<Awaited<ReturnType<typeof loadInventoryRisks>> | null> | null;
 }
 
 interface MemberInventoryCosts {
@@ -48,22 +47,18 @@ async function loadWarehouseProductSummary(
   identity: { profileUserId: string },
   warehouseId: string,
 ): Promise<InventoryProductSummaryDto> {
-  let first: InventoryProductSummaryDto | null = null;
-  const rows: InventoryProductSummaryDto['rows'] = [];
-  for (let page = 0; page < 25; page += 1) {
-    const dto = await getInventoryProductSummary(identity, {
-      q: '',
-      warehouse: warehouseId,
-      market: 'all',
-      limit: 200,
-      offset: page * 200,
-    });
-    first ??= dto;
-    rows.push(...dto.rows);
-    if (rows.length >= dto.total || dto.rows.length === 0) break;
-  }
-  if (!first) throw new Error('MEMBER_OVERVIEW_PRODUCT_SUMMARY_EMPTY');
-  return { ...first, rows, total: first.total };
+  const readPage = (page: number) => getInventoryProductSummary(identity, {
+    q: '',
+    warehouse: warehouseId,
+    market: 'all',
+    limit: 200,
+    offset: page * 200,
+  });
+  const first = await readPage(0);
+  if (first.total <= 200 || first.rows.length === 0) return first;
+  const pageCount = Math.min(25, Math.ceil(first.total / 200));
+  const remaining = await Promise.all(Array.from({ length: pageCount - 1 }, (_, i) => readPage(i + 1)));
+  return { ...first, rows: first.rows.concat(...remaining.map((page) => page.rows)) };
 }
 
 async function loadInventory(
@@ -131,27 +126,21 @@ async function loadInventoryRisks(identity: { profileUserId: string }, costs: Pr
   };
 }
 
-export async function getMemberOverviewSections(access: MyInventoryAccessDto): Promise<MemberOverviewSections> {
-  const actor = await requireActiveAuth();
-  const identity = { profileUserId: actor.id };
+export function getMemberOverviewSections(
+  identity: { profileUserId: string },
+  access: MyInventoryAccessDto,
+): MemberOverviewSections {
   const costs = access.canViewInventory && access.canViewAmount
     ? loadInventoryCosts(identity)
     : Promise.resolve({ costMap: null, amountError: null });
-  const [inventory, shipment, risks] = await Promise.allSettled([
-    access.canViewInventory ? loadInventory(identity, access, costs) : Promise.resolve(null),
-    access.canViewShipment ? getMemberShipmentMarketSource().then((source) => (
-      summarizeMemberShipment(source, access.shipmentMarkets)
-    )) : Promise.resolve(null),
-    access.canViewInventory ? loadInventoryRisks(identity, costs) : Promise.resolve(null),
-  ]);
-
   return {
-    inventory: inventory.status === 'fulfilled'
-      ? { data: inventory.value, error: null }
-      : { data: null, error: '库存读取失败，请刷新重试' },
-    shipment: shipment.status === 'fulfilled'
-      ? { data: shipment.value, error: null }
-      : { data: null, error: '物流读取失败，请刷新重试' },
-    risks: risks.status === 'fulfilled' ? risks.value : null,
+    inventory: access.canViewInventory ? loadInventory(identity, access, costs).then(
+      (data) => ({ data, error: null }),
+      () => ({ data: null, error: '库存读取失败，请刷新重试' }),
+    ) : null,
+    shipment: access.canViewShipment ? getMemberShipmentMarketSource().then(
+      (source) => ({ data: summarizeMemberShipment(source, access.shipmentMarkets), error: null }),
+    ).catch(() => ({ data: null, error: '物流读取失败，请刷新重试' })) : null,
+    risks: access.canViewInventory ? loadInventoryRisks(identity, costs).catch(() => null) : null,
   };
 }

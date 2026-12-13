@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { Activity, useState } from 'react';
 import {
   ChevronRight,
   ChevronsLeft,
@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { LogoutButton } from '@/app/dashboard/_components/logout-button';
 import { AppearanceMenu } from './appearance-menu';
+import { useWorkspaceRevisit } from './use-workspace-revisit';
+import { WorkspaceReadRegistry } from './workspace-read-view';
 import styles from './ice-v4.module.css';
 import shellStyles from './shell.module.css';
 
@@ -154,6 +156,7 @@ export function IceV4WorkspaceShell({
   roleName,
   isAdmin,
   initialSidebarCollapsed,
+  readScope,
   menus,
   children,
 }: {
@@ -161,21 +164,25 @@ export function IceV4WorkspaceShell({
   roleName: string;
   isAdmin: boolean;
   initialSidebarCollapsed: boolean;
+  readScope: string | null;
   menus: MemberMenus;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { register, warm, cancelWarmup, preview, syncView, showSync, waiting, navigate, cancelPendingCheck, clear } = useWorkspaceRevisit(readScope);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const sidebarAction = sidebarCollapsed ? '展开侧栏' : '收起侧栏';
   const SidebarIcon = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
   const items = NAV.filter(({ requires }) => isAdmin || !requires || (requires !== 'admin' && menus[requires]));
   const currentRole = roleLabel(roleName);
-  const active = resolveActive(pathname, items) ?? items[0];
-  const currentPage = pageLabel(pathname, active?.label ?? '工作台');
+  const visiblePath = showSync ? '/dashboard/sync' : preview?.href.split(/[?#]/, 1)[0] ?? pathname;
+  const active = resolveActive(visiblePath, items) ?? items[0];
+  const currentPage = pageLabel(visiblePath, active?.label ?? '工作台');
   const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
-    <div className={`${styles.app} ${shellStyles.workspaceShell}`} data-sidebar-collapsed={sidebarCollapsed || undefined}>
+    <div className={`${styles.app} ${shellStyles.workspaceShell}`} data-sidebar-collapsed={sidebarCollapsed || undefined}
+      data-navigation-waiting={waiting || undefined}>
       <aside className={`${styles.sidebar} ${shellStyles.sidebar}`}>
         <div className={shellStyles.brand} role="img" aria-label="ICE">
           <Image className={shellStyles.brandMark} src="/favicon.ico" alt="" width={34} height={34} unoptimized />
@@ -193,6 +200,15 @@ export function IceV4WorkspaceShell({
                 aria-label={item.label}
                 title={sidebarCollapsed ? item.label : undefined}
                 data-nav-primary="true"
+                onPointerDown={(event) => {
+                  if (event.isPrimary && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                    warm(item.href);
+                  }
+                }}
+                onPointerLeave={cancelWarmup}
+                onPointerCancel={cancelWarmup}
+                onDragStart={cancelWarmup}
+                onNavigate={(event) => navigate(item.href, event)}
               >
                 <item.icon size={19} strokeWidth={1.6} aria-hidden />
                 <span className={`${styles.navLinkText} ${shellStyles.navText}`}>
@@ -238,11 +254,16 @@ export function IceV4WorkspaceShell({
                 <small className={shellStyles.accountRole}>{currentRole}</small>
               </span>
             </div>
-            <LogoutButton />
+            <LogoutButton onLogout={clear} />
           </div>
+          <span className={shellStyles.navigationProgress} data-testid="workspace-navigation-progress" aria-hidden="true" />
         </header>
-        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main">
-          {children}
+        <main className={`${styles.main} ${shellStyles.main}`} id="ice-v4-main" onClickCapture={cancelPendingCheck}>
+          <WorkspaceReadRegistry.Provider value={{ register, showingSavedView: preview !== null, showingSyncView: showSync && !preview, scope: readScope }}>
+            <div hidden={preview !== null || showSync}>{children}</div>
+            {syncView && <Activity mode={showSync && !preview ? 'visible' : 'hidden'}>{syncView.view}</Activity>}
+            {preview && <div key={preview.href}>{preview.view}</div>}
+          </WorkspaceReadRegistry.Provider>
         </main>
       </div>
     </div>

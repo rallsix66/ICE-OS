@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { fetchCatalogDetailAttachmentsAction, fetchCatalogDetailRevisionAction, fetchCatalogDetailViewAction } from '../actions';
 import type { CatalogListClientPayload, CatalogListClientRow } from '../local-display/list-client-types';
+import { formatAdoptedUnitCostCell } from '../local-display/list-row-display';
 import type { useCatalogUrlState } from '../shell/use-catalog-url-state';
 import { buildCatalogListPath } from '../shell/catalog-url-params';
 import {
@@ -551,7 +553,8 @@ function CatalogDetailLoader({
       ? `${activeView.item.iceCode ?? '待补货号'} · ${activeView.item.nameCn}`
       : '商品详情';
 
-  const headerWarehouse = activeScope && activeScope.warehouse !== 'all' ? activeScope.warehouse : undefined;
+  const headerWarehouse = activeScope ? activeScope.warehouse : warehouseFilter;
+  const listPreviewStock = listRow?.inventory.warehouseScopes[warehouseNorm];
   const evidenceValuation: EvidenceValuationState = isHistorical
     ? { status: 'historical' }
     : activeView?.bsSampleError
@@ -668,6 +671,17 @@ function CatalogDetailLoader({
             {!revisionInvalid && listRow && !displayReady && (
               <section className={styles.statusLine} aria-label="列表摘要" data-testid="catalog-detail-list-summary">
                 <span><strong>{listRow.nameCn}</strong> · {listRow.iceCode ?? '待补货号'} · 69 {listRow.barcodeText ?? '待补'}</span>
+                {!isHistorical && !error && !staleNotice && (
+                  <>
+                    {listRow.englishName && <span>英文品名 {listRow.englishName}</span>}
+                    {listPreviewStock?.knownSubtotalComplete && listPreviewStock.confirmedOnHandTotal !== null && (
+                      <span>列表已确认库存 {listPreviewStock.confirmedOnHandTotal}</span>
+                    )}
+                    {cacheContext.amountAllowed && listRow.adoptedUnitCost?.state === 'priced' && (
+                      <span>采用进货价 {formatAdoptedUnitCostCell(listRow.adoptedUnitCost)}</span>
+                    )}
+                  </>
+                )}
                 <span role="status">
                   {isHistorical
                     ? `正在读取资料版本 ${revision}…`
@@ -747,11 +761,13 @@ function CatalogDetailLoader({
                 ) : null}
                 onRevisionSaved={() => {
                   invalidateDetailCacheItem(detailId);
+                  invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/operations');
                   runFetch(warehouseFilter, false, ++requestSeq.current);
                 }}
                 /* UI-1：绑定写成功后立即失效当前 detail 缓存并重取详情；列表相关行由 router.refresh 更新。 */
                 onBindingsChanged={() => {
                   invalidateDetailCacheItem(detailId);
+                  invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/operations');
                   runFetch(warehouseFilter, false, ++requestSeq.current);
                   router.refresh();
                 }}

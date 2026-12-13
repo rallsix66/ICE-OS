@@ -3,10 +3,15 @@
 import { useActionState } from 'react';
 import type { DomesticInventoryAlert } from '@/features/inventory/server/domestic-reads';
 import { updateDomesticAlert } from '@/features/inventory/server/domestic-actions';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import styles from './domestic-inventory-alerts.module.css';
 
 export function DomesticInventoryAlertActions({ alert }: { alert: DomesticInventoryAlert }) {
-  const [message, action, pending] = useActionState(updateDomesticAlert, null);
+  const [message, action, pending] = useActionState(async (previous: string | null, form: FormData) => {
+    const result = await updateDomesticAlert(previous, form);
+    if (result === null) invalidateWorkspaceReadViews('/dashboard');
+    return result;
+  }, null);
   const orders = alert.orders ?? [];
   return (
     <>

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 
 export function InventoryImportDialog() {
   const router = useRouter();
@@ -35,8 +36,10 @@ export function InventoryImportDialog() {
       if (bigSeller) {
         const batches: { warehouse: string; rowCount: number; unmapped: number; observationStale: boolean }[] = result.published;
         setMessage(batches.map((batch) => `${batch.warehouse} · ${batch.rowCount} 行，${batch.unmapped} 行待对应${batch.observationStale ? '（已存为历史批次）' : ''}`).join('；'));
+        invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard/catalog', '/dashboard/sync', '/dashboard');
       } else {
         setMessage(`已导入 ${result.imported} 款，新增 ${result.alerts} 条变动通知。`);
+        invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard');
       }
       router.refresh();
     } catch {

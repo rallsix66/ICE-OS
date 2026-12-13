@@ -11,9 +11,11 @@ import {
   getShipmentDetail,
   getShipmentGroupingReviews,
   getShipmentList,
+  getShipmentSourceStatus,
   getShipmentValuePage,
 } from '@/features/shipment/server/reads';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import type {
   ShipmentDetailDto,
   ShipmentListDto,
@@ -66,9 +68,34 @@ export default async function InTransitPage({
   }
   const valueView = isAdmin && query.view === 'value';
 
-  let list: ShipmentListDto;
+  // 货值汇总有自己的市场指标，只需另外读取来源状态。直链货票同时读取。
+  const valueSourceStatusPromise = valueView
+    ? getShipmentSourceStatus().catch(() => null)
+    : Promise.resolve(null);
+  const detailOutcomePromise = query.ticket
+    ? getShipmentDetail(query.ticket, { member, withValue: access?.canViewShipmentValue === true })
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) }))
+    : Promise.resolve({ ok: true as const, value: null as ShipmentDetailDto | null });
+  const adminOutcomePromise = isAdmin
+    ? Promise.all([
+      valueView
+        ? getShipmentValuePage(query.market)
+          .then((value) => ({ ok: true as const, value }))
+          .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) }))
+        : Promise.resolve({ ok: true as const, value: null as ShipmentValuePageDto | null }),
+      getShipmentGroupingReviews()
+        .then((value) => ({ ok: true as const, value }))
+        .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) })),
+    ])
+    : Promise.resolve([
+      { ok: true as const, value: null as ShipmentValuePageDto | null },
+      { ok: true as const, value: null },
+    ] as const);
+
+  let list: ShipmentListDto | null;
   try {
-    list = await getShipmentList({
+    list = valueView ? null : await getShipmentList({
       market: query.market,
       status: query.status,
       q: query.q,
@@ -91,49 +118,31 @@ export default async function InTransitPage({
     );
   }
 
-  // 管理员的货值/复核与详情互不依赖：并行读取；各自失败只降级对应区域。
-  // 成员只读列表与授权票详情：不读货值、不读拆合票复核、不算货值。
-  const detailOutcomePromise = query.ticket
-    ? getShipmentDetail(query.ticket, { member, withValue: access?.canViewShipmentValue === true })
-      .then((value) => ({ ok: true as const, value }))
-      .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) }))
-    : Promise.resolve({ ok: true as const, value: null as ShipmentDetailDto | null });
-  const adminOutcomePromise = isAdmin
-    ? Promise.all([
-      valueView
-        ? getShipmentValuePage(query.market)
-          .then((value) => ({ ok: true as const, value }))
-          .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) }))
-        : Promise.resolve({ ok: true as const, value: null as ShipmentValuePageDto | null }),
-      getShipmentGroupingReviews()
-        .then((value) => ({ ok: true as const, value }))
-        .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) })),
-    ])
-    : Promise.resolve([
-      { ok: true as const, value: null as ShipmentValuePageDto | null },
-      { ok: true as const, value: null },
-    ] as const);
-  const [detailOutcome, [valueOutcome, reviewsOutcome]] = await Promise.all([
+  const [detailOutcome, [valueOutcome, reviewsOutcome], valueSourceStatus] = await Promise.all([
     detailOutcomePromise,
     adminOutcomePromise,
+    valueSourceStatusPromise,
   ]);
   const valuePage = valueOutcome.ok ? valueOutcome.value : null;
 
   return (
-    <InTransitView
-      query={query}
-      list={list}
-      isAdmin={isAdmin}
-      canViewShipmentValue={access?.canViewShipmentValue === true}
-      detail={detailOutcome.ok ? detailOutcome.value : null}
-      detailError={detailOutcome.ok ? null : detailOutcome.error}
-      marketSummary={valuePage?.selected ?? null}
-      valueOverview={valuePage?.overview ?? null}
-      valueDetails={valuePage?.markets ?? null}
-      valueError={valueOutcome.ok ? null : valueOutcome.error}
-      associationSuggestions={valuePage?.suggestions ?? null}
-      groupingReviews={reviewsOutcome.ok ? reviewsOutcome.value : null}
-      groupingReviewsError={reviewsOutcome.ok ? null : reviewsOutcome.error}
-    />
+    <WorkspaceReadView moduleHref="/dashboard/in-transit">
+      <InTransitView
+        query={query}
+        list={list}
+        sourceStatus={list?.sourceStatus ?? valueSourceStatus}
+        isAdmin={isAdmin}
+        canViewShipmentValue={access?.canViewShipmentValue === true}
+        detail={detailOutcome.ok ? detailOutcome.value : null}
+        detailError={detailOutcome.ok ? null : detailOutcome.error}
+        marketSummary={valuePage?.selected ?? null}
+        valueOverview={valuePage?.overview ?? null}
+        valueDetails={valuePage?.markets ?? null}
+        valueError={valueOutcome.ok ? null : valueOutcome.error}
+        associationSuggestions={valuePage?.suggestions ?? null}
+        groupingReviews={reviewsOutcome.ok ? reviewsOutcome.value : null}
+        groupingReviewsError={reviewsOutcome.ok ? null : reviewsOutcome.error}
+      />
+    </WorkspaceReadView>
   );
 }

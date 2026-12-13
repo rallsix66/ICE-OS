@@ -18,7 +18,7 @@
  *
  * 本文件不引 `server-only`：后台 worker 经 TS loader 直接加载。
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,6 +50,7 @@ export const FEISHU_SNAPSHOT_FILE_PREFIX = 'feishu-';
 
 export const FEISHU_CAPTURE_ERROR_CODES = [
   'FEISHU_CLI_MISSING',
+  'FEISHU_CLI_INCOMPATIBLE',
   'FEISHU_CLI_FAILED',
   'FEISHU_DOC_INVALID',
   'FEISHU_SHEET_MISSING',
@@ -63,6 +64,15 @@ export type FeishuCaptureErrorCode = (typeof FEISHU_CAPTURE_ERROR_CODES)[number]
 
 export type FeishuCaptureStatus = 'captured' | 'unchanged' | 'failed';
 
+export interface FeishuCapturedGrid {
+  values: unknown[][];
+  revision: number | null;
+  docTitle: string;
+  rawSha256: string;
+  gridRows: number;
+  gridColumns: number;
+}
+
 export interface FeishuCaptureResult {
   status: FeishuCaptureStatus;
   snapshotKey: string | null;
@@ -75,6 +85,7 @@ export interface FeishuCaptureResult {
   counts: ProductSourceReaderCounts | null;
   errorCode: FeishuCaptureErrorCode | null;
   errorMessage: string | null;
+  grid?: FeishuCapturedGrid;
 }
 
 export interface FeishuCaptureOptions {
@@ -82,6 +93,8 @@ export interface FeishuCaptureOptions {
   snapshotDir: string;
   /** 显式 lark-cli run.js 路径；不传则按环境变量/默认候选解析。 */
   cliRunnerPath?: string;
+  /** 手动采用同时更新成本和图片，使用同一次已校验的读取。 */
+  includeGrid?: boolean;
   /** 可注入时钟（测试/确定性）。 */
   now?: () => Date;
 }
@@ -185,7 +198,7 @@ export function resolveFeishuCliRunner(
  *
  * stdout/stderr 都重定向到临时文件（不用 pipe）；超时杀进程并报 FEISHU_CLI_FAILED。
  */
-function runLarkCli(runnerPath: string, args: string[], timeoutMs = FEISHU_CAPTURE_CLI_TIMEOUT_MS): CliRunResult {
+async function runLarkCli(runnerPath: string, args: string[], timeoutMs = FEISHU_CAPTURE_CLI_TIMEOUT_MS): Promise<CliRunResult> {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'iceos-feishu-capture-'));
   const stdoutFile = path.join(tempDir, 'stdout.json');
   const stderrFile = path.join(tempDir, 'stderr.log');
@@ -194,11 +207,16 @@ function runLarkCli(runnerPath: string, args: string[], timeoutMs = FEISHU_CAPTU
   try {
     stdoutFd = fs.openSync(stdoutFile, 'w');
     stderrFd = fs.openSync(stderrFile, 'w');
-    const result = spawnSync(process.execPath, [runnerPath, ...args], {
+    const processRun = spawn(process.execPath, [runnerPath, ...args], {
       stdio: ['ignore', stdoutFd, stderrFd],
       timeout: timeoutMs,
       windowsHide: true,
       env: process.env,
+    });
+    const result = await new Promise<{ status: number | null; error?: Error }>((resolve) => {
+      let error: Error | undefined;
+      processRun.once('error', (failure) => { error = failure; });
+      processRun.once('close', (status) => resolve({ status, error }));
     });
     const stdoutRaw = fs.readFileSync(stdoutFile);
     const stderr = stripBom(fs.readFileSync(stderrFile, 'utf8'));
@@ -213,7 +231,7 @@ function runLarkCli(runnerPath: string, args: string[], timeoutMs = FEISHU_CAPTU
     if (result.status !== 0) {
       const detail = stderr.trim().slice(0, 400) || `lark-cli 退出码 ${String(result.status)}`;
       throw new FeishuCaptureError(
-        'FEISHU_CLI_FAILED',
+        /unknown subcommand.*\+(?:info|read)/i.test(detail) ? 'FEISHU_CLI_INCOMPATIBLE' : 'FEISHU_CLI_FAILED',
         `${args[0] ?? 'lark-cli'} ${args[1] ?? ''} 失败：${detail}`,
       );
     }
@@ -233,8 +251,8 @@ interface CliJsonRun {
 }
 
 /** 运行 lark-cli 子命令并解析其 stdout JSON（要求 ok=true）。 */
-function runLarkCliJson(runnerPath: string, args: string[]): CliJsonRun {
-  const run = runLarkCli(runnerPath, args);
+async function runLarkCliJson(runnerPath: string, args: string[]): Promise<CliJsonRun> {
+  const run = await runLarkCli(runnerPath, args);
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripBom(run.stdout));
@@ -337,12 +355,12 @@ interface ParsedSheetRead {
  * 真实读取 + 转换成契约快照（不落盘）。任何校验失败抛 FeishuCaptureError。
  * 拆成纯读取函数便于单测（fixture 注入由测试直接测 captureFeishuProductSource 的文件读取路径）。
  */
-function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
+async function readSheet(runnerPath: string, now: () => Date): Promise<ParsedSheetRead> {
   const { sheetId, spreadsheetUrl: sheetUrl } = FEISHU_PRODUCT_SOURCE;
   const documentModifiedLabel = null;
 
   // 1) 按来源链接指定的工作表读取元数据。
-  const infoRun = runLarkCliJson(runnerPath, ['sheets', '+info', '--url', sheetUrl]);
+  const infoRun = await runLarkCliJson(runnerPath, ['sheets', '+info', '--url', sheetUrl]);
   const infoData = infoRun.payload.data;
   if (!isRecord(infoData)) throw new FeishuCaptureError('FEISHU_SHEET_MISSING', '工作表信息响应缺少 data');
   const sheetsBox = infoData.sheets;
@@ -369,7 +387,7 @@ function readSheet(runnerPath: string, now: () => Date): ParsedSheetRead {
   // 2) 读取整格（FormattedValue：展示值，与人工看到的一致）
   const lastColumn = excelColumnName(gridColumns);
   const requestedRange = `${sheetId}!A1:${lastColumn}${gridRows}`;
-  const readRun = runLarkCliJson(runnerPath, [
+  const readRun = await runLarkCliJson(runnerPath, [
     'sheets', '+read', '--url', sheetUrl, '--range', requestedRange, '--value-render-option', 'FormattedValue',
   ]);
   const readData = readRun.payload.data;
@@ -584,9 +602,17 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
   }
   try {
     const runner = resolveFeishuCliRunner({ cliRunnerPath: options.cliRunnerPath });
-    const parsed = readSheet(runner.runnerPath, now);
+    const parsed = await readSheet(runner.runnerPath, now);
     const snapshotKey = parsed.snapshot.snapshotKey;
     const existing = findExistingSnapshotFile(snapshotDir, snapshotKey);
+    const grid = options.includeGrid ? {
+      values: parsed.cellValues,
+      revision: parsed.readRevision,
+      docTitle: parsed.worksheetTitle,
+      rawSha256: parsed.rawEvidenceSha256,
+      gridRows: parsed.counts.gridRows,
+      gridColumns: parsed.counts.gridColumns,
+    } : undefined;
     try {
       if (existing) {
         writeReaderStatus(snapshotDir, {
@@ -609,6 +635,7 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
           counts: parsed.counts,
           errorCode: null,
           errorMessage: null,
+          grid,
         };
       }
 
@@ -679,6 +706,7 @@ export async function captureFeishuProductSource(options: FeishuCaptureOptions):
         counts: parsed.counts,
         errorCode: null,
         errorMessage: null,
+        grid,
       };
     } catch (error) {
       const message = String((error as Error)?.message ?? error).slice(0, 500);

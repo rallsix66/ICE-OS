@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useContext, useEffect, useMemo, useRef, useState, useTransition, type ContextType } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
+import { WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import { marketLabel } from '@/features/overview/markets';
 import styles from './inventory.module.css';
 import {
@@ -27,9 +28,13 @@ import type {
   InventorySnapshotRowsDto,
   InventoryWarehouseDto,
 } from '../types';
-import { InventorySnapshotCompare } from './inventory-snapshot-compare';
+import { InventorySnapshotCompare, type SnapshotCompareCache } from './inventory-snapshot-compare';
 
 const SEARCH_DEBOUNCE_MS = 300;
+const compareCacheByWorkspace = new WeakMap<
+  NonNullable<ContextType<typeof WorkspaceReadRegistry>>['register'],
+  SnapshotCompareCache
+>();
 
 /**
  * 商品库存 › 历史快照（只读）。
@@ -75,12 +80,29 @@ export function InventorySnapshotView({
   detailError: string | null;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspaceRegister = useContext(WorkspaceReadRegistry)?.register;
   const [term, setTerm] = useState(query.snapQ);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [searchPending, startSearch] = useTransition();
   const [, startFilter] = useTransition();
   const [refreshPending, startRefresh] = useTransition();
-  const [compareMode, setCompareMode] = useState(false);
+  const compareMode = searchParams.get('snapCompare') === '1';
+  const compareCache = useMemo<SnapshotCompareCache>(() => {
+    const saved = workspaceRegister && compareCacheByWorkspace.get(workspaceRegister);
+    if (saved) return saved;
+    const cache: SnapshotCompareCache = new Map();
+    if (workspaceRegister) compareCacheByWorkspace.set(workspaceRegister, cache);
+    return cache;
+  }, [workspaceRegister]);
+
+  function setCompareMode(show: boolean) {
+    if (show === compareMode) return;
+    const url = new URL(window.location.href);
+    if (show) url.searchParams.set('snapCompare', '1');
+    else url.searchParams.delete('snapCompare');
+    window.history.replaceState(null, '', url);
+  }
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 受控输入需要跟随 URL 外部变化
@@ -281,6 +303,7 @@ export function InventorySnapshotView({
           query={query}
           warehouses={warehouses}
           initialWarehouseId={warehouseId}
+          cache={compareCache}
           onOpenBatch={() => setCompareMode(false)}
         />
       ) : (

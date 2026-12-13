@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
+import { WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import type { LocalViewerIdentity } from '../client-pending';
 import { getInventoryPendingBindingCountAction } from '../server/actions';
-import { PendingBindingsPanel } from './pending-bindings-panel';
+import { PendingBindingsPanel, type PendingBindingsCache } from './pending-bindings-panel';
 import { InventorySuggestionReview } from './inventory-suggestion-review';
 
 /**
@@ -19,18 +20,22 @@ export function InventoryPendingEntry({
   autoOpen,
   viewer,
   pendingLocked,
+  batchVersion,
 }: {
   autoOpen: boolean;
   viewer: LocalViewerIdentity | null;
   pendingLocked: boolean;
+  batchVersion: string;
 }) {
   const router = useRouter();
+  const showingSavedView = useContext(WorkspaceReadRegistry)?.showingSavedView ?? false;
   const [refreshing, startRefresh] = useTransition();
   const autoOpenedRef = useRef(false);
   const [count, setCount] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   // 保存成功后按成功条数即时下调徽标（不整页刷新，避免弹窗被卸载、丢失当场结果）。
   const [removedCount, setRemovedCount] = useState(0);
+  const cache = useMemo<PendingBindingsCache>(() => new Map(), []);
   const displayCount = count === null ? null : Math.max(0, count - removedCount);
 
   /** 徽标数量：首屏渲染后再读，避免把队列读取塞进视图切换的关键路径。 */
@@ -56,14 +61,14 @@ export function InventoryPendingEntry({
   }, []);
 
   useEffect(() => {
-    const release = loadCount();
-    return release;
-  }, [loadCount]);
+    if (showingSavedView) return;
+    return loadCount();
+  }, [loadCount, showingSavedView]);
 
   // 只认首次挂载时的 pending=open：点击真实按钮打开弹窗后立即从地址栏移除该参数，
   // 关闭后不自动重开、刷新页面也不再重开；不改 PendingEntry（统一按钮）的既有逻辑。
   useEffect(() => {
-    if (!autoOpen || autoOpenedRef.current) return;
+    if (showingSavedView || !autoOpen || autoOpenedRef.current) return;
     autoOpenedRef.current = true;
     const trigger = document.querySelector<HTMLButtonElement>('[data-testid="inventory-pending-open"]');
     if (!trigger) return;
@@ -77,7 +82,7 @@ export function InventoryPendingEntry({
     } catch {
       /* 地址清理失败不影响已打开的弹窗。 */
     }
-  }, [autoOpen]);
+  }, [autoOpen, showingSavedView]);
 
   return (
     <PendingEntry
@@ -96,6 +101,8 @@ export function InventoryPendingEntry({
           <PendingBindingsPanel
             viewer={viewer}
             pendingLocked={pendingLocked}
+            cache={cache}
+            cacheKey={`${viewer?.actorId}:${viewer?.accountId}:${batchVersion}`}
             onClose={close}
             onSaved={(savedRows) => setRemovedCount((value) => value + savedRows)}
           />

@@ -5,6 +5,17 @@ import { buildPriceRows } from './feishu-price-reader';
 const headers = ['聚水潭内部货号', '成本价格', '产品图片', '调价时间'];
 
 describe('buildPriceRows', () => {
+  it('指明非法价格的飞书行，仍读取该行有效的图片', () => {
+    const read = buildPriceRows([
+      headers,
+      ['WM0101', '#REF!', { fileToken: 'image-a' }],
+      ['WM0102', '--'],
+    ], headers.length);
+
+    expect(read.invalidPrices).toEqual([{ code: 'WM0101', row: 2 }]);
+    expect(read.rows[0]).toMatchObject({ price: null, imageStatus: 'available' });
+  });
+
   it('同号多价仍会回传图片冲突以清除旧图，且不提交成本价', () => {
     const read = buildPriceRows([
       headers,

@@ -64,24 +64,10 @@
   border: 1px solid var(--ice-ui-line);
   border-radius: var(--ice-ui-radius);
   background: var(--ice-ui-surface);
-  animation: cardIn 200ms var(--ice-ui-ease-out) both;
 }
 
-/* 卡片入场只做一次 30ms 错峰淡入；reduced-motion 下关闭。 */
-.sourceCard[data-stagger='1'] {
-  animation-delay: 30ms;
-}
-
-@keyframes cardIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.sourceCardLoading {
+  min-height: 148px;
 }
 
 .cardHead {
@@ -976,7 +962,6 @@
     transition: none;
   }
 
-  .sourceCard,
   .drawerBackdrop {
     animation: none;
   }

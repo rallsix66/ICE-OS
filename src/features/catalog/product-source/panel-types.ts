@@ -15,6 +15,13 @@ export interface ProductSourceCountsDto {
   missing: number;
 }
 
+export interface ProductSourceSyncStatusDto {
+  lastReadAtDisplay: string | null;
+  appliedAtDisplay: string | null;
+  readFailed: boolean;
+  hasPendingSnapshot: boolean;
+}
+
 export interface ProductSourcePanelDto {
   source: {
     profileKey: string;

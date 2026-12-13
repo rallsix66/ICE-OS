@@ -58,7 +58,7 @@ export function IntegrationPanel({
           {isRest ? <>响应中的 <code>products</code> 数组按商品返回库存和货值。</> :
             <>通过 Streamable HTTP 调用 <code>get_product_inventory</code>，结果位于 <code>structuredContent.products</code>。</>}
         </p>
-        <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="接口数据权限表">
+        <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="接口数据权限表" data-workspace-scroll>
           <table className={styles.permissions}>
             <thead><tr><th scope="col">数据内容</th><th scope="col">返回字段</th><th scope="col">查看</th><th scope="col">货值</th><th scope="col">可读范围</th></tr></thead>
             <tbody>

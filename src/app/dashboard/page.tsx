@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
@@ -8,7 +9,6 @@ import { classifyReadFailure } from '@/features/inventory/model';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { BusinessOverviewPage } from '@/features/overview/components/business-overview-page';
 import { DomesticInventoryAlerts } from '@/features/overview/components/domestic-inventory-alerts';
-import { buildDomesticMonitor } from '@/features/overview/domestic-monitor';
 import { getBusinessOverviewData } from '@/features/overview/server/reads';
 import { MemberOverviewPage } from '@/features/member-overview/components/member-overview-page';
 import { getMemberOverviewSections } from '@/features/member-overview/server/reads';
@@ -31,7 +31,6 @@ export default async function DashboardHomePage() {
 
   const access = await getMyInventoryAccess().catch(() => null);
   const isAdmin = actor.roleName === 'admin' || access?.isAdmin === true;
-
   const domesticAlerts = isAdmin || access?.canViewDomesticInventory ? (
     <Suspense fallback={<p role="status">国内库存变动通知读取中…</p>}>
       <DomesticInventoryAlerts actorId={actor.id} admin={isAdmin} />
@@ -44,8 +43,6 @@ export default async function DashboardHomePage() {
         <MemberOverviewPage
           canViewInventory={false}
           canViewShipment={false}
-          inventory={{ data: null, error: null }}
-          shipment={{ data: null, error: null }}
           accessError="权限读取失败，暂时无法确认可查看的库存与物流范围；请刷新重试。"
         />
       );
@@ -54,29 +51,24 @@ export default async function DashboardHomePage() {
     const canViewShipment = access.canViewShipment && access.shipmentMarkets.length > 0;
     if (!access.canViewDomesticInventory && !canViewInventory && !canViewShipment) {
       return (
-        <MemberOverviewPage
-          canViewInventory={false}
-          canViewShipment={false}
-          inventory={{ data: null, error: null }}
-          shipment={{ data: null, error: null }}
-        />
+        <WorkspaceReadView moduleHref="/dashboard">
+          <MemberOverviewPage canViewInventory={false} canViewShipment={false} />
+        </WorkspaceReadView>
       );
     }
-    const [sections, domestic] = await Promise.all([
-      getMemberOverviewSections({ ...access, canViewInventory, canViewShipment }),
-      access.canViewDomesticInventory ? getInventoryDomesticSnapshot({ profileUserId: actor.id }) : null,
-    ]);
+    const identity = { profileUserId: actor.id };
+    const sections = getMemberOverviewSections(identity, { ...access, canViewInventory, canViewShipment });
+    const domestic = access.canViewDomesticInventory ? getInventoryDomesticSnapshot(identity) : null;
     return (
-      <MemberOverviewPage
-        canViewInventory={canViewInventory}
-        canViewShipment={canViewShipment}
-        domestic={domestic}
-        domesticAlerts={domesticAlerts}
-        domesticMonitor={domestic ? buildDomesticMonitor(domestic) : null}
-        inventory={sections.inventory}
-        shipment={sections.shipment}
-        risks={sections.risks}
-      />
+      <WorkspaceReadView moduleHref="/dashboard">
+        <MemberOverviewPage
+          canViewInventory={canViewInventory}
+          canViewShipment={canViewShipment}
+          domestic={domestic}
+          domesticAlerts={domesticAlerts}
+          sections={sections}
+        />
+      </WorkspaceReadView>
     );
   }
 
@@ -93,5 +85,9 @@ export default async function DashboardHomePage() {
     );
   }
 
-  return <BusinessOverviewPage data={data} domesticAlerts={domesticAlerts} />;
+  return (
+    <WorkspaceReadView moduleHref="/dashboard">
+      <BusinessOverviewPage data={data} domesticAlerts={domesticAlerts} />
+    </WorkspaceReadView>
+  );
 }

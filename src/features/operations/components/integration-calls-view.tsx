@@ -1,9 +1,13 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useContext, type ReactNode } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { IntegrationCallRecord } from '@/features/integrations/server/call-records';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, PageHeading, StatusDot } from '@/ui/ice-v4/data-surface';
+import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { callsHref, type CallsQuery } from '../integration-calls-query';
 import { formatOperationTime } from '../model';
@@ -49,6 +53,14 @@ export function IntegrationCallsView({
   query: CallsQuery;
   result: { rows: IntegrationCallRecord[]; hasNext: boolean } | null;
 }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const scope = useContext(WorkspaceReadRegistry)?.scope;
+  const lastSegment = pathname.split('/').at(-1);
+  const opened = result?.rows.find(({ id }) => id === lastSegment);
+  if (opened) {
+    return <IntegrationCallDetailView record={opened} returnHref={callsHref(query)} local />;
+  }
   const hasFilters = Boolean(query.protocol || query.outcome);
   return (
     <CallsFrame>
@@ -69,7 +81,7 @@ export function IntegrationCallsView({
               action={!hasFilters && query.page === 1 ? <ActionLink href={protocols.rest.managementHref}>去试查商品</ActionLink> : undefined}
             />
           ) : (
-            <div className={styles.listScroll} tabIndex={0} role="region" aria-label="接口调用列表">
+            <div className={styles.listScroll} tabIndex={0} role="region" aria-label="接口调用列表" data-workspace-scroll>
               <table className={styles.callTable}>
                 <thead>
                   <tr><th scope="col">调用时间</th><th scope="col">来源</th><th scope="col">接口</th><th scope="col">查询对象</th><th scope="col">结果</th><th scope="col">详情</th></tr>
@@ -82,7 +94,23 @@ export function IntegrationCallsView({
                       <td>{protocols[record.protocol].label}</td>
                       <td>{record.iceCode ?? (record.page === null ? '—' : `商品列表 · 第 ${record.page} 页`)}</td>
                       <td><CallOutcome record={record} /></td>
-                      <td><ActionLink href={callsHref(query, query.page, record.id)}>查看详情</ActionLink></td>
+                      <td>
+                        <ActionLink
+                          href={callsHref(query, query.page, record.id)}
+                          prefetch={false}
+                          onNavigate={(event) => {
+                            if (!scope) return;
+                            event.preventDefault();
+                            const from = window.location.href;
+                            const href = callsHref(query, query.page, record.id);
+                            void verifyWorkspaceReadScope(scope).then((same) => {
+                              if (window.location.href !== from) return;
+                              if (same) window.history.pushState({ iceIntegrationDetail: true }, '', href);
+                              else router.push(href);
+                            });
+                          }}
+                        >查看详情</ActionLink>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -109,14 +137,24 @@ export function IntegrationCallsView({
 export function IntegrationCallDetailView({
   record,
   returnHref,
+  local = false,
 }: {
   record: IntegrationCallRecord | null | undefined;
   returnHref: string;
+  local?: boolean;
 }) {
   const endpoint = record && protocols[record.protocol];
   return (
     <CallsFrame>
-      <div><ActionLink href={returnHref}><ChevronLeft size={14} aria-hidden />返回接口调用</ActionLink></div>
+      <div>
+        <ActionLink href={returnHref} onNavigate={local ? (event) => {
+          if (window.history.state?.iceIntegrationDetail !== true) return;
+          event.preventDefault();
+          window.history.back();
+        } : undefined}>
+          <ChevronLeft size={14} aria-hidden />返回接口调用
+        </ActionLink>
+      </div>
       {record && endpoint ? (
         <section className={styles.callDetail} aria-labelledby="call-detail-title" data-testid="integration-call-detail">
           <header className={styles.callDetailHeader}>

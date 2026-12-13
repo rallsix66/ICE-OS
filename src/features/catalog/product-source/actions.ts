@@ -12,6 +12,7 @@ import {
   getProductSourcePanel,
   overrideProductSourceField,
   readProductSourceNow,
+  updateProductSourceNow,
   refreshProductSourceSnapshot,
   resolveProductSourceIssueById,
   restoreDuplicateSourceDecision,
@@ -23,6 +24,8 @@ import {
 const KNOWN_ERRORS: Record<string, string> = {
   CATALOG_FORBIDDEN: '当前账户无权处理商品来源更新。',
   CATALOG_UNAVAILABLE: '商品来源更新仅在独立本地平台模式中可用。',
+  CATALOG_ISOLATED_RUN_REQUIRED: '商品来源取证实例没有配置正确，请管理员核对实例编号后重试。',
+  CATALOG_EVIDENCE_ROOT_MISMATCH: '商品来源取证目录配置不一致，请管理员核对实例目录后重试。',
   CATALOG_REVISION_CONFLICT: '商品资料版本已变化，本项未覆盖；请刷新后重新核对。',
   CATALOG_REQUEST_CONFLICT: '请求编号已用于另一项来源操作，请核对原请求。',
   CATALOG_REQUEST_OUTCOME_UNKNOWN: '提交结果暂未确认。请保留原请求编号核对状态，勿创建新请求重复操作。',
@@ -93,6 +96,15 @@ export async function refreshProductSourceAction(input: unknown) {
 /** 手动真实读取飞书来源（只读飞书 + 只生成待应用快照，不写商品）。 */
 export async function readProductSourceNowAction() {
   return perform(() => readProductSourceNow());
+}
+
+export async function updateProductSourceNowAction(input: unknown) {
+  const result = await perform(() => updateProductSourceNow(input), true);
+  if (result.data?.completed) {
+    revalidatePath('/dashboard/sync');
+    revalidatePath('/dashboard/in-transit');
+  }
+  return result;
 }
 
 export async function applyProductSourceAction(input: unknown) {

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { IntegrationCallsView } from '@/features/operations/components/integration-calls-view';
 import { parseIntegrationCallsQuery } from '@/features/operations/integration-calls-query';
 import { OperationsUnavailable } from '@/features/operations/components/operations-view';
@@ -25,5 +26,6 @@ export default async function IntegrationCallsPage({
     offset: (query.page - 1) * OPERATION_PAGE_SIZE,
   }).catch(() => null);
 
-  return <IntegrationCallsView query={query} result={result} />;
+  const view = <IntegrationCallsView query={query} result={result} />;
+  return result ? <WorkspaceReadView moduleHref="/dashboard/operations">{view}</WorkspaceReadView> : view;
 }

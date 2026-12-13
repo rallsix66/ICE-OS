@@ -1,10 +1,11 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Braces, ChevronDown, Copy } from 'lucide-react';
 import { runIntegrationTrial } from '@/features/integrations/server/trial-action';
 import surface from '@/ui/ice-v4/data-surface.module.css';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import styles from './integration.module.css';
 
 const countFormat = new Intl.NumberFormat('zh-CN');
@@ -43,6 +44,9 @@ export function IntegrationTrial({ protocol, enabled }: { protocol: 'rest' | 'mc
   const [page, setPage] = useState('1');
   const isRest = protocol === 'rest';
   const { result, error, recordId } = state;
+  useEffect(() => {
+    if (recordId) invalidateWorkspaceReadViews('/dashboard/operations');
+  }, [recordId]);
 
   return (
     <section className={styles.card} aria-labelledby="integration-trial-heading">

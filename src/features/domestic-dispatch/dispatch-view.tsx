@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
 import { searchDispatchProducts, updateDispatch, updateDispatchRoute } from './server/actions';
 import type { AttachmentKind, Difference, DispatchData, DispatchOrder, OrderLine, Product, Route } from './server/orders';
@@ -118,7 +119,10 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
 
   async function change(url: string, init: RequestInit) {
     const response = await fetch(url, init);
-    if (response.ok) return true;
+    if (response.ok) {
+      invalidateWorkspaceReadViews('/dashboard/domestic-dispatch');
+      return true;
+    }
     const result = await response.json() as { error?: string };
     onError(result.error ?? '附件操作失败。');
     return false;
@@ -367,7 +371,10 @@ function RouteDirectory({ routes }: { routes: Route[] }) {
             ...Object.fromEntries(f), id: route?.id, enabled: f.has('enabled'), mark_rule_json: { text: f.get('mark') },
           });
           if (result.error) setError(result.error);
-          else setEditing(null);
+          else {
+            invalidateWorkspaceReadViews('/dashboard/domestic-dispatch');
+            setEditing(null);
+          }
         });
       }}>
         <div className={styles.grid}>
@@ -413,9 +420,14 @@ export function DispatchView({ data }: { data: DispatchData }) {
   }
 
   function saved(intent: string, id: string) {
+    if (intent === 'archive') {
+      invalidateWorkspaceReadViews('/dashboard/domestic-dispatch', '/dashboard/in-transit', '/dashboard/inventory', '/dashboard');
+    } else {
+      invalidateWorkspaceReadViews('/dashboard/domestic-dispatch');
+    }
     const nextTab = intent === 'create' || intent === 'return' ? 'pending'
       : intent === 'send' ? 'warehouse' : intent === 'archive' ? 'archived' : tab;
-    show(nextTab, id);
+    if (nextTab !== tab || id !== selected) show(nextTab, id);
   }
 
   return <div className={styles.workspace}>

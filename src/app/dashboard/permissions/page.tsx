@@ -5,6 +5,7 @@ import { RoleManager } from '@/features/access/components/role-manager';
 import { AccessDeniedPanel } from '@/features/access/components/denied';
 import { getAccessRoles } from '@/features/access/server/reads';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import styles from '@/features/access/components/access.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,7 @@ export default async function PermissionsRolesPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <WorkspaceReadView moduleHref="/dashboard/permissions"><div className={styles.page}>
       <PageHeading title="权限设置" />
       <nav className={styles.tabs} aria-label="权限设置页签">
         <Link className={`${styles.tab} ${styles.tabActive}`} href="/dashboard/permissions" aria-current="page">
@@ -31,6 +32,6 @@ export default async function PermissionsRolesPage() {
         <Link className={styles.tab} href="/dashboard/permissions/accounts">账号管理</Link>
       </nav>
       <RoleManager roles={roles} accountsHref="/dashboard/permissions/accounts" />
-    </div>
+    </div></WorkspaceReadView>
   );
 }
