@@ -1052,6 +1052,7 @@ export function normalizeWarehouseRows(raw: unknown): InventoryWarehouseRowsDto 
   const countsRaw = asRecord(pick(record, 'counts'));
   const counted = (status: InventoryWarehouseRowStatus): number => rows.filter((row) => row.status === status).length;
   return {
+    ...(record.paged === true ? { paged: true } : {}),
     total: asIntOrNull(pick(record, 'total')) ?? rows.length,
     offset: asIntOrNull(pick(record, 'offset')) ?? 0,
     limit: asIntOrNull(pick(record, 'limit')) ?? rows.length,

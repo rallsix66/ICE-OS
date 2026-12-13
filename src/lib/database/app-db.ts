@@ -66,20 +66,25 @@ export async function withReadOnlyAppDb<T>(
     } else {
       await client.query(`SELECT set_config('request.jwt.claim.sub', '', true)`);
     }
-    const evidenceRow = (await client.query<{
-      backend_pid: number;
-      current_user: string;
-      transaction_read_only: string;
-    }>(`SELECT pg_backend_pid() AS backend_pid, current_user, current_setting('transaction_read_only') AS transaction_read_only`)).rows[0]!;
-    if (evidenceRow.transaction_read_only !== 'on') {
-      throw new Error('APP_DB_READ_ONLY_NOT_ACTIVE');
+    let result: T;
+    if (fn.length >= 2) {
+      const evidenceRow = (await client.query<{
+        backend_pid: number;
+        current_user: string;
+        transaction_read_only: string;
+      }>(`SELECT pg_backend_pid() AS backend_pid, current_user, current_setting('transaction_read_only') AS transaction_read_only`)).rows[0]!;
+      if (evidenceRow.transaction_read_only !== 'on') {
+        throw new Error('APP_DB_READ_ONLY_NOT_ACTIVE');
+      }
+      const evidence: ReadOnlyDbSessionEvidence = {
+        backendPid: evidenceRow.backend_pid,
+        currentUser: evidenceRow.current_user,
+        transactionReadOnly: evidenceRow.transaction_read_only,
+      };
+      result = await fn(client, evidence);
+    } else {
+      result = await (fn as (client: PoolClient) => Promise<T>)(client);
     }
-    const evidence: ReadOnlyDbSessionEvidence = {
-      backendPid: evidenceRow.backend_pid,
-      currentUser: evidenceRow.current_user,
-      transactionReadOnly: evidenceRow.transaction_read_only,
-    };
-    const result = await fn(client, evidence);
     await client.query('ROLLBACK');
     return result;
   } catch (error) {

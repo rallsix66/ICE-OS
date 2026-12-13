@@ -15,7 +15,7 @@ import {
 import { runStatusDisplay } from '@/features/inventory/model';
 import type { PendingBindingsReadResult } from '@/features/inventory/pending-bindings';
 import { getShipmentGroupingReviews, getShipmentHomeSummary, getShipmentSourceStatus } from '@/features/shipment/server/reads';
-import type { InventoryProductSummaryRowDto, InventoryWarehouseReadStateV2Dto } from '@/features/inventory/types';
+import type { InventoryWarehouseReadStateV2Dto } from '@/features/inventory/types';
 import type { ShipmentGroupingReviewsDto, ShipmentSourceStatusDto } from '@/features/shipment/types';
 import { aggregateHome, type HomeAggregateResult } from '../aggregate';
 import { buildDomesticMonitor, type DomesticMonitor } from '../domestic-monitor';
@@ -63,23 +63,19 @@ export interface HomePendingData {
 }
 
 async function loadAllProductSummary(identity: Awaited<ReturnType<typeof requireInventoryAdmin>>) {
-  const rows: InventoryProductSummaryRowDto[] = [];
-  let total = 0;
-  let unmappedOverseasRows = 0;
-  for (let page = 0; page < PRODUCT_PAGE_MAX; page += 1) {
-    const dto = await getInventoryProductSummary(identity, {
-      q: '',
-      warehouse: 'all',
-      market: 'all',
-      limit: PRODUCT_PAGE_LIMIT,
-      offset: page * PRODUCT_PAGE_LIMIT,
-    });
-    total = dto.total;
-    unmappedOverseasRows = dto.unmappedOverseasRows;
-    rows.push(...dto.rows);
-    if (rows.length >= total || dto.rows.length === 0) break;
-  }
-  return { rows, total, unmappedOverseasRows };
+  const readPage = (page: number) => getInventoryProductSummary(identity, {
+    q: '',
+    warehouse: 'all',
+    market: 'all',
+    limit: PRODUCT_PAGE_LIMIT,
+    offset: page * PRODUCT_PAGE_LIMIT,
+  });
+  const first = await readPage(0);
+  if (first.total <= PRODUCT_PAGE_LIMIT || first.rows.length === 0) return first;
+  const pageCount = Math.min(PRODUCT_PAGE_MAX, Math.ceil(first.total / PRODUCT_PAGE_LIMIT));
+  const remaining = await Promise.all(Array.from({ length: pageCount - 1 }, (_, i) => readPage(i + 1)));
+  const { total, unmappedOverseasRows } = remaining.at(-1) ?? first;
+  return { rows: first.rows.concat(...remaining.map((page) => page.rows)), total, unmappedOverseasRows };
 }
 
 /** 逐仓最近观测时间（优先观测时间，其次最近成功）。 */
@@ -339,7 +335,7 @@ export async function getBusinessOverviewData({ includeDetails = false } = {}): 
   const mainReads = Promise.allSettled([
     getInventoryDomesticSnapshot(identity),
     getInventoryWarehouseStates(identity),
-    getShipmentHomeSummary(),
+    getShipmentHomeSummary(costRead),
     getShipmentSourceStatus(),
     costRead,
   ]);

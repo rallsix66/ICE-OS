@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 
 import { getCurrentActiveUser, requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
 import { notFound, redirect } from 'next/navigation';
@@ -153,7 +154,11 @@ export async function getMyInventoryAccess(): Promise<MyInventoryAccessDto | nul
 }
 
 export async function getInventoryAccessForIdentity(identity: DbIdentity): Promise<MyInventoryAccessDto | null> {
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_my_inventory_access', []);
+  return readInventoryAccess(identity.profileUserId);
+}
+
+const readInventoryAccess = cache(async (profileUserId: string): Promise<MyInventoryAccessDto | null> => {
+  const raw = await callReadRpc<unknown>({ profileUserId }, 'catalog.read_my_inventory_access', []);
   const row = asRecord(raw);
   if (!bool(row.signedIn)) return null;
   return {
@@ -174,7 +179,7 @@ export async function getInventoryAccessForIdentity(identity: DbIdentity): Promi
     }).filter((warehouse) => warehouse.id.length > 0),
     shipmentMarkets: asArray(row.shipmentMarkets).map((entry) => text(entry)).filter(Boolean),
   };
-}
+});
 
 export async function getAccessRoles(): Promise<AccessRoleDto[]> {
   const identity = await requireAccessAdmin();

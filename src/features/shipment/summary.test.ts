@@ -7,6 +7,7 @@ import {
   buildShipmentTicketValue,
   buildShipmentValueMarketDetails,
   buildShipmentValueOverview,
+  buildShipmentValuePageSummary,
   type ShipmentMarketSummarySource,
   type ShipmentMarketSummarySourceItem,
 } from './summary';
@@ -441,6 +442,16 @@ describe('货值汇总：按市场就地展开（第十七轮）', () => {
     expect(unknown.itemCount).toBe(1);
     // 没有该市场的数据时返回空汇总，不伪造其它市场数据
     expect(buildShipmentMarketSummaryFor(src, cards, '菲律宾').itemCount).toBe(0);
+  });
+
+  it.each(['all', '泰国', '__unknown__', '菲律宾'])('汇总页复用分组后保持市场 %s 的口径', (market) => {
+    const src = multiMarketSource();
+    const page = buildShipmentValuePageSummary(src, cards, market);
+    expect(page.overview).toEqual(buildShipmentValueOverview(src, cards));
+    expect(page.markets).toEqual(buildShipmentValueMarketDetails(src, cards));
+    expect(page.selected).toEqual(
+      market === 'all' ? null : buildShipmentMarketSummaryFor(src, cards, market),
+    );
   });
 
   it('同市场同品名建议：只给未关联明细、按次数与货号排序、最多 3 个', () => {

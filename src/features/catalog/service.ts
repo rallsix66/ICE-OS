@@ -111,14 +111,9 @@ export async function getCatalogListPage({
 }: CatalogListQuery = { q: '', warehouse: 'all', page: 1, sort: null }) {
   const identity = await requireCatalogAdmin();
   const amountAllowed = await requireCatalogAdmin('amount:read').then(() => true).catch(() => false);
-  let items: Awaited<ReturnType<typeof catalogRepository.listItemFacts>>;
-  try {
-    items = await catalogRepository.listItemFacts(identity, { baselinePublishedOnly: true });
-  } catch (error) {
-    return catalogListFailure(error, amountAllowed);
-  }
   const auxiliaryErrors: string[] = [];
-  const [sourceSearchTokens, bsNotCreatedIds, financials, inventoryRead, basisHash] = await Promise.all([
+  const reads = await Promise.all([
+    catalogRepository.listItemFacts(identity, { baselinePublishedOnly: true }),
     q ? catalogRepository.sourceSearchTokensByItem(identity).catch(() => {
       auxiliaryErrors.push('已确认来源 SKU 检索索引读取失败；主资料仍可用，来源 SKU 搜索可能不完整。');
       return new Map<string, string[]>();
@@ -133,7 +128,9 @@ export async function getCatalogListPage({
       (error: unknown) => ({ ok: false as const, error }),
     ),
     basisDocumentSha256().catch(() => null),
-  ]);
+  ]).catch((error: unknown) => catalogListFailure(error, amountAllowed));
+  if ('itemsLoadFailed' in reads) return reads;
+  const [items, sourceSearchTokens, bsNotCreatedIds, financials, inventoryRead, basisHash] = reads;
   const query = q.toLowerCase();
   const filtered = query ? items.filter((item) => {
     const englishName = observedText(item.fields.englishName) ?? '';
@@ -416,23 +413,19 @@ export async function getCatalogDetail(itemId: string, options: { revision?: num
 }
 
 export async function getCatalogDetailView(itemId: string, warehouse?: string) {
-  const core = await getCatalogDetailCore(itemId);
-  let bsSample: Awaited<ReturnType<typeof getCatalogItemBsSample>> | null = null;
-  let bsSampleError: CatalogDisplayReadError | null = null;
-  if (!core.historical) {
-    try {
-      bsSample = await getCatalogItemBsSample(itemId, warehouse);
-    } catch (error) {
-      bsSampleError = error instanceof CatalogDisplayReadError
-        ? error
-        : new CatalogDisplayReadError('read_failed', 'BigSeller 库存读取失败', error);
-    }
-  }
-  return {
-    ...core,
-    bsSample,
-    bsSampleError: bsSampleError ? { code: bsSampleError.code, message: bsSampleError.message } : null,
-  };
+  const [core, inventory] = await Promise.all([
+    getCatalogDetailCore(itemId),
+    getCatalogItemBsSample(itemId, warehouse).then(
+      (bsSample) => ({ bsSample, bsSampleError: null }),
+      (error: unknown) => {
+        const readError = error instanceof CatalogDisplayReadError
+          ? error
+          : new CatalogDisplayReadError('read_failed', 'BigSeller 库存读取失败', error);
+        return { bsSample: null, bsSampleError: { code: readError.code, message: readError.message } };
+      },
+    ),
+  ]);
+  return { ...core, ...inventory };
 }
 
 export async function prepareCatalogBaseline() {

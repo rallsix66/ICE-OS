@@ -749,6 +749,8 @@ export interface InventoryWarehouseReadStateV2Dto {
 }
 
 export interface InventoryWarehouseRowsDto {
+  /** True when the database applied the same default ordering and selected a page. */
+  paged?: boolean;
   total: number;
   offset: number;
   limit: number;

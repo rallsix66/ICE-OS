@@ -13,7 +13,7 @@ export function getP002AppPool(): Pool {
     appPool = new Pool({
       connectionString: config.appDatabaseUrl,
       max: config.poolMax,
-      idleTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
     });
   }
@@ -26,7 +26,7 @@ export function getP002SyncPool(): Pool {
     syncPool = new Pool({
       connectionString: config.syncDatabaseUrl,
       max: Math.min(config.poolMax, 5),
-      idleTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
     });
   }

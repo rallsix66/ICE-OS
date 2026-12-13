@@ -645,11 +645,13 @@ export const catalogRepository = {
     }).filter((warehouse) => warehouse.warehouseId && warehouse.name);
   },
   /** 商品库存详情（同一 effective-row 读模型，与库存页一致）。 */
-  async inventoryItemDetail(identity: DbIdentity, itemId: string, warehouseId: string | null, allWarehouses = false): Promise<unknown | null> {
+  async inventoryItemDetail(identity: DbIdentity, itemId: string, warehouseId: string | null): Promise<unknown | null> {
     return withReadOnlyAppDb(identity, async (c) => {
+      // 商品库只展示当前库存。旧库仍会返回原来的历史字段，也可照常读取。
+      await c.query("SELECT set_config('catalog.skip_inventory_item_history', 'on', true)");
       const { rows } = await c.query<{ result: unknown }>(
-        'SELECT catalog.read_inventory_item($1,$2,$3,$4) AS result',
-        [itemId, warehouseId, null, allWarehouses],
+        'SELECT catalog.read_inventory_item($1,$2,NULL,false) AS result',
+        [itemId, warehouseId],
       );
       return rows[0]?.result ?? null;
     });

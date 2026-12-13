@@ -25,7 +25,7 @@ export function getP002BetterAuth(): P002Auth {
   authPool = new Pool({
     connectionString: config.authDatabaseUrl,
     max: 5,
-    idleTimeoutMillis: 5_000,
+    idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
   });
 

@@ -229,6 +229,16 @@ const DEPENDENT_SQL = [
     requiresFunctions: ['catalog.is_admin()'],
   },
   {
+    path: 'db/catalog/067_inventory_item_optional_history.sql',
+    requires: [],
+    requiresFunctions: ['catalog.read_inventory_item(uuid,text,text,boolean)'],
+  },
+  {
+    path: 'db/catalog/068_inventory_workspace_reads.sql',
+    requires: [],
+    requiresFunctions: ['catalog.read_inventory_warehouse_rows(text,text,text)', 'catalog.read_shipment_market_summary_v2(text)'],
+  },
+  {
     path: 'db/catalog/069_phone_auth_and_scm_roles.sql',
     requires: ['p0_02_auth.user', 'catalog.account_access_market'],
     requiresFunctions: ['catalog.access_role_json(catalog.access_role)', 'catalog.read_access_account(uuid)'],

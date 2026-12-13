@@ -196,6 +196,8 @@ async function ensureSchema(owner, evidence) {
   const warehouseRowForecastsFile = 'db/catalog/064_warehouse_row_forecasts.sql';
   const shipmentDuplicateReviewsFile = 'db/catalog/065_shipment_duplicate_reviews.sql';
   const integrationCallsFile = 'db/catalog/066_integration_calls.sql';
+  const inventoryItemOptionalHistoryFile = 'db/catalog/067_inventory_item_optional_history.sql';
+  const inventoryWorkspaceReadsFile = 'db/catalog/068_inventory_workspace_reads.sql';
   const phoneAuthAndScmRolesFile = 'db/catalog/069_phone_auth_and_scm_roles.sql';
   const procurementFile = 'db/catalog/070_procurement_v1.sql';
   const domesticImportFile = 'db/catalog/071_domestic_jst_import_alerts.sql';
@@ -281,6 +283,8 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, warehouseRowForecastsFile));
   applied.push(await applySql(owner, shipmentDuplicateReviewsFile));
   applied.push(await applySql(owner, integrationCallsFile));
+  applied.push(await applySql(owner, inventoryItemOptionalHistoryFile));
+  applied.push(await applySql(owner, inventoryWorkspaceReadsFile));
   applied.push(await applySql(owner, phoneAuthAndScmRolesFile));
   applied.push(await applySql(owner, procurementFile));
   applied.push(await applySql(owner, domesticImportFile));
