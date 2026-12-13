@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>库存与货值流转 · ICEOS 交互示例</title>
+<style>
+  :root { color-scheme:light; --ink:#273244; --muted:#617086; --soft:#f6f8fb; --line:#dfe5ed; --brand:#485bc3; --violet:#6874da; --sea:#2b918a; --amber:#926016; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#f4f6f9; color:var(--ink); font:14px/1.55 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif; font-variant-numeric:tabular-nums; }
+  h1,h2,h3,p { margin:0; }
+  button,input,select { font:inherit; color:inherit; }
+  button { touch-action:manipulation; }
+  button:not(:disabled),select { cursor:pointer; }
+  button:focus-visible,select:focus-visible,input:focus-visible { outline:3px solid #7b8aeb; outline-offset:3px; }
+  button { border:none; background:none; }
+  [hidden] { display:none!important; }
+  .top { min-height:58px; background:#fff; border-bottom:1px solid var(--line); }
+  .top-inner,.main { max-width:1430px; margin:auto; padding:0 clamp(16px,3.5vw,54px); }
+  .top-inner,.bread,.account,.identity,.page-head,.pair,.id-line,.foot { display:flex; align-items:center; }
+  .top-inner { min-height:58px; justify-content:space-between; gap:18px; }
+  .bread,.account { gap:13px; }
+  .brand { font-size:20px; letter-spacing:-1.1px; font-weight:750; color:#222d47; }
+  .brand span { color:var(--brand); }
+  .bread small { color:var(--muted); border-left:1px solid var(--line); padding-left:14px; font-size:12px; }
+  .crumb,.account { color:var(--muted); font-size:12px; }
+  .crumb { display:inline-flex; align-items:center; gap:10px; }
+  .crumb i { color:#a6afbf; font-style:normal; }
+  .example { background:#eef0fc; color:#4857aa; font-size:11px; font-weight:650; border-radius:5px; padding:2px 7px; white-space:nowrap; }
+  .account .avatar { display:grid; place-items:center; width:28px; height:28px; background:#e7ecfb; color:#475ba7; border-radius:50%; font-weight:650; }
+  .main { padding-top:24px; padding-bottom:32px; }
+  .page-head { justify-content:space-between; margin:0 0 17px; gap:15px; }
+  h1 { font-size:clamp(23px,2.1vw,32px); font-weight:700; letter-spacing:-1px; }
+  .page-head p,.foot,.sub,.minor { color:var(--muted); font-size:12px; }
+  .page-head p { margin-top:4px; }
+  .filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px; padding:13px 17px; margin-bottom:18px; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:12px; }
+  .control { display:grid; gap:4px; color:var(--muted); font-size:11px; }
+  .control input,.control select,.preset { min-height:35px; border:1px solid #cdd6e3; border-radius:7px; background:white; padding:5px 9px; color:var(--ink); font-size:13px; }
+  .control select { min-width:118px; }
+  .control input { width:143px; }
+  .range { display:flex; align-items:end; gap:8px; }
+  .dash { margin-bottom:7px; color:#8995a5; }
+  .preset { color:var(--brand); background:#f5f6fd; border-color:#e0e4f6; }
+  .preset:hover { background:#eaeefa; }
+  .coverage { margin:0 0 7px auto; color:var(--muted); font-size:11px; }
+  .alert { border:1px solid #e5cf9c; background:#fff9ec; color:#79531b; border-radius:9px; padding:12px 15px; }
+  .workspace { display:grid; grid-template-columns:minmax(198px,24%) minmax(0,1fr); align-items:start; gap:16px; }
+  .catalog { overflow:hidden; }
+  .catalog-head,.detail-head,.section-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .catalog-head { padding:14px 15px; border-bottom:1px solid var(--line); }
+  .catalog-head h2,.section-head h3 { font-size:15px; font-weight:650; }
+  .count { color:var(--muted); font-size:11px; white-space:nowrap; }
+  .products { padding:5px; }
+  .product { display:block; width:100%; text-align:left; padding:11px 10px 12px; border:1px solid transparent; border-radius:7px; margin:2px 0; }
+  .product:hover { background:var(--soft); }
+  .product[aria-pressed=true] { background:#f0f2fd; border-color:#d7dcfb; }
+  .product-name { display:flex; align-items:center; justify-content:space-between; gap:7px; font-size:13px; font-weight:650; }
+  .product[aria-pressed=true] .product-name:after { content:"›"; color:var(--brand); font-size:17px; line-height:12px; }
+  .product .code { color:#758198; font-size:10px; }
+  .product-info { display:flex; gap:9px; margin-top:6px; flex-wrap:wrap; color:var(--muted); font-size:11px; }
+  .product-info strong { color:#43516a; font-weight:600; }
+  .product-info .warn { color:var(--amber); }
+  .detail { display:grid; gap:12px; min-width:0; }
+  .summary,.section { padding:16px 18px; }
+  .detail-head { margin-bottom:13px; flex-wrap:wrap; }
+  .detail-head h2 { font-size:19px; line-height:1.35; font-weight:680; }
+  .id-line { flex-wrap:wrap; gap:8px; }
+  .code { font:12px/1.5 Consolas,"Courier New",monospace; letter-spacing:.25px; overflow-wrap:anywhere; }
+  .id-line .code { color:#57677e; background:var(--soft); border-radius:4px; padding:1px 5px; }
+  .signal { color:#276e63; background:#e8f4ef; padding:3px 8px; border-radius:20px; font-size:11px; }
+  .signal.pending { color:var(--amber); background:#fff4d9; }
+  .cards { display:grid; grid-template-columns:1.18fr 1fr 1fr; gap:9px; }
+  .kpi { display:flex; flex-direction:column; align-items:stretch; text-align:left; padding:14px 13px 11px; border:1px solid #e2e7f2; border-radius:9px; min-width:0; }
+  .kpi:hover,.flow:hover,.chart-button:hover { outline:1px solid #7e8cbd; outline-offset:-2px; }
+  .kpi.total { color:white; background:#34427a; border-color:#34427a; }
+  .kpi.transit { background:#f2f3fc; }
+  .kpi.stock { background:#eff7f5; }
+  .label { display:flex; align-items:center; justify-content:space-between; gap:3px; font-size:12px; font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; vertical-align:1px; margin-right:5px; }
+  .dot.violet,.bar.violet { background:var(--violet); }
+  .dot.sea,.bar.sea { background:var(--sea); }
+  .link-arrow { font-size:12px; color:#6f7f94; font-weight:400; }
+  .total .link-arrow { color:#d4d9f6; }
+  .kpi b { font-weight:680; font-size:clamp(20px,2.55vw,36px); letter-spacing:-1px; line-height:1.35; margin:8px 0 2px; white-space:nowrap; }
+  .kpi small { color:#546279; font-size:11px; }
+  .total small { color:#e7eafb; }
+  .kpi .pending-amount { font-size:21px; }
+  .explain { margin-top:11px; font-size:12px; color:var(--muted); }
+  .section-head { margin-bottom:12px; flex-wrap:wrap; }
+  .flows { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .flow { display:block; text-align:left; padding:10px 12px; }
+  .flow + .flow { border-left:1px solid var(--line); }
+  .flow b { font-size:21px; font-weight:650; }
+  .flow b small { font-size:11px; font-weight:500; padding-left:3px; }
+  .flow .money { display:block; color:var(--muted); font-size:11px; }
+  .flow .label { color:var(--muted); font-weight:500; }
+  .basis { color:var(--muted); font-size:12px; margin-top:11px; }
+  .basis + .basis { margin-top:3px; }
+  .basis strong { color:#46566c; }
+  .legend { display:flex; flex-wrap:wrap; gap:11px; font-size:11px; color:var(--muted); }
+  .chart { display:flex; gap:5px; }
+  .chart-button { flex:1 1 0; min-width:0; text-align:center; border-radius:5px; padding:3px 1px 0; }
+  .bars { display:flex; align-items:end; justify-content:center; gap:3px; height:61px; border-bottom:1px solid var(--line); }
+  .bar { width:clamp(5px,1.5vw,20px); min-height:0; max-height:100%; border-radius:3px 3px 0 0; }
+  .tick { color:var(--muted); font-size:10px; }
+  .foot { margin-top:14px; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  dialog { width:min(660px,calc(100% - 24px)); max-height:82vh; overflow:auto; border:1px solid #dae0e9; border-radius:14px; padding:0; color:var(--ink); box-shadow:0 24px 95px #18244640; }
+  dialog::backdrop { background:#1d263e60; }
+  .modal-head { position:sticky; top:0; background:white; display:flex; align-items:start; justify-content:space-between; gap:12px; padding:17px 20px; border-bottom:1px solid var(--line); }
+  .modal-head h2 { font-size:18px; }
+  .close { background:var(--soft); border:1px solid var(--line); border-radius:6px; padding:4px 10px; white-space:nowrap; }
+  .modal-body { padding:18px 20px; }
+  .modal-body p + p,.modal-body .record + .record { margin-top:9px; }
+  .record { padding:10px 12px; border:1px solid var(--line); border-radius:7px; background:#fafbfd; }
+  .record h3 { font-size:13px; margin-bottom:3px; }
+  .record p { color:var(--muted); font-size:12px; }
+  .record p.warn { color:var(--amber); }
+  @media (max-width:960px) { .workspace { grid-template-columns:180px minmax(0,1fr); gap:9px; } .main,.top-inner { padding-left:15px; padding-right:15px; } .summary,.section { padding:13px; } }
+  @media (max-width:780px) { .workspace { grid-template-columns:minmax(0,1fr); } .products { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; } .product { margin:0; } .catalog-head { padding:8px 13px; } .coverage { width:100%; margin:0; } .crumb { display:none; } }
+  @media (max-width:540px) { .main { padding-top:15px; } .top-inner { gap:8px; } .bread,.account { gap:6px; } .bread small { display:none; } .account { font-size:10px; } .products { grid-template-columns:1fr; } .product { display:grid; grid-template-columns:1fr auto; padding:7px 8px; } .product .code { grid-column:1; } .product-info { grid-column:2; grid-row:1/3; align-self:center; flex-direction:column; gap:0; text-align:right; margin:0; } .cards { grid-template-columns:1fr 1fr; } .kpi.total { grid-column:1/-1; } .kpi { padding:10px; } .kpi b { margin:2px 0; } .flows { grid-template-columns:1fr; } .flow + .flow { border-left:0; border-top:1px solid var(--line); } .flow { display:grid; grid-template-columns:1.5fr 1fr 1fr; align-items:center; } .flow b,.flow .money { text-align:right; } .flow .link-arrow { display:none; } .control input { width:126px; } .filters { padding:10px; } .example { font-size:10px; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-inner">
+  <div class="bread"><strong class="brand">ICE<span>OS</span></strong><small>经营工作台</small><span class="crumb">经营总览 <i>›</i> 库存与货值流转</span></div>
+  <div class="account"><span class="example">离线示例</span><span class="avatar" aria-hidden="true">经</span><span>市场负责人 · 可看两类货值</span></div>
+</div></header>
+<main class="main">
+  <div class="page-head"><div><h1>库存与货值流转</h1><p>按实际目的市场追踪货号的发运、确认上架和海外仓库存。</p></div></div>
+  <section class="panel filters" aria-label="筛选">
+    <label class="control">目的市场<select id="market"><option value="VN">越南</option><option value="TH">泰国</option></select></label>
+    <div class="range"><label class="control">开始日期<input id="start" type="date" min="2026-11-01" max="2026-11-07" value="2026-11-01"></label><span class="dash" aria-hidden="true">—</span><label class="control">结束日期<input id="end" type="date" min="2026-11-01" max="2026-11-07" value="2026-11-07"></label></div>
+    <button type="button" class="preset" id="week">示例全周</button>
+    <span class="coverage">示例覆盖 2026 年 11 月 1–7 日 · 北京时间</span>
+  </section>
+  <p class="alert" role="status" id="error" hidden></p>
+  <div id="workspace" class="workspace">
+    <aside class="panel catalog" aria-label="当前市场可查看的货号">
+      <div class="catalog-head"><h2 id="market-heading"></h2><span id="count" class="count"></span></div>
+      <div class="products" id="products"></div>
+    </aside>
+    <div class="detail">
+      <section class="panel summary" aria-label="所选货号期末余额">
+        <div class="detail-head"><div><div class="id-line"><h2 id="product-title"></h2><span class="code" id="product-code"></span></div><p id="detail-dates" class="minor"></p></div><span id="signal" class="signal"></span></div>
+        <div class="cards" id="cards"></div><p class="explain" id="end-note"></p>
+      </section>
+      <section class="panel section" aria-label="期间流动">
+        <div class="section-head"><h3>期间流动</h3><span class="sub">按所选日期累计</span></div>
+        <div class="flows" id="flows"></div><p id="transit-balance" class="basis"></p><p id="balance" class="basis"></p>
+      </section>
+      <section class="panel section" aria-label="每日结存">
+        <div class="section-head"><h3>每日结存</h3><span class="legend"><span><i class="dot violet"></i>在途</span><span><i class="dot sea"></i>在仓实物</span><span>单位 · 瓶</span></span></div>
+        <div id="chart" class="chart"></div><p class="basis">选择日期可查看当天的货票余额和仓库快照。</p>
+      </section>
+    </div>
+  </div>
+  <footer class="foot"><span>示例货号、金额及业务记录均为虚构。</span><span>金额单位 · 人民币元</span></footer>
+</main>
+<dialog id="drill" aria-labelledby="drill-title"><div class="modal-head"><div><h2 id="drill-title"></h2><p class="minor" id="drill-sub"></p></div><button type="button" class="close" id="close">关闭</button></div><div class="modal-body" id="drill-body"></div></dialog>
+<script>
+  'use strict';
+  const days = ['2026-10-31','2026-11-01','2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-07'];
+  const markets = {VN:'越南', TH:'泰国'};
+  const products = {
+    'DEMO-T01': { name:'爽肤水（泰文版）', price:20 },
+    'DEMO-S01': { name:'爽肤水', price:20 },
+    'DEMO-A01': { name:'痘痘精华液', price:25 }
+  };
+  // 每个仓的第 0 项是窗口开始前的期初观测。各项均为实物数量，available 为可售实数。
+  const samples = {
+    VN: {
+      'DEMO-T01': {
+        warehouse:'越南一号仓', observed:[300,290,470,455,450,925,880,850], available:[285,275,460,445,440,910,865,840],
+        tickets:[
+          { ticket:'VN-T-A', inbound:'VN-IN-101', sent:'2026-10-29', qty:200, receipts:[{day:2, businessDate:'2026-11-02', qty:200, proof:'VN-R-201', postedAt:'2026-11-02 16:35'}] },
+          { ticket:'VN-T-B', inbound:'VN-IN-102', sent:'2026-11-03', qty:1000, receipts:[{day:5, businessDate:null, qty:500, proof:'VN-R-205', postedAt:'2026-11-05 17:20'}] }
+        ]
+      },
+      'DEMO-S01': {
+        warehouse:'越南一号仓', observed:[190,185,180,176,170,166,260,251], available:[185,180,175,171,165,161,255,246],
+        tickets:[{ ticket:'VN-S-A', inbound:'VN-IN-103', sent:'2026-11-02', qty:200, receipts:[{day:6, businessDate:null, qty:100, proof:null, postedAt:null}] }]
+      },
+      'DEMO-A01': {
+        warehouse:'越南一号仓', observed:[30,30,28,28,26,25,65,62], available:[28,28,26,26,24,23,63,60],
+        tickets:[{ticket:'VN-A-A', inbound:'VN-IN-104', sent:'2026-11-01', qty:40, receipts:[{day:6, businessDate:'2026-11-06', qty:40, proof:'VN-R-206', postedAt:'2026-11-06 18:10'}]}]
+      }
+    },
+    TH: {
+      'DEMO-T01': {
+        warehouse:'泰国一号仓', observed:[370,360,350,345,480,471,459,450], available:[360,350,340,335,470,461,449,440],
+        tickets:[{ticket:'TH-T-A', inbound:'TH-IN-103', sent:'2026-10-30', qty:140, receipts:[{day:4, businessDate:'2026-11-04', qty:140, proof:'TH-R-204', postedAt:'2026-11-04 18:00'}]}, {ticket:'TH-T-B', inbound:'TH-IN-104', sent:'2026-11-06', qty:300, receipts:[]}]
+      },
+      'DEMO-A01': {
+        warehouse:'泰国一号仓', observed:[100,97,91,83,78,74,163,161], available:[96,93,87,79,74,70,159,157],
+        tickets:[{ticket:'TH-A-A', inbound:'TH-IN-105', sent:'2026-11-05', qty:100, receipts:[{day:6, businessDate:'2026-11-06', qty:90, proof:'TH-R-206', postedAt:'2026-11-06 17:05'}]}]
+      }
+    }
+  };
+  const byId = id => document.getElementById(id);
+  const number = value => new Intl.NumberFormat('zh-CN').format(value);
+  const money = value => (value < 0 ? '−¥' : '¥') + number(Math.abs(value));
+  const signed = value => (value > 0 ? '+' : value < 0 ? '−' : '') + number(Math.abs(value));
+  const shortDate = date => Number(date.slice(5,7)) + '/' + Number(date.slice(8));
+  let market = 'VN', code = 'DEMO-T01', start = 1, end = 7;
+  function remaining(ticket, day) {
+    if (ticket.sent > days[day]) return 0;
+    return ticket.qty - ticket.receipts.filter(row => row.day <= day).reduce((sum,row) => sum + row.qty, 0);
+  }
+  function aggregate(sample, first, last) {
+    let openingTransit = 0, closingTransit = 0, sent = 0, received = 0;
+    let pendingAtStart = false, pendingAtEnd = false;
+    for (const ticket of sample.tickets) {
+      openingTransit += remaining(ticket, first - 1);
+      closingTransit += remaining(ticket, last);
+      if (ticket.sent >= days[first] && ticket.sent <= days[last]) sent += ticket.qty;
+      for (const receipt of ticket.receipts) {
+        if (receipt.day >= first && receipt.day <= last) received += receipt.qty;
+        if (!receipt.proof && receipt.day < first) pendingAtStart = true;
+        if (!receipt.proof && receipt.day <= last) pendingAtEnd = true;
+      }
+    }
+    const openingStock = sample.observed[first-1], closingStock = sample.observed[last];
+    return { openingTransit, closingTransit, sent, received, openingStock, closingStock, pendingAtEnd,
+      other:pendingAtStart || pendingAtEnd ? null : closingStock - openingStock - received };
+  }
+  const action = (kind, body, style, label) => '<button type="button" class="'+ style +'" data-kind="'+kind+'" aria-label="'+label+'">'+body+'</button>';
+  const arrow = '<span aria-hidden="true" class="link-arrow">↗</span>';
+  function render() {
+    market = byId('market').value;
+    start = days.indexOf(byId('start').value); end = days.indexOf(byId('end').value);
+    const missing = !byId('start').value || !byId('end').value;
+    const error = missing ? '请选择完整的开始和结束日期。' : start < 1 || end < 1 ? '此离线示例覆盖 2026 年 11 月 1 日至 7 日，请选择覆盖范围内的日期。' : start > end ? '开始日期晚于结束日期，请调整日期范围。' : '';
+    byId('error').hidden = !error; byId('error').textContent = error; byId('workspace').hidden = Boolean(error);
+    if (error) return;
+    const marketProducts = samples[market], ids = Object.keys(marketProducts);
+    if (!marketProducts[code]) code = ids[0];
+    byId('market-heading').textContent = markets[market] + '市场货号'; byId('count').textContent = ids.length + ' 款';
+    byId('products').innerHTML = ids.map(id => {
+      const totals = aggregate(marketProducts[id],start,end);
+      return '<button class="product" type="button" data-code="'+id+'" aria-pressed="'+(id===code)+'"><span class="product-name">'+products[id].name+'</span><span class="code">'+id+'</span><span class="product-info"><span>在途 <strong>'+number(totals.closingTransit)+'</strong></span><span>在仓 <strong>'+number(totals.closingStock)+'</strong></span>'+(totals.pendingAtEnd?'<span class="warn">交接待核</span>':'')+'</span></button>';
+    }).join('');
+    const sample = marketProducts[code], data = aggregate(sample,start,end), product = products[code], price = product.price;
+    byId('product-title').textContent = product.name; byId('product-code').textContent = code;
+    byId('detail-dates').textContent = markets[market] + ' · ' + days[start] + ' 至 ' + days[end];
+    byId('signal').className = data.pendingAtEnd ? 'signal pending' : 'signal';
+    byId('signal').textContent = data.pendingAtEnd ? '交接待核' : '期末可核对';
+    const kpis = [
+      ['total','期末可核对总货值',data.pendingAtEnd ? '待核对' : money((data.closingTransit+data.closingStock)*price),data.pendingAtEnd?'查看缺少的核对依据':'在途货值 + 在仓货值',''],
+      ['transit','期末在途',number(data.closingTransit)+' 瓶',money(data.closingTransit*price),'violet'],
+      ['stock','期末在仓实物',number(data.closingStock)+' 瓶',money(data.closingStock*price),'sea']
+    ];
+    byId('cards').innerHTML = kpis.map(([kind,title,value,detail,color])=>action(kind,'<span class="label"><span>'+(color?'<i class="dot '+color+'"></i>':'')+title+'</span>'+arrow+'</span><b class="'+(kind==='total' && data.pendingAtEnd?'pending-amount':'')+'">'+value+'</b><small>'+detail+'</small>','kpi '+kind,'查看'+title+'依据')).join('');
+    byId('end-note').textContent = data.pendingAtEnd ? '物流已确认上架，仓库入账凭据尚未关联。两个环节分别展示，合计待核。' : '截至 '+shortDate(days[end])+'，期末合计取仍在途和海外仓实物。已到仓待上架仍计在途。';
+    const flows = [['sent','本期发出',data.sent],['received','本期确认上架',data.received],['other','其他仓内净变动',data.other]];
+    byId('flows').innerHTML = flows.map(([kind,title,value])=>action(kind,'<span class="label">'+title+arrow+'</span><b>'+(value===null?'待核':(kind==='other'?signed(value):number(value))+'<small>瓶</small>')+'</b><span class="money">'+(value===null?'缺仓库核对依据':money(value*price))+'</span>','flow','查看'+title+'明细')).join('');
+    byId('transit-balance').innerHTML = '<strong>在途</strong>　期初 '+number(data.openingTransit)+' + 发出 '+number(data.sent)+' − 确认上架 '+number(data.received)+' = 期末 '+number(data.closingTransit)+' 瓶';
+    const stockChange = data.closingStock - data.openingStock;
+    byId('balance').innerHTML = '<strong>在仓</strong>　期初 '+number(data.openingStock)+(data.other===null?' → 期末 '+number(data.closingStock)+' 瓶，实物净变化 '+signed(stockChange)+' 瓶。上架交接待核。':' + 已核对入仓 '+number(data.received)+(data.other<0?' − 其他净减少 ':' + 其他净增加 ')+number(Math.abs(data.other))+' = 期末 '+number(data.closingStock)+' 瓶');
+    const period = [];
+    for(let day=start;day<=end;day++) period.push({day,transit:sample.tickets.reduce((sum,t)=>sum+remaining(t,day),0),stock:sample.observed[day]});
+    const max = Math.max(1,...period.map(d=>Math.max(d.transit,d.stock)));
+    byId('chart').innerHTML = period.map(({day,transit,stock}) => {
+      const label = shortDate(days[day])+' 在途 '+number(transit)+' 瓶，在仓 '+number(stock)+' 瓶';
+      return '<button type="button" class="chart-button" data-kind="day" data-day="'+day+'" title="'+label+'" aria-label="查看 '+label+'"><span class="bars"><i class="bar violet" style="height:'+(transit/max*100)+'%"></i><i class="bar sea" style="height:'+(stock/max*100)+'%"></i></span><span class="tick">'+shortDate(days[day])+'</span></button>';
+    }).join('');
+  }
+  const block = (heading, body) => '<article class="record"><h3>'+heading+'</h3>'+body+'</article>';
+  function showDrill(kind, selectedDay) {
+    const sample = samples[market][code], price = products[code].price;
+    const data = aggregate(sample,start,end), last = kind === 'day' ? selectedDay : end;
+    const records = [];
+    const titles = {sent:'本期发出明细',received:'本期确认上架明细',other:'其他仓内净变动依据',transit:'期末在途明细',stock:'期末在仓实物依据',total:'期末合计依据',day:'每日结存依据'};
+    function stockRecord(day, label) {
+      return block(label+' · '+sample.warehouse,'<p>BigSeller 批次 '+market+'-BS-'+days[day].replaceAll('-','')+' · 观测于 '+days[day]+' 22:00</p><p>实物 '+number(sample.observed[day])+' 瓶 · 可售 '+number(sample.available[day])+' 瓶 · 实物货值 '+money(sample.observed[day]*price)+'</p>');
+    }
+    if (kind==='other' || kind==='stock') records.push(stockRecord(start-1,'期初库存'),stockRecord(last,'期末库存'));
+    if (kind==='day' || kind==='total') records.push(stockRecord(last,'当日末库存'));
+    for (const ticket of sample.tickets) {
+      const name = '货票 '+ticket.ticket+' · 海外仓入库单 '+ticket.inbound;
+      const closing = remaining(ticket,last);
+      if (kind==='sent' && ticket.sent >= days[start] && ticket.sent <= days[end]) {
+        records.push(block(name,'<p>'+ticket.sent+' 发往'+markets[market]+' · '+number(ticket.qty)+' 瓶 × '+money(price)+' = '+money(ticket.qty*price)+'</p>'));
+      }
+      if (kind==='received' || kind==='other' || kind==='total') {
+        for (const receipt of ticket.receipts) {
+          if (receipt.day > last || (kind !== 'total' && (kind==='received'||receipt.proof) && receipt.day < start)) continue;
+          const businessDate = receipt.businessDate || '未提供，按系统观测日归入期间';
+          const evidence = receipt.proof
+            ? '<p>仓库入账时间 '+receipt.postedAt+' · '+sample.warehouse+' · '+number(receipt.qty)+' 瓶</p><p>同仓入账凭据（合成示例）'+receipt.proof+'</p>'
+            : '<p class="warn">仓库入账时间未确认。缺少该入库单对应的仓库入账凭据。</p>';
+          records.push(block(name,'<p>确认上架 '+number(receipt.qty)+' 瓶 · '+money(receipt.qty*price)+'</p><p>上架业务日期 '+businessDate+'</p><p>系统观测时间 '+days[receipt.day]+' 16:00</p>'+evidence));
+        }
+      }
+      if (['day','total','transit'].includes(kind) && ticket.sent<=days[last] && (kind==='transit' || closing>0)) {
+        const cumReceived = ticket.qty-closing;
+        records.push(block(name,'<p>'+ticket.sent+' 发出 '+number(ticket.qty)+' 瓶 · 截至 '+days[last]+' 累计确认上架 '+number(cumReceived)+' 瓶</p><p>剩余在途 '+number(closing)+' 瓶 × 发货时单价 '+money(price)+' = '+money(closing*price)+'</p>'));
+      }
+    }
+    if (kind==='transit') records.unshift(block('区间在途核算','<p>期初 '+number(data.openingTransit)+' 瓶 + 期间发出 '+number(data.sent)+' 瓶 − 期间确认上架 '+number(data.received)+' 瓶 = 期末 '+number(data.closingTransit)+' 瓶</p>'));
+    if (kind==='other') records.unshift(block('剩余变化','<p>'+(data.other===null?'仓内实物净变化 '+signed(data.closingStock-data.openingStock)+' 瓶。上架交接待核，当前无法计算其他变动。':number(data.closingStock)+' − '+number(data.openingStock)+' − '+number(data.received)+' = '+signed(data.other)+' 瓶，按示例固定单价折合 '+money(data.other*price)+'。')+'</p>'));
+    if (kind==='total') records.unshift(block('期末货值','<p>'+(data.pendingAtEnd?'当前有尚未核对仓库入账的上架记录，暂不合计在途与在仓金额。':money(data.closingTransit*price)+' 在途 + '+money(data.closingStock*price)+' 在仓 = '+money((data.closingTransit+data.closingStock)*price))+'</p>'));
+    if (!records.length) records.push(block('本期无相关记录','<p>该市场、货号和日期范围内的完整示例记录为 0 笔。</p>'));
+    byId('drill-title').textContent = titles[kind];
+    byId('drill-sub').textContent = markets[market]+' · '+code+' · '+(kind==='day'?days[last]:days[start]+' 至 '+days[end])+' · 示例固定成本 '+money(price)+'/瓶';
+    byId('drill-body').innerHTML = records.join('');
+    byId('drill').showModal();
+  }
+  for (const id of ['start','end','market']) byId(id).addEventListener('change',render);
+  byId('week').addEventListener('click',()=>{byId('start').value=days[1]; byId('end').value=days[7]; render();});
+  byId('products').addEventListener('click',event=>{
+    const button = event.target.closest('[data-code]');
+    if (button) { code=button.dataset.code; render(); byId('products').querySelector('[aria-pressed=true]').focus({preventScroll:true}); }
+  });
+  byId('workspace').addEventListener('click',event=>{
+    const button = event.target.closest('[data-kind]');
+    if (button) showDrill(button.dataset.kind, Number(button.dataset.day));
+  });
+  byId('close').addEventListener('click',()=>byId('drill').close());
+  render();
+</script>
+</body>
+</html>
