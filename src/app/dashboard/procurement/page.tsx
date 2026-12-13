@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import { requireSupplyChainMenu } from '@/features/access/server/reads';
-import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { ProcurementView } from '@/features/procurement/procurement-view';
+import { readProcurement } from '@/features/procurement/server/reads';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '采购下单' };
 
 export default async function ProcurementPage() {
-  await requireSupplyChainMenu('procurement');
-  return <PageHeading title="采购下单" meta="功能尚未开放。" />;
+  return <ProcurementView data={await readProcurement()} />;
 }

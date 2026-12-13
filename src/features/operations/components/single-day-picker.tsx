@@ -44,6 +44,7 @@ export function SingleDayPicker({
   onChange,
   testId,
   fallback = '',
+  clearable = true,
 }: {
   label: string;
   /** 'YYYY-MM-DD'，'' = 未选择。 */
@@ -53,6 +54,7 @@ export function SingleDayPicker({
   testId: string;
   /** 本侧未选时，用另一侧日期决定首次打开的月份。 */
   fallback?: string;
+  clearable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState<Date>(() => isoToDate(value || fallback || beijingTodayIso()));
@@ -169,7 +171,7 @@ export function SingleDayPicker({
         <span className={styles.dateLabel}>{label}</span>
         <span className={value ? styles.dateValue : styles.datePlaceholder}>{value || '选择日期'}</span>
       </button>
-      {value ? (
+      {value && clearable ? (
         <button
           type="button"
           className={styles.dateClear}

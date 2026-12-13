@@ -196,6 +196,7 @@ async function ensureSchema(owner, evidence) {
   const warehouseRowForecastsFile = 'db/catalog/064_warehouse_row_forecasts.sql';
   const integrationCallsFile = 'db/catalog/066_integration_calls.sql';
   const phoneAuthAndScmRolesFile = 'db/catalog/069_phone_auth_and_scm_roles.sql';
+  const procurementFile = 'db/catalog/070_procurement_v1.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -276,6 +277,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, warehouseRowForecastsFile));
   applied.push(await applySql(owner, integrationCallsFile));
   applied.push(await applySql(owner, phoneAuthAndScmRolesFile));
+  applied.push(await applySql(owner, procurementFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

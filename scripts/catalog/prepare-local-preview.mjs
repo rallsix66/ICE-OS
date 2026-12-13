@@ -228,6 +228,11 @@ const DEPENDENT_SQL = [
     requires: ['p0_02_auth.user', 'catalog.account_access_market'],
     requiresFunctions: ['catalog.access_role_json(catalog.access_role)', 'catalog.read_access_account(uuid)'],
   },
+  {
+    path: 'db/catalog/070_procurement_v1.sql',
+    requires: ['catalog.catalog_item', 'catalog.account_access'],
+    requiresFunctions: ['catalog.require_menu_read(text)', 'catalog.read_member_catalog_items(text,integer,uuid)'],
+  },
 ];
 
 async function applyCatalogSql(run) {
