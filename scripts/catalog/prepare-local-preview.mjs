@@ -238,6 +238,11 @@ const DEPENDENT_SQL = [
     requires: ['catalog.scm_purchase_order'],
     requiresFunctions: ['catalog.require_menu_read(text)', 'catalog.read_inventory_domestic_links()'],
   },
+  {
+    path: 'db/catalog/072_domestic_dispatch_v1.sql',
+    requires: ['catalog.shipment_item'],
+    requiresFunctions: ['catalog.read_shipment_market_summary_v2(text)', 'catalog.require_menu_read(text)'],
+  },
 ];
 
 async function applyCatalogSql(run) {

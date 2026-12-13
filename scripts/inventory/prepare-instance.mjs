@@ -198,6 +198,7 @@ async function ensureSchema(owner, evidence) {
   const phoneAuthAndScmRolesFile = 'db/catalog/069_phone_auth_and_scm_roles.sql';
   const procurementFile = 'db/catalog/070_procurement_v1.sql';
   const domesticImportFile = 'db/catalog/071_domestic_jst_import_alerts.sql';
+  const domesticDispatchFile = 'db/catalog/072_domestic_dispatch_v1.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -280,6 +281,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, phoneAuthAndScmRolesFile));
   applied.push(await applySql(owner, procurementFile));
   applied.push(await applySql(owner, domesticImportFile));
+  applied.push(await applySql(owner, domesticDispatchFile));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

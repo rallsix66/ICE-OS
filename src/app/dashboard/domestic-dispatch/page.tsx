@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import { requireSupplyChainMenu } from '@/features/access/server/reads';
-import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { DispatchView } from '@/features/domestic-dispatch/dispatch-view';
+import { readDispatch } from '@/features/domestic-dispatch/server/reads';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '国内发货' };
 
 export default async function DomesticDispatchPage() {
-  await requireSupplyChainMenu('domestic_dispatch');
-  return <PageHeading title="国内发货" meta="功能尚未开放。" />;
+  const data = await readDispatch();
+  return <DispatchView data={data} />;
 }
