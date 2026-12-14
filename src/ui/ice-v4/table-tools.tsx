@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronsLeftRight, ChevronsUpDown, SlidersHorizontal } from 'lucide-react';
-import { Checkbox } from './data-surface';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import type { SortState } from './table-sort';
 import styles from './table-tools.module.css';
 
@@ -436,60 +436,21 @@ export function ColumnsMenu({
   controls: TableControls;
   testId?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLSpanElement | null>(null);
-  const toggleable = columns.filter((column) => column.hideable !== false);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
   return (
-    <span className={styles.menuWrap} ref={rootRef}>
-      <button
-        type="button"
-        className={styles.menuButton}
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label="显示列"
-        data-testid={testId}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <SlidersHorizontal size={15} strokeWidth={1.9} aria-hidden />
+    <DropdownMenu>
+      <DropdownMenuTrigger className={styles.menuButton} aria-label="显示列" data-testid={testId}>
+        <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden />
         显示列
-        {controls.hiddenCount > 0 ? <span className={styles.menuBadge}>{controls.hiddenCount}</span> : null}
-      </button>
-      {open ? (
-        <div className={styles.menuPanel} role="group" aria-label="显示列" data-testid={`${testId}-panel`}>
-          {toggleable.map((column) => (
-            <div key={column.key} className={styles.menuRow}>
-              <Checkbox
-                checked={controls.isVisible(column.key)}
-                onChange={() => controls.toggleVisible(column.key)}
-                label={column.label}
-                testId={`${testId}-${column.key}`}
-              />
-            </div>
-          ))}
-          <div className={styles.menuFoot}>
-            <button type="button" className={styles.menuReset} onClick={controls.resetLayout} data-testid={`${testId}-reset`}>
-              恢复默认
-            </button>
-          </div>
-        </div>
-      ) : null}
-    </span>
+        {controls.hiddenCount > 0 && <span className={styles.menuBadge}>{controls.hiddenCount}</span>}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" aria-label="显示列" data-testid={`${testId}-panel`}>
+        {columns.filter(column => column.hideable !== false).map(column => (
+          <DropdownMenuCheckboxItem key={column.key} checked={controls.isVisible(column.key)}
+            closeOnClick={false} onCheckedChange={() => controls.toggleVisible(column.key)}
+            data-testid={`${testId}-${column.key}`}>{column.label}</DropdownMenuCheckboxItem>
+        ))}
+        <DropdownMenuItem onClick={controls.resetLayout} data-testid={`${testId}-reset`}>恢复默认</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

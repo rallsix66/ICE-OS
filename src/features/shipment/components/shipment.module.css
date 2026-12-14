@@ -36,14 +36,13 @@
   gap: 8px 18px;
   padding: 10px 14px;
   border: 1px solid var(--ice-ui-line);
-  border-left-width: 3px;
   border-radius: 10px;
   background: light-dark(#fbfcfe, var(--ice-ui-subtle));
 }
 
-.sourceBar[data-tone='green'] { border-left-color: light-dark(#3f8f6b, var(--ice-ui-success)); }
-.sourceBar[data-tone='amber'] { border-left-color: light-dark(#c08a3e, var(--ice-ui-warning)); }
-.sourceBar[data-tone='red'] { border-left-color: light-dark(#b5533f, var(--ice-ui-danger)); }
+.sourceBar[data-tone='green'] { border-color: light-dark(#3f8f6b, var(--ice-ui-success)); }
+.sourceBar[data-tone='amber'] { border-color: light-dark(#c08a3e, var(--ice-ui-warning)); }
+.sourceBar[data-tone='red'] { border-color: light-dark(#b5533f, var(--ice-ui-danger)); }
 
 .sourceBarText {
   display: flex;
@@ -935,8 +934,7 @@
   gap: 6px;
   padding: var(--ice-ui-panel-padding);
   border: 1px solid var(--ice-ui-line);
-  border-left-width: 3px;
-  border-left-color: light-dark(#4d6f9c, var(--ice-ui-accent));
+  border-color: light-dark(#4d6f9c, var(--ice-ui-accent));
   border-radius: 10px;
   background: light-dark(#fbfcfe, var(--ice-ui-subtle));
 }
@@ -1185,11 +1183,7 @@
 
 /* 从汇总定位到某条明细：高亮整行，不改变可编辑状态。 */
 .focusedItemRow td {
-  background: light-dark(#fff8e6, var(--ice-ui-warning-soft));
-}
-
-.focusedItemRow td:first-child {
-  box-shadow: inset 3px 0 0 light-dark(#c08a3e, var(--ice-ui-warning));
+  background: var(--signal-pending-bg);
 }
 
 /* 修正在途弹窗：覆盖在详情抽屉之上（抽屉 z 60）。 */
@@ -2155,4 +2149,52 @@
 .assocScopeOption small {
   font-size: var(--ice-ui-meta-size);
   color: light-dark(#6b7a90, var(--ice-ui-muted));
+}
+
+.page.page, .page .valueWrap, .page .valueKpis { gap: 8px; min-width: 0; }
+.page :is(.sourceBar,.panel,.valueKpi,.valueKpiButton) {
+  background: var(--sheet-surface); border: 1px solid var(--rule-frame); border-radius: 0; box-shadow: none;
+}
+.page .sourceBar { min-height: 26px; padding: 4px 8px; background: var(--header-tint); }
+.page :is(.valueKpi,.valueKpiButton) { padding: 8px; }
+.page :is(.valueKpi,.valueKpiButton) strong { font: 700 21px/1.15 var(--font-ui); }
+.page .valueMarketToggle { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-primary); }
+.page :is(.valueExpandRow,.summaryDetailRow) > td[colspan] { background: var(--header-tint); padding: 8px; }
+.page :is(.pendingChip,.identityChip,.manualReviewChip) { background: var(--signal-pending-bg); color: var(--signal-pending); border-radius: var(--r-tag); font-size: 11px; }
+.page .cellTruncate { white-space: normal; overflow-wrap: anywhere; }
+.page .ticketButton { font: 500 var(--ice-ui-code-size)/1.35 var(--font-code); color: var(--action-cobalt); }
+.detailDialog .drawerFacts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.detailDialog .detailBody { padding: 8px; }
+@media(max-width:900px) {
+  .page.page { height: auto; overflow: visible; }
+  .page .valueKpis { display: flex; flex-wrap: wrap; }
+  .page .valueKpis > * { flex: 1 1 130px; }
+}
+
+.page .valueKpis { align-items: stretch; gap: 0; border-bottom: 1px solid var(--rule-frame); }
+.page .valueKpis > :is(.valueKpi,.valueKpiButton) {
+  display: flex; flex: 1 1 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
+  border: 0; border-right: 1px solid var(--rule-cell); background: var(--sheet-surface);
+}
+.page .valueKpis strong { margin-left: auto; }
+.page .valueKpis small { color: var(--action-cobalt); }
+.page .valueWrap { padding: 0; gap: 0; }
+.page .itemsTableWrap { border-radius: 0; box-shadow: none; border: 0; }
+.page .valueTable .valueMarketToggle {
+  flex-direction: row; gap: 4px; padding: 0 4px; min-height: 24px;
+  border: 0; background: transparent; box-shadow: none;
+}
+.page .valueTable .valueMarketToggle:hover { background: var(--row-selected); }
+.page .itemsTable:is(.valueTable,.valueProductTable) { min-width: 0; width: 100%; }
+.page .valueProductTable td:first-child { min-width: 0; }
+.page .itemsTable:is(.valueTable,.valueProductTable) > :is(thead,tbody) > tr > :is(th,td):nth-child(n+2) {
+  text-align: right; white-space: normal; overflow-wrap: anywhere;
+}
+.page .valueExpand { padding: 0; gap: 4px; }
+.page .valueExpandSection h4 { margin-block: 4px; font: 600 11px/1.3 var(--font-ui); }
+.page .valueExpandKpis { gap: 12px; font-size: 11px; }
+@media(max-width:900px) {
+  .page .valueTable .valueMarketToggle { min-height: 44px; }
+  .page .valueKpis > :is(.valueKpi,.valueKpiButton) { min-width: 80px; flex-direction: column; }
+  .page .valueKpis strong { margin-left: 0; font-size: 16px; }
 }

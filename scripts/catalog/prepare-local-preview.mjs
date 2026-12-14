@@ -264,6 +264,10 @@ const DEPENDENT_SQL = [
     requiresFunctions: ['catalog.register_inventory_export(uuid,uuid,jsonb)',
       'catalog.publish_inventory_warehouse(uuid,uuid,jsonb,jsonb)'],
   },
+  {
+    path: 'db/catalog/074_domestic_dispatch_ticket.sql',
+    requires: ['catalog.scm_dispatch_order'],
+  },
 ];
 
 async function applyCatalogSql(run) {

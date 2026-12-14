@@ -262,7 +262,7 @@ export function InTransitView({
     : null;
 
   return (
-    <div className={styles.page} data-testid="in-transit-page">
+    <div className={styles.page} data-ledger="" data-testid="in-transit-page">
       <div className={styles.pageHeadRow}>
         <PageHeading title="物流在途" />
         {isAdmin ? <ViewTabs view={valueView ? 'value' : 'list'} hrefFor={viewHref} /> : null}
@@ -387,7 +387,7 @@ function ViewTabs({
   };
   return (
     <div
-      className={styles.viewTabs}
+      data-segments="" className={styles.viewTabs}
       role="tablist"
       aria-label="在途主视图"
       data-testid="shipment-view-tabs"

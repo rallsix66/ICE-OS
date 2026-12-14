@@ -64,7 +64,7 @@ export default async function PermissionsAccountsPage({
   return (
     <WorkspaceReadView moduleHref="/dashboard/permissions"><div className={styles.page}>
       <PageHeading title="权限设置" />
-      <nav className={styles.tabs} aria-label="权限设置页签">
+      <nav className={styles.tabs} data-segments="" aria-label="权限设置页签">
         <Link className={styles.tab} href="/dashboard/permissions">角色管理</Link>
         <Link className={`${styles.tab} ${styles.tabActive}`} href="/dashboard/permissions/accounts" aria-current="page">
           账号管理

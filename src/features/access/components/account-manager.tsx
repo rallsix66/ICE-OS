@@ -1,5 +1,6 @@
 'use client';
 
+import { ChoiceField } from '@/components/ui/choice-field';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -125,7 +126,7 @@ export function AccountManager({
   }
 
   return (
-    <div className={styles.page} data-testid="access-accounts">
+    <div data-ledger="" className={styles.page} data-testid="access-accounts">
       <section className={styles.panel}>
         <div className={`${styles.panelHead} ${accountStyles.listHead}`}>
           <div>
@@ -158,20 +159,20 @@ export function AccountManager({
           </label>
           <label className={styles.toolbarField}>
             <span className={styles.label}>角色</span>
-            <select className={styles.select} name="role" defaultValue={filters.role} data-testid="account-role-filter">
+            <ChoiceField className={styles.select} name="role" defaultValue={filters.role} data-testid="account-role-filter">
               <option value="">全部角色</option>
               {roles.map((role) => (
                 <option key={role.roleId} value={role.roleId}>{role.name}</option>
               ))}
-            </select>
+            </ChoiceField>
           </label>
           <label className={styles.toolbarField}>
             <span className={styles.label}>状态</span>
-            <select className={styles.select} name="status" defaultValue={filters.status} data-testid="account-status-filter">
+            <ChoiceField className={styles.select} name="status" defaultValue={filters.status} data-testid="account-status-filter">
               <option value="">全部状态</option>
               <option value="active">启用</option>
               <option value="inactive">停用</option>
-            </select>
+            </ChoiceField>
           </label>
           <button type="submit" className={styles.secondaryButton}>查询</button>
           <Link className={styles.secondaryButton} href="/dashboard/permissions/accounts">清空</Link>
@@ -216,23 +217,23 @@ export function AccountManager({
                       {account.phone ?? (isFeishuAccountEmail(account.email) ? '飞书账号' : account.email ?? '未绑定')}
                     </span>
                   </th>
-                  <td>{account.roleName ?? (account.isSystemAdmin ? '管理员' : '—')}</td>
-                  <td>{account.canViewAmount ? '允许' : '关闭'}</td>
-                  <td>
+                  <td data-label="角色">{account.roleName ?? (account.isSystemAdmin ? '管理员' : '—')}</td>
+                  <td data-label="海外库存金额">{account.canViewAmount ? '允许' : '关闭'}</td>
+                  <td data-label="海外仓库">
                     {account.isSystemAdmin
                       ? '全站'
                       : account.warehouseCount === 0
                         ? '未分配'
                         : `${account.markets.map((market) => marketLabel(market)).join('、')} · ${account.warehouseCount} 个仓`}
                   </td>
-                  <td data-testid="account-logistics-markets">
+                  <td data-label="物流市场" data-testid="account-logistics-markets">
                     {account.isSystemAdmin
                       ? '全部市场'
                       : account.logisticsMarkets.length === 0
                         ? '未授权'
                         : `${account.logisticsMarkets.map((market) => marketLabel(market)).join('、')}物流`}
                   </td>
-                  <td>
+                  <td data-label="状态">
                     <span
                       className={`${styles.badge} ${account.isActive ? styles.badgeOn : styles.badgeOff}`}
                       data-testid="account-status"
@@ -240,7 +241,7 @@ export function AccountManager({
                       {account.isActive ? '启用' : '停用'}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="操作">
                     <div className={`${styles.rowActions} ${accountStyles.rowActions}`}>
                       <button
                         type="button"
@@ -394,7 +395,7 @@ function AccountDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose(); }}>
-      <DialogContent className={accountStyles.dialog} showCloseButton={false} data-testid="account-dialog">
+      <DialogContent data-ice-write="" className={accountStyles.dialog} showCloseButton={false} data-testid="account-dialog">
         <header className={accountStyles.dialogHeader}>
           <div>
             <DialogTitle className={accountStyles.dialogTitle}>
@@ -409,7 +410,7 @@ function AccountDialog({
           </button>
         </header>
         <Tabs.Root value={visibleTab} onValueChange={setActiveTab} className={accountStyles.tabs}>
-          <Tabs.List className={accountStyles.tabList} aria-label="账号设置">
+          <Tabs.List className={accountStyles.tabList} data-segments="" aria-label="账号设置">
             <Tabs.Tab className={accountStyles.tab} value="account" data-testid="account-tab-details">
               <UserRound size={15} aria-hidden="true" /> 账号与角色
             </Tabs.Tab>
@@ -472,17 +473,17 @@ function AccountDialog({
               ) : null}
               <label className={styles.field}>
                 <span className={styles.label}>角色</span>
-                <select
+                <ChoiceField
                   className={styles.select}
                   value={roleId}
                   disabled={editing?.isSystemAdmin}
-                  onChange={(event) => setRoleId(event.target.value)}
+                  onValueChange={(choice) => setRoleId(choice)}
                   data-testid="account-role"
                 >
                   <option value="" disabled>请选择角色</option>
                   <option value="admin">管理员 / 运营</option>
                   {roles.map((role) => <option key={role.roleId} value={role.roleId}>{role.name}</option>)}
-                </select>
+                </ChoiceField>
               </label>
             </div>
             {warehouseOnly && <p className={accountStyles.caption}>国内仓库 · 广州昕兰仓</p>}

@@ -1,9 +1,9 @@
-/* 成员经营总览：沿用 ICE v4 中性底 + 靛蓝强调；库存与物流两块分别列数。 */
+/* 成员经营总览：沿用 ICE v4 中性底 + 细线分区；库存与物流两块分别列数。 */
 
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 8px;
   color: var(--ice-ui-text);
   font-size: var(--ice-ui-body-size);
   line-height: 1.55;
@@ -12,11 +12,11 @@
 .section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 8px;
   min-width: 0;
   padding: var(--ice-ui-panel-padding);
   border: 1px solid var(--ice-ui-line);
-  border-radius: var(--ice-ui-radius);
+  border-radius: var(--r-frame);
   background: var(--ice-ui-surface);
 }
 
@@ -66,7 +66,7 @@
   padding: var(--ice-ui-table-cell-block) var(--ice-ui-table-cell-inline);
   border: 1px solid var(--ice-ui-line);
   border-radius: var(--ice-ui-radius-sm);
-  background: light-dark(#fafbfd, var(--ice-ui-subtle));
+  background: var(--ice-ui-subtle);
 }
 
 .metric > span {
@@ -76,7 +76,7 @@
 
 .metric strong {
   color: var(--ice-ui-text);
-  font-size: clamp(22px, 2.25vw, 30px);
+  font-size: 22px;
   font-weight: 650;
   line-height: 1.25;
   letter-spacing: -0.2px;
@@ -116,7 +116,7 @@
 }
 
 .table thead th {
-  background: light-dark(#f4f6fa, var(--ice-ui-subtle));
+  background: var(--ice-ui-subtle);
   color: var(--ice-ui-muted);
   font-size: var(--ice-ui-table-head-size);
   font-weight: 600;
@@ -136,7 +136,7 @@
 }
 
 .table tbody tr:hover {
-  background: light-dark(#fbfcfe, var(--ice-ui-hover));
+  background: var(--ice-ui-hover);
 }
 
 .table .num {
@@ -176,12 +176,12 @@
 }
 
 .pendingText {
-  color: light-dark(#a36b29, var(--ice-ui-warning));
+  color: var(--ice-ui-warning);
   font-weight: 600;
 }
 
 .productCode {
-  color: light-dark(#344154, var(--ice-ui-text));
+  color: var(--ice-ui-text);
   font-weight: 600;
 }
 
@@ -192,7 +192,7 @@
   padding: 10px 12px;
   border: 1px solid light-dark(#f0e2ca, #514334);
   border-radius: 9px;
-  background: light-dark(#fffaf0, var(--ice-ui-warning-soft));
+  background: var(--ice-ui-warning-soft);
 }
 
 .pendingHead {
@@ -204,26 +204,26 @@
 }
 
 .pendingHead strong {
-  color: light-dark(#8a5a12, var(--ice-ui-warning));
+  color: var(--ice-ui-warning);
   font-size: var(--ice-ui-subtitle-size);
   font-weight: 650;
 }
 
 .pendingHead span {
-  color: light-dark(#a08563, var(--ice-ui-warning));
+  color: var(--ice-ui-warning);
   font-size: var(--ice-ui-meta-size);
 }
 
 .pendingBox .table th,
 .pendingBox .table td {
-  border-bottom-color: light-dark(#f3e7d4, #514334);
+  border-bottom-color: var(--signal-pending-frame);
 }
 
 .error {
   padding: 9px 11px;
   border-radius: 8px;
-  background: light-dark(#fdf2f1, var(--ice-ui-danger-soft));
-  color: light-dark(#9b4039, var(--ice-ui-danger));
+  background: var(--ice-ui-danger-soft);
+  color: var(--ice-ui-danger);
   font-size: var(--ice-ui-label-size);
 }
 
@@ -232,9 +232,9 @@
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
-  border: 1px dashed light-dark(#dde2ea, var(--ice-ui-line));
+  border: 1px dashed var(--ice-ui-line);
   border-radius: 10px;
-  background: light-dark(#fbfcfd, var(--ice-ui-subtle));
+  background: var(--ice-ui-subtle);
   color: var(--ice-ui-muted);
   font-size: var(--ice-ui-label-size);
 }
@@ -245,7 +245,7 @@
   gap: 6px;
   padding: 46px 20px;
   border: 1px solid var(--ice-ui-line);
-  border-radius: var(--ice-ui-radius);
+  border-radius: var(--r-frame);
   background: var(--ice-ui-surface);
   text-align: center;
 }
@@ -256,13 +256,13 @@
   height: 46px;
   place-items: center;
   border-radius: 50%;
-  background: light-dark(#f1f3f8, var(--ice-ui-subtle));
-  color: light-dark(#7b8492, var(--ice-ui-muted));
+  background: var(--ice-ui-subtle);
+  color: var(--ice-ui-muted);
 }
 
 .emptyState h2 {
   margin: 4px 0 0;
-  color: light-dark(#344154, var(--ice-ui-text));
+  color: var(--ice-ui-text);
   font-size: var(--ice-ui-section-size);
   font-weight: 650;
 }
@@ -292,4 +292,20 @@
   .metrics {
     grid-template-columns: 1fr;
   }
+}
+
+.sectionHead { margin: -8px -8px 0; padding-right: 8px; border-bottom: 1px solid var(--rule-frame); background: var(--header-tint); }
+.sectionIcon { display: none; }
+.sectionTitle { padding: 0 10px; background: var(--tab-ink); color: var(--on-solid); font: 600 11px/26px var(--font-ui); }
+.metric { padding: 8px; border-radius: 0; }
+.table tbody td { height: 30px; padding: 0 8px; }
+.pendingBox tr { background: var(--signal-pending-bg); }
+.error { color: var(--signal-danger); border: 1px solid var(--signal-danger-frame); background: var(--signal-danger-bg); }
+@media (max-width: 900px) {
+  .section .table, .section .table tbody { display: block; min-width: 0; width: 100%; }
+  .section .table thead { display: none; }
+  .section .table tr { display: grid; grid-template-columns: 1fr; padding: 8px; border-bottom: 1px solid var(--rule-frame); }
+  .section .table tbody td { display: flex; flex-wrap: wrap; gap: 4px; height: auto; padding: 2px 0; white-space: normal; overflow-wrap: anywhere; border: 0; align-items: center; }
+  .table [data-label]::before { content: attr(data-label); margin-right: auto; color: var(--ink-secondary); }
+  .section a { display: inline-flex; align-items: center; min-height: 44px; }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -591,7 +592,7 @@ export function ProductSourcePanel({
         <ManualDecisions dto={dto} />
 
         <details className={styles.history} data-testid="product-source-history">
-          <summary className={styles.historySummary}>查看批次历史（共 {dto.batchHistory.length} 批）</summary>
+          <summary className={styles.historySummary}>查看批次历史（共 {dto.batchHistory.length} 批）<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
           {dto.batchHistory.length === 0 ? (
             <p className={styles.subtleNote}>暂无批次历史。</p>
           ) : (

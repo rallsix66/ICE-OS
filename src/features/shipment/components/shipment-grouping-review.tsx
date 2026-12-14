@@ -404,7 +404,7 @@ export function ShipmentGroupingReviewEntry({
         >
           <section
             id="shipment-review-dialog"
-            className={`${pendingStyles.dialog} ${styles.reviewModal}${pendingCount > 0 ? ` ${styles.reviewModalWithPending}` : ''}`}
+            data-ice-write="" className={`${pendingStyles.dialog} ${styles.reviewModal}${pendingCount > 0 ? ` ${styles.reviewModalWithPending}` : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="shipment-review-modal-title"

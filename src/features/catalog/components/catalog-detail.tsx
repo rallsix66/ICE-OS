@@ -1,5 +1,7 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
@@ -648,15 +650,15 @@ function DetailEditPanel({ core, principalKey, onDirtyChange, onSaved, registerD
           <div className={styles.formRow}>
             <label className={styles.field}>
               修订字段
-              <select
+              <ChoiceField
                 name="field"
                 aria-label="修订字段"
                 className={styles.select}
                 value={draft.field}
-                onChange={(event) => setDraft((prev) => ({ ...prev, field: event.target.value }))}
+                onValueChange={(choice) => setDraft((prev) => ({ ...prev, field: choice }))}
               >
                 {REVISION_FIELDS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
+              </ChoiceField>
             </label>
             <div className={styles.field}>
               当前值
@@ -1316,7 +1318,7 @@ export function CatalogDetail({
           )}
           {extraLegacyFields.length > 0 && (
             <details className={styles.subDetails} data-testid="catalog-material-extra">
-              <summary>附加字段</summary>
+              <summary>附加字段<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
               <div className={styles.subDetailsBody}>
                 <dl className={styles.auditGrid}>
                   {extraLegacyFields.map((entry) => (
@@ -1345,7 +1347,7 @@ export function CatalogDetail({
         </div>
         <div className={styles.sectionBody}>
           {showWarehouseSwitcher && (
-            <div className={styles.controls} role="group" aria-label="仓库范围" data-testid="catalog-inventory-warehouse">
+            <div className={styles.controls} role="group" data-segments="" aria-label="仓库范围" data-testid="catalog-inventory-warehouse">
               <span className={styles.controlsLabel}>仓库范围</span>
               {[{ value: 'all', label: '全部仓库' }, ...warehouseChoices.filter((w) => w !== 'all').map((w) => ({ value: w, label: w }))].map((option) => (
                 <button
@@ -1397,7 +1399,7 @@ export function CatalogDetail({
                   <details className={styles.subDetails} onToggle={(event) => {
                     if ((event.target as HTMLDetailsElement).open) void loadAttachments();
                   }}>
-                    <summary>打开处理入口</summary>
+                    <summary>打开处理入口<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                     <div className={styles.subDetailsBody}>
                       {attachmentsState === 'loading' && <p className={styles.sectionNote} role="status">正在读取处理入口…</p>}
                       {attachmentsState === 'error' && (
@@ -1559,13 +1561,13 @@ export function CatalogDetail({
                                   openTicket();
                                 }}
                               >
-                                <td data-testid="catalog-shipments-order">
+                                <td data-label="采购单号" data-testid="catalog-shipments-order">
                                   <span>
                                     {ticket.purchaseOrder ?? '无采购单号'}
                                   </span>
                                   {!ticket.purchaseOrder ? <span className={styles.transitSub}>{ticket.ticketNo}</span> : null}
                                 </td>
-                                <td data-testid="catalog-shipments-waybills">
+                                <td data-label="运单号" data-testid="catalog-shipments-waybills">
                                   <span className={styles.transitWaybills} title={ticket.waybillsText ?? ''}>
                                     {ticket.waybillsText?.trim() || '未提供'}
                                   </span>
@@ -1575,20 +1577,20 @@ export function CatalogDetail({
                                     </span>
                                   ) : null}
                                 </td>
-                                <td
+                                <td data-label="物流情况"
                                   data-testid="catalog-shipments-transport"
                                   title={transitStatusText(ticket)}
                                 >
                                   <span className={styles.transitStatusLabel}>{transitStatusLabel(ticket)}</span>
                                   <span className={styles.transitStatusText}>{transitStatusText(ticket)}</span>
                                 </td>
-                                <td className={styles.transitNum} data-testid="catalog-shipments-shipped">
+                                <td data-label="发货量" className={styles.transitNum} data-testid="catalog-shipments-shipped">
                                   {formatTransitQuantity(ticket.shippedQuantity)}
                                 </td>
-                                <td className={styles.transitNum} data-testid="catalog-shipments-received">
+                                <td data-label="累计已上架" className={styles.transitNum} data-testid="catalog-shipments-received">
                                   {ticket.receivedQuantity === null ? '待核' : formatTransitQuantity(ticket.receivedQuantity)}
                                 </td>
-                                <td className={styles.transitNum} data-testid="catalog-shipments-remaining">
+                                <td data-label="剩余在途" className={styles.transitNum} data-testid="catalog-shipments-remaining">
                                   {transitRemainingText(ticket)}
                                   {ticket.pendingItemCount > 0 && ticket.remainingState === 'known' ? (
                                     <span className={styles.transitSub} data-testid="catalog-shipments-ticket-pending">
@@ -1852,13 +1854,13 @@ function BsSampleBusinessBlock({
             </tr></thead>
             <tbody>{filtered.map((r) => (
               <tr key={`${r.warehouseExternalId}-${r.externalSku}`} data-testid={`bs-row-${r.warehouse}-${r.externalSku}`}>
-                <td>{r.warehouse}</td><td>{r.externalSku}</td><td>{r.unit ?? '—'}</td><td data-testid="bs-on-hand">{qtyCell(r.onHand)}</td>
-                <td data-testid="bs-order-locked">{qtyCell(r.orderLocked)}</td>
-                <td data-testid="bs-warehouse-available">{qtyCell(r.warehouseAvailable)}</td>
-                <td data-testid="bs-activity-reserved">{qtyCell(r.activityReserved)}</td>
-                <td data-testid="bs-in-transit">{qtyCell(r.inTransit)}</td>
-                <td>{r.observedAt ? new Date(r.observedAt).toLocaleString('zh-CN', { hour12: false }) : '—'}</td>
-                <td>已采用</td>
+                <td data-label="仓库">{r.warehouse}</td><td data-label="来源编码">{r.externalSku}</td><td data-label="单位">{r.unit ?? '—'}</td><td data-label="现有" data-testid="bs-on-hand">{qtyCell(r.onHand)}</td>
+                <td data-label="订单已锁" data-testid="bs-order-locked">{qtyCell(r.orderLocked)}</td>
+                <td data-label="整仓可用" data-testid="bs-warehouse-available">{qtyCell(r.warehouseAvailable)}</td>
+                <td data-label="活动预留" data-testid="bs-activity-reserved">{qtyCell(r.activityReserved)}</td>
+                <td data-label="在途" data-testid="bs-in-transit">{qtyCell(r.inTransit)}</td>
+                <td data-label="来源时间">{r.observedAt ? new Date(r.observedAt).toLocaleString('zh-CN', { hour12: false }) : '—'}</td>
+                <td data-label="状态">已采用</td>
               </tr>
             ))}</tbody>
           </table>
@@ -1880,11 +1882,11 @@ function BsSampleBusinessBlock({
               <thead><tr><th>仓库</th><th>来源编码</th><th>来源数量</th><th>原表行</th><th>状态</th></tr></thead>
               <tbody>{pendingSources.map((row) => (
                 <tr key={`${row.warehouseName}-${row.externalSku}-${row.excelRow ?? ''}`} data-testid="catalog-pending-source-row">
-                  <td>{row.warehouseName}</td>
-                  <td data-testid="catalog-pending-source-sku">{row.externalSku}</td>
-                  <td data-testid="catalog-pending-source-qty">{qtyCell(row.onHand === null ? null : String(row.onHand))}</td>
-                  <td data-testid="catalog-pending-source-row-number">{row.excelRow ?? '—'}</td>
-                  <td>待确认归属 · 未计入合计</td>
+                  <td data-label="仓库">{row.warehouseName}</td>
+                  <td data-label="来源编码" data-testid="catalog-pending-source-sku">{row.externalSku}</td>
+                  <td data-label="来源数量" data-testid="catalog-pending-source-qty">{qtyCell(row.onHand === null ? null : String(row.onHand))}</td>
+                  <td data-label="原表行" data-testid="catalog-pending-source-row-number">{row.excelRow ?? '—'}</td>
+                  <td data-label="状态">待确认归属 · 未计入合计</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -2454,11 +2456,11 @@ function WarehouseBindingsBlock({
                         return (
                           <Fragment key={binding.mappingId}>
                             <tr data-testid="catalog-binding-row" data-warehouse={group.name} data-sku={binding.externalSku}>
-                              <td>
+                              <td data-label="仓库">
                                 <strong>{group.name}</strong>
                                 {group.market ? <span className={styles.fieldHint}>{group.market}</span> : null}
                               </td>
-                              <td>
+                              <td data-label="BS 品名与 SKU">
                                 <strong data-testid="catalog-binding-source-name">{binding.sourceName?.trim() || 'BS 单品'}</strong>
                                 <span className={styles.fieldHint} data-testid="catalog-binding-sku">
                                   SKU {binding.externalSku}
@@ -2467,13 +2469,13 @@ function WarehouseBindingsBlock({
                                   {' · '}{bindingAdoptionText(binding.adoption)}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="现有库存">
                                 <span data-testid="catalog-binding-on-hand">{bindingQtyText(binding.onHand)}</span>
                                 <span className={styles.fieldHint}>
                                   {binding.observedAt ? `来源时间 ${new Date(binding.observedAt).toLocaleString('zh-CN', { hour12: false })}` : '来源时间未记录'}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="操作">
                                 <div className={styles.bindingRowOps}>
                                   {binding.mappingStatus === 'confirmed' ? (
                                     <button
@@ -2526,7 +2528,7 @@ function WarehouseBindingsBlock({
               )}
               {unboundGroups.length > 0 && (
                 <details className={styles.unboundGroup} data-testid="catalog-binding-unbound-group">
-                  <summary>未绑定仓库（{unboundGroups.length}）</summary>
+                  <summary>未绑定仓库（{unboundGroups.length}）<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                   <div className={demoStyles.tableScroll}>
                     <table className={`${demoStyles.table} ${styles.detailTable} ${styles.bindingTable}`} data-testid="catalog-binding-unbound-table">
                       <thead><tr><th>仓库</th><th>BS 品名与 SKU</th><th>现有库存</th><th>操作</th></tr></thead>
@@ -2534,14 +2536,14 @@ function WarehouseBindingsBlock({
                         {unboundGroups.map((group) => (
                           <Fragment key={group.warehouseId}>
                             <tr data-testid="catalog-binding-row" data-warehouse={group.name} data-sku="">
-                              <td>
+                              <td data-label="仓库">
                                 <strong>{group.name}</strong>
                                 {group.market ? <span className={styles.fieldHint}>{group.market}</span> : null}
                                 {group.rowCount !== null ? <span className={styles.fieldHint}>该仓来源 {group.rowCount} 行</span> : null}
                               </td>
-                              <td data-testid="catalog-binding-sku">未绑定 BS 单品</td>
-                              <td data-testid="catalog-binding-on-hand">未绑定</td>
-                              <td>
+                              <td data-label="BS 品名与 SKU" data-testid="catalog-binding-sku">未绑定 BS 单品</td>
+                              <td data-label="现有库存" data-testid="catalog-binding-on-hand">未绑定</td>
+                              <td data-label="操作">
                                 <button
                                   type="button"
                                   className={styles.headerButton}

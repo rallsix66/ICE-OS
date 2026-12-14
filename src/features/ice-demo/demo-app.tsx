@@ -1,5 +1,6 @@
 'use client';
 
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useMemo, useState } from 'react';
 import { LayoutDashboard, Boxes, Package, Ship, Layers, History, RotateCcw, ChevronRight, Sparkles, RefreshCw, Users } from 'lucide-react';
 import { createDemoData } from './fixtures';
@@ -83,7 +84,7 @@ export function IceDemoApp() {
       <div className={styles.sidebarBottom}><div className={styles.sandboxIcon}><Sparkles size={17} /></div><strong>方案验证工作区</strong><p>所有商品、数量与账号均为虚构。刷新或重置后恢复。</p><span>不接入 · 不保存 · 不发布</span></div>
     </aside>
     <div className={styles.workspace}>
-      <header className={styles.topbar}><div className={styles.breadcrumb}>工作台<ChevronRight size={13} /><strong>{active.label}</strong></div><div className={styles.topbarRight}><span className={styles.demoTag}><span />虚构数据 DEMO</span><label className={styles.roleControl}><span>演示视角</span><select aria-label="切换演示角色" value={role} onChange={(event) => { setRole(event.target.value as DemoRole); setFilters(EMPTY_FILTERS); setNotice('仅切换虚构数据的展示视角；不是登录、授权或真实权限验收。'); }}><option value="admin">管理员</option><option value="manager">负责人 · 只读</option><option value="operator">运营{permissions.operator.viewAmounts ? ' · 含金额' : ' · 无金额'}</option></select></label><button type="button" className={styles.iconButton} aria-label="重置全部演示数据" title="重置全部演示数据" onClick={resetDemo}><RotateCcw size={16} /></button><div className={styles.avatar} aria-hidden>ICE</div></div></header>
+      <header className={styles.topbar}><div className={styles.breadcrumb}>工作台<ChevronRight size={13} /><strong>{active.label}</strong></div><div className={styles.topbarRight}><span className={styles.demoTag}><span />虚构数据 DEMO</span><label className={styles.roleControl}><span>演示视角</span><ChoiceField aria-label="切换演示角色" value={role} onValueChange={(choice) => { setRole(choice as DemoRole); setFilters(EMPTY_FILTERS); setNotice('仅切换虚构数据的展示视角；不是登录、授权或真实权限验收。'); }}><option value="admin">管理员</option><option value="manager">负责人 · 只读</option><option value="operator">运营{permissions.operator.viewAmounts ? ' · 含金额' : ' · 无金额'}</option></ChoiceField></label><button type="button" className={styles.iconButton} aria-label="重置全部演示数据" title="重置全部演示数据" onClick={resetDemo}><RotateCcw size={16} /></button><div className={styles.avatar} aria-hidden>ICE</div></div></header>
       <main className={styles.main}>
         {view !== 'overview' && <div className={styles.pageHeading}><div><p className={styles.eyebrow}>ICE / BUSINESS WORKSPACE</p><h1>{active.label}<span>{active.caption}</span></h1></div><div className={styles.asOf}>演示时钟<time dateTime="2026-10-13T16:00:00+08:00">2026.10.13 · 16:00 CST</time></div></div>}
         {notice && <div className={styles.notice} role="status">{notice}<button type="button" aria-label="关闭提示" onClick={() => setNotice('')}>×</button></div>}

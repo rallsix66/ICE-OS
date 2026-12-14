@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { SingleDayPicker } from '@/features/operations/components/single-day-picker';
+import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
-import { Checkbox, PageHeading, SearchField } from '@/ui/ice-v4/data-surface';
+import { ProductPicker } from '@/ui/ice-v4/product-picker';
+import { PageHeading } from '@/ui/ice-v4/data-surface';
 import { saveProcurement, searchProcurementProducts } from './server/actions';
 import type { InvoiceStatus, ProcurementData, ProcurementOrder, ProcurementProduct } from './server/reads';
 import styles from './procurement-view.module.css';
@@ -50,71 +51,7 @@ function ProcurementSelect({ label, options, name, value, defaultValue, disabled
   );
 }
 
-function ProductPicker({ selected, onConfirm, onClose }: {
-  selected: ProcurementProduct[];
-  onConfirm: (products: ProcurementProduct[]) => void;
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const searchRef = useRef<HTMLDivElement>(null);
-  const [selection, setSelection] = useState(selected);
-  const [result, setResult] = useState<{
-    query: string;
-    response: Awaited<ReturnType<typeof searchProcurementProducts>>;
-  }>();
-  const term = query.trim();
-  const response = term === result?.query ? result.response : undefined;
-
-  useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await searchProcurementProducts(term);
-        if (active) setResult({ query: term, response });
-      } catch {
-        if (active) setResult({ query: term, response: { error: '商品读取失败。' } });
-      }
-    }, term ? 200 : 0);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [term]);
-
-  return (
-    <DialogContent className={styles.pickerDialog} showCloseButton={false}
-      initialFocus={() => searchRef.current?.querySelector<HTMLInputElement>('input[type="search"]')}>
-      <header className={styles.pickerHeader}>
-        <DialogTitle className={styles.dialogTitle}>搜索并选择商品</DialogTitle>
-        <Button type="button" variant="outline" size="sm" onClick={onClose}>关闭</Button>
-      </header>
-      <div ref={searchRef}>
-        <SearchField value={query} onChange={setQuery} ariaLabel="搜索商品"
-          placeholder="搜索 ICEOS 商品货号、品名、规格或 69 条码" pending={!response} />
-      </div>
-      <div className={styles.results} role="group" aria-label="商品搜索结果" aria-busy={!response}>
-        {!response ? <p role="status">读取中</p> : 'error' in response ? (
-          <p role="alert">{response.error}</p>
-        ) : response.products.length ? response.products.map((product) => (
-          <Checkbox key={product.itemId} checked={selection.some((item) => item.itemId === product.itemId)}
-            onChange={(checked) => setSelection((current) => checked
-              ? [...current, product]
-              : current.filter((item) => item.itemId !== product.itemId))}
-            label={<>
-              <strong>{product.iceCode}</strong> {product.nameCn}
-              <small>{[product.specification, product.barcode].filter(Boolean).join(' · ')}</small>
-            </>} />
-        )) : <p role="status">未找到商品</p>}
-      </div>
-      <div className={styles.footer}>
-        <Button type="button" variant="outline" onClick={onClose}>取消</Button>
-        <Button type="button" onClick={() => onConfirm(selection)}>确认加入已选商品（{selection.length} 款）</Button>
-      </div>
-    </DialogContent>
-  );
-}
-
-function ProductLines() {
+function ProductLines({ previewProducts }: { previewProducts?: ProcurementProduct[] }) {
   const [selection, setSelection] = useState<ProcurementProduct[]>([]);
   const [picking, setPicking] = useState(false);
 
@@ -126,7 +63,7 @@ function ProductLines() {
           <DialogTrigger render={<Button type="button" variant="outline" size="sm" />}>
             ＋ 搜索并选择商品
           </DialogTrigger>
-          {picking && <ProductPicker selected={selection} onClose={() => setPicking(false)}
+          {picking && <ProductPicker search={searchProcurementProducts} previewProducts={previewProducts} selected={selection} onClose={() => setPicking(false)}
             onConfirm={(products) => { setSelection(products); setPicking(false); }} />}
         </Dialog>
       </div>
@@ -136,14 +73,14 @@ function ProductLines() {
           <tbody>
             {selection.map((product) => (
               <tr key={product.itemId}>
-                <td>
+                <td data-label="商品">
                   <input type="hidden" name="productId" value={product.itemId} />
                   <strong>{product.iceCode}</strong> {product.nameCn}
                   <small>{[product.specification, product.barcode].filter(Boolean).join(' · ')}</small>
                 </td>
-                <td><Input className={styles.quantityInput} name="qty" inputMode="numeric" maxLength={10}
+                <td data-label="需求数量"><Input className={styles.quantityInput} name="qty" inputMode="numeric" maxLength={10}
                   aria-label={`需求数量 ${product.iceCode ?? product.nameCn}`} /></td>
-                <td><Button type="button" variant="outline" size="sm"
+                <td data-label="操作"><Button type="button" variant="outline" size="sm"
                   aria-label={`移除 ${product.iceCode ?? product.nameCn}`}
                   onClick={() => setSelection((current) => current.filter((item) => item.itemId !== product.itemId))}>
                   移除
@@ -183,7 +120,7 @@ function ExpectedDateField({ order, saving, onSave }: {
   );
 }
 
-export function ProcurementView({ data: initialData }: { data: ProcurementData }) {
+export function ProcurementView({ data: initialData, previewProducts }: { data: ProcurementData; previewProducts?: ProcurementProduct[] }) {
   const [data, setData] = useState(initialData);
   const [filter, setFilter] = useState(filters[0]);
   const [creating, setCreating] = useState(false);
@@ -202,6 +139,7 @@ export function ProcurementView({ data: initialData }: { data: ProcurementData }
       return;
     }
     const setError = isCreate ? setFormError : setTableError;
+    if (previewProducts) { setError('本地预览，未提交。'); return; }
     setError('');
     startSave(async () => {
       try {
@@ -222,11 +160,11 @@ export function ProcurementView({ data: initialData }: { data: ProcurementData }
   }
 
   return (
-    <div className={styles.page}>
+    <div data-ledger="" className={styles.page}>
       <PageHeading title="采购下单" actions={canCreate ? (
         <Button onClick={() => { setFormError(''); setCreating(true); }}>新建采购单</Button>
       ) : undefined} />
-      <div className={styles.filters} role="group" aria-label="采购单筛选">
+      <div className={styles.filters} role="group" data-segments="" aria-label="采购单筛选">
         {filters.map((option) => (
           <button key={option.id} type="button" data-tone={option.id} aria-pressed={filter.id === option.id}
             onClick={() => setFilter(option)}>
@@ -245,24 +183,24 @@ export function ProcurementView({ data: initialData }: { data: ProcurementData }
           </thead>
           <tbody>
             {orders.map((order) => (
-              <tr key={order.id}>
-                <td><strong>{order.orderNo}</strong><small>{order.createdDate}</small></td>
-                <td className={styles.batchNo}>{order.batchNo ?? '未提供'}</td>
-                <td>{order.assigneeName}</td>
-                <td>{order.factoryName ?? '未提供'}</td>
-                <td>
-                  <strong>{order.iceCode}</strong> {order.nameCn ?? '未提供'}
+              <tr key={order.id} data-pending={order.status === 'wait_buyer'}>
+                <td data-label="采购单号"><strong>{order.orderNo}</strong><small>{order.createdDate}</small></td>
+                <td data-label="批次号" className={styles.batchNo}>{order.batchNo ?? <span data-unknown="true">未提供</span>}</td>
+                <td data-label="指派人">{order.assigneeName}</td>
+                <td data-label="对接工厂">{order.factoryName ?? <span data-unknown="true">未提供</span>}</td>
+                <td data-label="商品">
+                  <strong>{order.iceCode}</strong> {order.nameCn ?? <span data-unknown="true">未提供</span>}
                   <small>{[order.specification, order.barcode].filter(Boolean).join(' · ')}</small>
                   {order.remark && <small>{order.remark}</small>}
                 </td>
-                <td>{quantity.format(order.qty)}<small>已入 {quantity.format(order.receivedQty)}</small></td>
-                <td data-deadline={order.deadline}>{canFill ? (
+                <td data-label="需求与已入库">{quantity.format(order.qty)}<small>已入 {quantity.format(order.receivedQty)}</small></td>
+                <td data-label="预计交期" data-deadline={order.deadline}>{canFill ? (
                   <ExpectedDateField key={order.expectedDate} order={order} saving={saving} onSave={save} />
                 ) : order.expectedDate ?? '待填'}</td>
-                <td><span className={styles.badge} data-deadline={order.deadline}>
+                <td data-label="状态"><span className={styles.badge} data-deadline={order.deadline}>
                   {order.deadline ? deadlineLabels[order.deadline] : statusLabels[order.status]}
                 </span></td>
-                <td>{canInvoice ? (
+                <td data-label="财务开票">{canInvoice ? (
                   <ProcurementSelect label={`财务开票 ${order.orderNo}`} disabled={saving}
                     options={invoiceOptions} value={order.invoiceStatus} onChange={(value) => {
                       const form = new FormData();
@@ -274,13 +212,15 @@ export function ProcurementView({ data: initialData }: { data: ProcurementData }
                 ) : invoiceLabels[order.invoiceStatus]}</td>
               </tr>
             ))}
-            {!orders.length && <tr><td className={styles.empty} colSpan={9}>无采购单</td></tr>}
+            {!orders.length && <tr><td className={styles.empty} colSpan={9}>
+              {filter.id === 'all' ? '暂无采购单' : <>{filter.label} · 无记录 <Button variant="outline" onClick={() => setFilter(filters[0])}>清空筛选</Button></>}
+            </td></tr>}
           </tbody>
         </table>
       </div>
       <Dialog open={creating} onOpenChange={(open) => { if (!open && !saving) setCreating(false); }}>
         {creating && (
-          <DialogContent className={styles.dialog} showCloseButton={false}>
+          <DialogContent data-ledger="" data-ice-write="" className={styles.dialog} showCloseButton={false}>
             <DialogTitle className={styles.dialogTitle}>新建采购单</DialogTitle>
             {!data.buyers.length ? (
               <>
@@ -305,7 +245,7 @@ export function ProcurementView({ data: initialData }: { data: ProcurementData }
                     <Textarea className={styles.batchInput} name="batchNo" maxLength={120} rows={2}
                       placeholder={'LOT:151226E1\nEXP:14/12/2029'} />
                   </label>
-                  <ProductLines />
+                  <ProductLines previewProducts={previewProducts} />
                   <label className={styles.wide}>备注<Textarea name="remark" maxLength={1000} rows={2} /></label>
                 </fieldset>
                 {formError && <p role="alert" className={styles.error}>{formError}</p>}

@@ -4,6 +4,16 @@
   font-size: var(--ice-ui-label-size);
 }
 
+@media (min-width: 901px) {
+  .riskTools .infoTrigger {
+    min-height: 24px;
+    height: 24px;
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 11px;
+  }
+}
+
 .infoPositioner {
   z-index: 81;
 }
@@ -13,12 +23,12 @@
   width: min(372px, calc(100vw - 24px), var(--available-width, 372px));
   max-height: var(--available-height, 100vh);
   overflow: auto;
-  border: 1px solid light-dark(#dce3ed, var(--ice-ui-line));
-  border-radius: 12px;
+  border: 1px solid var(--ice-ui-line);
+  border-radius: var(--r-overlay);
   background: var(--ice-ui-surface);
-  box-shadow: 0 12px 30px -10px light-dark(#2537503b, #0007), 0 3px 7px -4px light-dark(#25375029, #0004);
+  box-shadow: var(--overlay-shadow);
   padding: 15px 16px 16px;
-  color: light-dark(#3b475c, var(--ice-ui-text));
+  color: var(--ice-ui-text);
 }
 
 .infoHeader {
@@ -31,7 +41,7 @@
 
 .infoTitle {
   margin: 0;
-  color: light-dark(#27354b, var(--ice-ui-text));
+  color: var(--ice-ui-text);
   font-size: var(--ice-ui-subtitle-size);
   font-weight: 650;
   line-height: 1.4;
@@ -46,12 +56,12 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: light-dark(#50617a, var(--ice-ui-muted));
+  color: var(--ice-ui-muted);
   cursor: pointer;
 }
 
 .infoClose:hover {
-  background: light-dark(#f0f3f9, var(--ice-ui-hover));
+  background: var(--ice-ui-hover);
 }
 
 .infoContent {
@@ -71,7 +81,7 @@
 }
 
 .infoContent dt {
-  color: light-dark(#26364c, var(--ice-ui-text));
+  color: var(--ice-ui-text);
   font-weight: 650;
 }
 
@@ -84,8 +94,8 @@
 .infoContent .valueNote {
   margin-top: 12px;
   padding-top: 11px;
-  border-top: 1px solid light-dark(#e9edf3, var(--ice-ui-line));
-  color: light-dark(#53617a, var(--ice-ui-muted));
+  border-top: 1px solid var(--ice-ui-line);
+  color: var(--ice-ui-muted);
 }
 
 .riskToolbar {
@@ -94,39 +104,16 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-bottom: 8px;
+  padding: 0 8px 0 0;
 }
 
 .riskHead { align-items: center; }
 
-.riskScopes {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--ice-ui-line);
-  border-radius: 8px;
-  background: var(--ice-ui-subtle);
-}
-
-.riskScopes button {
-  padding: 4px 12px;
-  border-radius: 5px;
-  color: var(--ice-ui-muted);
-  font-size: var(--ice-ui-label-size);
-  font-weight: 600;
-  cursor: pointer;
-  scroll-margin-top: 90px;
-}
-
-.riskScopes button[aria-pressed='true'] {
-  color: var(--ice-ui-accent);
-  background: var(--ice-ui-surface);
-  box-shadow: 0 1px 3px rgb(32 45 74 / 12%);
-}
+.riskScopes button { scroll-margin-top: 90px; }
 
 .riskPanels { display: grid; }
 .riskPanels > div { grid-area: 1 / 1; min-width: 0; }
-.riskPanels > [inert] { visibility: hidden; }
+.riskPanels > [inert] { display: none; }
 
 .zeroLink {
   display: inline-flex;
@@ -134,7 +121,7 @@
   justify-self: start;
   align-self: start;
   width: fit-content;
-  color: var(--ice-ui-accent);
+  color: var(--signal-pending);
   font-size: var(--ice-ui-label-size);
   text-underline-offset: 3px;
 }
@@ -169,34 +156,17 @@
 .domesticPages { justify-content: flex-end; margin-top: 10px; }
 .domesticNote { margin: 8px 0; }
 
-.riskPages {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.riskPages button {
-  min-height: var(--ice-ui-control-small);
-  font-size: var(--ice-ui-label-size);
-}
-
-.riskPages button[aria-current='page'] {
-  border-color: light-dark(#d8def9, var(--ice-ui-accent));
-  background: var(--ice-ui-accent-soft);
-  color: light-dark(#324698, var(--ice-ui-accent));
-  font-weight: 650;
-}
-
 .pendingToggle,
 .pendingEmpty {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 36px;
-  padding: 2px 0;
-  border-radius: 6px;
-  color: light-dark(#344154, var(--ice-ui-text));
+  min-height: 32px;
+  padding-right: 8px;
+  background: var(--header-tint);
+  border-bottom: 1px solid var(--rule-frame);
+  color: var(--ice-ui-text);
   list-style: none;
 }
 
@@ -213,24 +183,27 @@
 }
 
 .pendingToggle:hover {
-  color: light-dark(#324698, var(--ice-ui-accent));
+  color: var(--ice-ui-accent);
 }
 
 .pendingToggle:focus-visible {
-  outline: 2px solid light-dark(#646fe0, var(--ice-ui-accent));
+  outline: 2px solid var(--ice-ui-accent);
   outline-offset: 3px;
 }
 
 .pendingTitle {
-  font-size: var(--ice-ui-section-size);
-  font-weight: 650;
+  font: 600 12px/31px var(--font-ui);
+  background: var(--tab-crimson);
+  color: var(--on-solid);
+  opacity: 1;
+  padding-inline: 10px;
 }
 
 .pendingToggleMeta {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  color: light-dark(#556479, var(--ice-ui-muted));
+  color: var(--ice-ui-muted);
   font-size: var(--ice-ui-label-size);
 }
 
@@ -245,4 +218,10 @@
 
 .pendingDisclosure[open] .pendingCollapse {
   display: inline;
+}
+
+@media (max-width: 900px) {
+  .pendingToggle, .riskScopes button, .infoClose, .zeroLink { min-height: 44px; }
+  .infoClose { width: 44px; }
+  .pendingTitle { line-height: 44px; }
 }

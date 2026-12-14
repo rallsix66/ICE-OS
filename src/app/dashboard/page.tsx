@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { Suspense } from 'react';
 import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { notFound, redirect } from 'next/navigation';
@@ -32,7 +33,7 @@ export default async function DashboardHomePage() {
   const access = await getMyInventoryAccess().catch(() => null);
   const isAdmin = actor.roleName === 'admin' || access?.isAdmin === true;
   const domesticAlerts = isAdmin || access?.canViewDomesticInventory ? (
-    <Suspense fallback={<p role="status">国内库存变动通知读取中…</p>}>
+    <Suspense fallback={<LoadingRows />}>
       <DomesticInventoryAlerts actorId={actor.id} admin={isAdmin} />
     </Suspense>
   ) : null;
@@ -72,6 +73,13 @@ export default async function DashboardHomePage() {
     );
   }
 
+  // 仅展示已授权仓的实物数，复用现有成员汇总口径。
+  const warehouses = access?.canViewInventory
+    ? getMemberOverviewSections({ profileUserId: actor.id }, {
+        ...access, canViewShipment: false, canViewAmount: false,
+      }).inventory?.then(result => result.data?.warehouses ?? null)
+    : null;
+
   let data;
   try {
     data = await getBusinessOverviewData({ includeDetails: true });
@@ -87,7 +95,7 @@ export default async function DashboardHomePage() {
 
   return (
     <WorkspaceReadView moduleHref="/dashboard">
-      <BusinessOverviewPage data={data} domesticAlerts={domesticAlerts} />
+      <BusinessOverviewPage data={data} warehouses={warehouses} domesticAlerts={domesticAlerts} />
     </WorkspaceReadView>
   );
 }

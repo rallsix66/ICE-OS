@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
-import { ArrowRight, Boxes, ChevronDown, Clock3, Ship, Warehouse } from 'lucide-react';
-import { ActionLink } from '@/ui/ice-v4/action-link';
-import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { ArrowRight, ChevronDown } from 'lucide-react';
+import { WorkspaceHeaderContent } from '@/ui/ice-v4/workspace-shell';
+import type { MemberInventoryWarehouseDto } from '@/features/member-overview/types';
+import { marketLabel } from '../markets';
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { PendingItem } from '@/ui/ice-v4/pending-entry';
 import pendingStyles from '@/ui/ice-v4/pending-entry.module.css';
@@ -23,9 +25,9 @@ import interactions from './home-interactions.module.css';
 const productSummaryHref = '/dashboard/inventory?view=product';
 
 const stageInfo = {
-  domestic: { title: '国内库存', icon: Warehouse, href: '/dashboard/inventory?source=domestic' },
-  transit: { title: '已知在途', icon: Ship, href: '/dashboard/in-transit' },
-  overseas: { title: '海外库存', icon: Boxes, href: productSummaryHref },
+  domestic: { title: '国内库存', index: 1, href: '/dashboard/inventory?source=domestic' },
+  transit: { title: '物流在途', index: 2, href: '/dashboard/in-transit' },
+  overseas: { title: '海外库存', index: 3, href: productSummaryHref },
 };
 
 function StageCard({
@@ -35,9 +37,10 @@ function StageCard({
   dateTime,
   available,
   showAmounts,
-  amountStateText,
+  costReadFailed,
   warning,
   zeroAvailableCount,
+  tickets,
 }: {
   kind: keyof typeof stageInfo;
   stage: HomeStage;
@@ -45,61 +48,90 @@ function StageCard({
   dateTime: string | null;
   available: boolean;
   showAmounts: boolean;
-  amountStateText: string;
+  costReadFailed: boolean;
   warning?: string | null;
   zeroAvailableCount?: number;
+  tickets?: number;
 }) {
-  const { title, icon: Icon, href } = stageInfo[kind];
+  const { title, index, href } = stageInfo[kind];
   const quantity = available ? stage.quantity : null;
   const pending = kind === 'overseas' && stage.pendingTotalProducts > 0;
   return (
     <article className={styles.stage} data-stage={kind} data-testid={`home-stage-${kind}`}>
       <header className={styles.stageHead}>
-        <span className={styles.stageIcon}><Icon size={18} aria-hidden /></span>
-        <h2>{title}</h2>
+        <b>{index}</b>
+        <h2><Link href={href} prefetch={false}>{title}</Link></h2>
+        <span className={styles.stageTime}>
+          {dateTime ? <time dateTime={dateTime}>{date}</time> : date}
+        </span>
       </header>
       <div className={styles.stageValue}>
-        <strong data-testid={`home-stage-${kind}-quantity`}>{formatHomeQuantity(quantity)}</strong>
-        {quantity !== null ? <span>{kind === 'transit' ? '已知剩余' : '实物'}</span> : null}
+        <strong data-unknown={quantity === null} data-testid={`home-stage-${kind}-quantity`}>
+          {quantity === null ? '未提供' : formatHomeQuantity(quantity)}
+        </strong>
+        {quantity !== null && <span>{kind === 'transit' ? '已知剩余' : '实物'}</span>}
       </div>
-      <dl className={styles.stageFacts}>
-        <div>
-          <dt>已知估算货值</dt>
-          <dd data-testid={`home-stage-${kind}-value`}>
-            {!available ? '—' : showAmounts ? formatCnyAmount(stage.valueCny) : amountStateText}
-          </dd>
-        </div>
-      </dl>
+      <div className={styles.stageFacts}>
+        {showAmounts && available && (
+          <span data-testid={`home-stage-${kind}-value`} data-unknown={stage.valueCny === null}>
+            {stage.valueCny === null ? '待核' : formatCnyAmount(stage.valueCny)}
+          </span>
+        )}
+        {costReadFailed && <span role="alert">进货价读取失败</span>}
+        {available && tickets !== undefined && <span>{formatHomeQuantity(tickets)} 票</span>}
+        {stage.unknownItems > 0 && available && <span className={styles.stageWarn}>{stage.unknownItems} 项待核</span>}
       {zeroAvailableCount !== undefined ? <DomesticRiskLink count={zeroAvailableCount} /> : null}
       {pending || warning ? (
         <p className={styles.stageWarn} role="status" data-testid={kind === 'overseas' ? 'home-stage-overseas-pending' : undefined}>
           {warning ?? `含 ${stage.pendingTotalProducts} 款已知小计，合计待核`}
         </p>
       ) : null}
-      <div className={styles.stageFoot}>
-        <span className={styles.stageTime} title={kind === 'domestic' ? '最近国内库存快照日期' : '最近数据观测时间'}>
-          <Clock3 size={14} aria-hidden />
-          {dateTime ? <time dateTime={dateTime}>{date}</time> : date}
-        </span>
-        <ActionLink href={href} prefetch={false} aria-label={`查看${title}明细`}>
-          查看 <ArrowRight size={13} aria-hidden />
-        </ActionLink>
       </div>
     </article>
   );
 }
 
-export function BusinessOverviewPage({ data, domesticAlerts }: { data: HomePageData; domesticAlerts?: ReactNode }) {
+type Warehouse = Pick<MemberInventoryWarehouseDto, 'name' | 'warehouseId' | 'market' | 'onHand' | 'onHandUnknownRows' | 'pendingProductCount'>;
+
+async function Warehouses({ result }: { result: Promise<Warehouse[] | null> }) {
+  const rows = await result;
+  return (
+    <section className={styles.panel}>
+      <header className={styles.panelHead}>
+        <h2>授权海外仓{rows && `（${rows.length}）`}</h2><span>实物数</span>
+      </header>
+      {!rows ? <p role="alert">库存读取失败 <a href="/dashboard">重试</a></p>
+        : !rows.length ? <p className={styles.riskEmpty}>暂无授权仓库</p>
+        : rows.map(row => (
+          <Link key={row.warehouseId} className={styles.warehouse} prefetch={false}
+            href={`/dashboard/inventory?source=overseas&view=warehouse&warehouse=${encodeURIComponent(row.warehouseId)}`}>
+            <span>{marketLabel(row.market)} · {row.name}</span>
+            <strong data-unknown={row.onHand === null}>{row.onHand === null ? '未提供' : formatHomeQuantity(row.onHand)}</strong>
+            {(row.pendingProductCount > 0 || row.onHandUnknownRows > 0) && <small>部分待核</small>}
+          </Link>
+        ))}
+    </section>
+  );
+}
+
+export function BusinessOverviewPage({ data, domesticAlerts, warehouses }: {
+  data: HomePageData;
+  domesticAlerts?: ReactNode;
+  warehouses?: Promise<Warehouse[] | null> | null;
+}) {
   const { aggregate } = data;
   const showAmounts = data.amountsVisible && !data.costReadFailed;
   const amountStateText = data.costReadFailed ? '进货价读取失败' : '无金额权限';
 
   return (
     <div className={styles.page} data-testid="business-overview-page">
-      <PageHeading
-        title="经营总览"
-        actions={(
-          <>
+      <WorkspaceHeaderContent>
+        <div className={styles.context}>
+          <div className={styles.sources}>
+            <span>海外同步 {formatTimestamp(aggregate.times.overseas).slice(5) || '未提供'}</span>
+            <span>飞书物流 {formatTimestamp(aggregate.times.transit).slice(5) || '未提供'}</span>
+            <span>聚水潭快照 {data.domesticFileDate ?? '未提供'}</span>
+          </div>
             <HomeInfoPopover title="数据说明">
               <dl className={interactions.sourceRows}>
                 <div><dt>国内库存</dt><dd>聚水潭库存快照，日期见国内库存卡片。</dd></div>
@@ -112,12 +144,12 @@ export function BusinessOverviewPage({ data, domesticAlerts }: { data: HomePageD
                   : `${amountStateText}，暂不显示估算货值。`}
               </p>
             </HomeInfoPopover>
-            <Link className={`${styles.headAction} ${styles.headActionTall}`} href={productSummaryHref}>
+            <Link className={styles.headAction} href={productSummaryHref}>
               商品汇总 <ArrowRight size={15} aria-hidden />
             </Link>
-          </>
-        )}
-      />
+            <Link className={styles.primary} href="/dashboard/inventory?source=domestic" prefetch={false}>导入库存表</Link>
+        </div>
+      </WorkspaceHeaderContent>
 
       <section className={styles.stages} aria-label="国内、在途与海外库存" data-testid="home-data-times">
         <StageCard
@@ -127,46 +159,53 @@ export function BusinessOverviewPage({ data, domesticAlerts }: { data: HomePageD
           dateTime={data.domesticFileDate}
           available={data.domesticAvailable}
           showAmounts={showAmounts}
-          amountStateText={amountStateText}
+          costReadFailed={data.costReadFailed}
           warning={data.domesticReason}
           zeroAvailableCount={data.domesticMonitor?.available ? data.domesticMonitor.rows.length : undefined}
         />
         <StageCard
           kind="transit"
+          tickets={data.transitTicketCount}
           stage={aggregate.stages.transit}
-          date={formatTimestamp(aggregate.times.transit) || '暂无物流记录'}
+          date={formatTimestamp(aggregate.times.transit).slice(5) || '未提供'}
           dateTime={aggregate.times.transit}
           available={data.transitAvailable}
           showAmounts={showAmounts}
-          amountStateText={amountStateText}
+          costReadFailed={data.costReadFailed}
           warning={data.transitError}
         />
         <StageCard
           kind="overseas"
           stage={aggregate.stages.overseas}
-          date={formatTimestamp(aggregate.times.overseas) || '暂无成功记录'}
+          date={formatTimestamp(aggregate.times.overseas).slice(5) || '未提供'}
           dateTime={aggregate.times.overseas}
           available={aggregate.stages.overseas.quantity !== null}
           showAmounts={showAmounts}
-          amountStateText={amountStateText}
+          costReadFailed={data.costReadFailed}
         />
       </section>
 
-      {domesticAlerts}
-
-      {data.details && (
-        <HomeRiskPanel domestic={data.domesticMonitor}>
-          <Suspense fallback={<p className={styles.riskEmpty} role="status">正在读取海外库存风险…</p>}>
-            <OverviewRisksSection risks={data.details.risks} valuationAvailable={showAmounts} />
+      <div className={styles.left}>
+        {data.details && (
+          <Suspense fallback={<OverviewSectionLoading title="待处理" />}>
+            <OverviewPendingSection pending={data.details.pending} missingCostProducts={aggregate.valuation.missingCostProducts} />
           </Suspense>
-        </HomeRiskPanel>
-      )}
-      <HomeMarketDistribution markets={aggregate.markets} showAmounts={showAmounts} />
-      {data.details && (
-        <Suspense fallback={<OverviewSectionLoading title="待处理" />}>
-          <OverviewPendingSection pending={data.details.pending} missingCostProducts={aggregate.valuation.missingCostProducts} />
-        </Suspense>
-      )}
+        )}
+        {warehouses && <Suspense fallback={<OverviewSectionLoading title="授权海外仓" />}><Warehouses result={warehouses} /></Suspense>}
+      </div>
+      <div className={styles.center}>
+        {data.details && (
+          <HomeRiskPanel domestic={data.domesticMonitor}>
+            <Suspense fallback={<LoadingRows />}>
+              <OverviewRisksSection products={aggregate.products} risks={data.details.risks} valuationAvailable={showAmounts} />
+            </Suspense>
+          </HomeRiskPanel>
+        )}
+      </div>
+      <div className={styles.right}>
+        <HomeMarketDistribution markets={aggregate.markets} showAmounts={showAmounts} />
+        {domesticAlerts}
+      </div>
     </div>
   );
 }
@@ -175,16 +214,24 @@ function OverviewSectionLoading({ title }: { title: string }) {
   return (
     <section className={styles.panel} aria-label={title} aria-busy="true">
       <header className={styles.panelHead}><h2>{title}</h2></header>
-      <p role="status">正在读取…</p>
+      <LoadingRows />
     </section>
   );
 }
 
-async function OverviewRisksSection({ risks, valuationAvailable }: {
+async function OverviewRisksSection({ risks, valuationAvailable, products }: {
+  products: HomePageData['aggregate']['products'];
   risks: Promise<OverviewRisks | null>;
   valuationAvailable: boolean;
 }) {
-  return <HomeInventoryRisks risks={await risks} valuationAvailable={valuationAvailable} />;
+  const rows = await risks;
+  const byId = new Map(products.map(product => [product.itemId, product]));
+  const productLabels = Object.fromEntries([...(rows?.shortage ?? []), ...(rows?.excess ?? [])]
+    .map(row => {
+      const product = byId.get(row.itemId);
+      return [row.itemId, { code: product?.iceCode, pending: product?.pendingTotal }];
+    }));
+  return <HomeInventoryRisks productLabels={productLabels} risks={rows} valuationAvailable={valuationAvailable} />;
 }
 
 async function OverviewPendingSection({ pending, missingCostProducts }: {
@@ -200,7 +247,7 @@ async function OverviewPendingSection({ pending, missingCostProducts }: {
           <span className={interactions.pendingToggleMeta}>暂无待处理事项</span>
         </div>
       ) : (
-        <details className={interactions.pendingDisclosure}>
+        <details open className={interactions.pendingDisclosure}>
           <summary className={interactions.pendingToggle}>
             <span className={interactions.pendingTitle}>待处理</span>
             <span className={interactions.pendingToggleMeta}>
@@ -210,7 +257,7 @@ async function OverviewPendingSection({ pending, missingCostProducts }: {
               <ChevronDown size={17} aria-hidden="true" />
             </span>
           </summary>
-          <ul className={pendingStyles.groupItems} data-testid="home-pending-list">
+          <ul className={`${pendingStyles.groupItems} ${styles.pending}`} data-testid="home-pending-list">
             {items.map((item) => {
               const rowProps = {
                 'data-testid': 'home-pending-item',

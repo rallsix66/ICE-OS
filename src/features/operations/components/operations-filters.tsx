@@ -6,7 +6,7 @@ import { SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { buildOperationHref } from '../model';
 import type { OperationActorDto } from '../types';
-import { SingleDayPicker } from './single-day-picker';
+import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import styles from './operations.module.css';
 
 export interface OperationFilterQuery {
@@ -96,6 +96,7 @@ export function OperationsFilters({
           <SingleDayPicker
             label="开始日期"
             value={query.from}
+            onRange={apply}
             fallback={query.to}
             testId="operation-date-from"
             onChange={(from) => apply({ from })}
@@ -104,6 +105,7 @@ export function OperationsFilters({
           <SingleDayPicker
             label="结束日期"
             value={query.to}
+            onRange={apply}
             fallback={query.from}
             testId="operation-date-to"
             onChange={(to) => apply({ to })}

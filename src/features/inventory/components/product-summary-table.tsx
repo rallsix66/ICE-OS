@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { EmptyState, StatusDot } from '@/ui/ice-v4/data-surface';
+import { displayFact, EmptyState, StatusDot } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
@@ -217,27 +217,28 @@ export function ProductSummaryTable({
                     data-testid="inventory-summary-row"
                     data-item-code={row.iceCode ?? undefined}
                     data-focus={focusedRow ? 'true' : undefined}
+                    data-pending={status.tone === 'amber'}
                     className={`${styles.clickableRow} ${focusedRow ? styles.focusRow : ''}`}
                     onClick={() => open()}
                   >
-                    <td className={styles.stickyCol}>
+                    <td data-label="商品" className={styles.stickyCol}>
                       <span className={styles.rowTitle}><ProductNameButton row={row} onOpen={() => open()} /></span>
                       {row.iceCode && row.iceCode !== row.nameCn ? <span className={styles.summaryCode}>{row.iceCode}</span> : null}
                     </td>
                     {merged.domesticIncluded && controls.isVisible('domestic') ? (
-                      <td className={styles.numCell} data-testid="inventory-summary-domestic">
+                      <td data-label="国内库存" className={styles.numCell} data-testid="inventory-summary-domestic">
                         {row.domestic
-                          ? <strong>{domesticCellQuantity(row.domestic)}</strong>
-                          : <span className={styles.numCellMuted}>—</span>}
+                          ? <strong>{displayFact(domesticCellQuantity(row.domestic))}</strong>
+                          : <span className={styles.numCellMuted}>{displayFact(null)}</span>}
                       </td>
                     ) : null}
                     {marketColumns.map((column) => {
                       const cell = row.marketCells.find((entry) => entry.market === column.market) ?? null;
                       if (!cell) {
-                        return <td key={column.key} className={styles.numCellMuted}>—</td>;
+                        return <td data-label={column.label} key={column.key} className={styles.numCellMuted}>{displayFact(null)}</td>;
                       }
                       return (
-                        <td
+                        <td data-label={column.label}
                           key={column.key}
                           className={styles.numCell}
                           data-testid={`inventory-market-cell-${column.market ?? 'unknown'}`}
@@ -251,48 +252,48 @@ export function ProductSummaryTable({
                               open(column.market ?? UNKNOWN_MARKET_TOKEN);
                             }}
                           >
-                            {marketCellQuantity(cell)}
+                            {displayFact(marketCellQuantity(cell))}
                           </button>
                         </td>
                       );
                     })}
                     {!domesticOnlyScope && !marketDetail && controls.isVisible('total') ? (
-                      <td className={`${styles.numCell} ${styles.summaryStrong}`}>
-                        <strong>{productOverseasTotalText(row)}</strong>
+                      <td data-label="海外合计" className={`${styles.numCell} ${styles.summaryStrong}`}>
+                        <strong>{displayFact(productOverseasTotalText(row))}</strong>
                       </td>
                     ) : null}
                     {showTransit && controls.isVisible('transit') ? (
-                      <td
+                      <td data-label="在途"
                         className={styles.numCell}
                         data-testid="inventory-summary-transit"
                         title={transitQuantity?.partial && transitQuantity.remaining != null ? '部分在途数量待核，详见商品明细' : undefined}
                       >
-                        {productTransitText(transitQuantity)}
+                        {displayFact(productTransitText(transitQuantity))}
                       </td>
                     ) : null}
                     {marketDetail && controls.isVisible('forecast') ? (
-                      <td data-testid="inventory-summary-forecast">
+                      <td data-label="预测" data-testid="inventory-summary-forecast">
                         {(forecastByItem.get(row.itemId) ?? []).map((stock) => (
                           <div className={styles.summaryForecastLine} key={`${stock.warehouseId}:${stock.externalSku}`}>
                             <span><strong>{stock.warehouseName}</strong><small>{stock.externalSku}</small></span>
-                            <span>{forecastText(stock.forecastDailySales)}</span>
-                            <span>{forecastText(stock.estimatedSellableDays)}</span>
+                            <span>{displayFact(forecastText(stock.forecastDailySales))}</span>
+                            <span>{displayFact(forecastText(stock.estimatedSellableDays))}</span>
                           </div>
                         ))}
-                        {forecastByItem.has(row.itemId) ? null : '—'}
+                        {forecastByItem.has(row.itemId) ? null : displayFact(null)}
                       </td>
                     ) : null}
                     {showValue && controls.isVisible('value') ? (
-                      <td className={styles.numCell} data-testid="inventory-summary-value">
-                        {summaryValueText(row)}
+                      <td data-label="货值" className={styles.numCell} data-testid="inventory-summary-value">
+                        {displayFact(summaryValueText(row))}
                       </td>
                     ) : null}
                     {controls.isVisible('status') ? (
-                      <td className={styles.stickyStatus}>
+                      <td data-label="状态" className={styles.stickyStatus}>
                         <StatusDot tone={status.tone}>{status.text}</StatusDot>
                       </td>
                     ) : null}
-                    <td className={styles.stickyAction}>
+                    <td data-label="操作" className={styles.stickyAction}>
                       <button
                         type="button"
                         className={`${surface.button} ${styles.summaryAction}`}

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState } from '@/ui/ice-v4/data-surface';
@@ -5,16 +6,7 @@ import type { HomeMarketRow } from '../aggregate';
 import { formatCnyAmount, formatHomeQuantity } from '../model';
 import styles from './business-overview.module.css';
 
-const marketColors: Record<string, string> = {
-  PH: 'light-dark(#5263b6, #a9b9ff)',
-  TH: 'light-dark(#34796d, #81c7b3)',
-  VN: 'light-dark(#3f769d, #87bfe5)',
-  MY: 'light-dark(#855ca1, #cea4e5)',
-  ID: 'light-dark(#946633, #e5b884)',
-  SG: 'light-dark(#427689, #83c4d6)',
-  KH: 'light-dark(#945b77, #e3a1c5)',
-};
-const fallbackColors = ['#a9b7cb', '#c8b3a3', '#90b9b8', '#baaccd'];
+const shades = ['var(--ink-primary)', 'var(--ink-secondary)', 'var(--ink-tertiary)', 'var(--rule-strong)'];
 const tenThousands = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
 
@@ -35,7 +27,7 @@ export function HomeMarketDistribution({
   const total = rows.reduce((sum, row) => sum + (row.value ?? 0), 0);
   const displayRows = rows.map((row, index) => ({
     ...row,
-    color: marketColors[row.market ?? ''] ?? fallbackColors[index % fallbackColors.length],
+    color: shades[index % shades.length],
     share: total > 0 && row.value !== null ? row.value / total : null,
   }));
   return (
@@ -59,64 +51,53 @@ export function HomeMarketDistribution({
                   />
                 ))}
               </div>
-              <ul className={styles.marketLegend} data-testid="home-market-value-cards">
-                {displayRows.map((row) => (
-                  <li
-                    key={row.market ?? '__unknown__'}
-                    style={{ '--market-accent': row.color } as CSSProperties}
-                  >
-                    <div className={styles.marketLegendName}>
-                      <i aria-hidden />
-                      <span>{row.label}</span>
-                    </div>
-                    <div className={styles.marketLegendValues}>
-                      <span>{row.value === null ? '—' : <>{tenThousands.format(row.value / 10_000)} <small>万元</small></>}</span>
-                      <strong><span className="sr-only">货值占比 </span>{row.share === null ? '—' : percent.format(row.share)}</strong>
-                    </div>
-                  </li>
-                ))}
-              </ul>
             </figure>
           ) : null}
-          <div className={styles.tableWrap} tabIndex={0} aria-label="市场库存与在途明细">
-            <table className={styles.table} data-testid="home-market-rows">
-              <thead>
-                <tr>
-                  <th scope="col">市场</th>
-                  <th scope="col" className={styles.num}>海外实物</th>
-                  {showAmounts ? <th scope="col" className={styles.num}>已知库存货值</th> : null}
-                  {showAmounts ? <th scope="col" className={styles.num}>货值占比</th> : null}
-                  <th scope="col" className={styles.num}>在途剩余</th>
-                  {showAmounts ? <th scope="col" className={styles.num}>已知在途货值</th> : null}
-                  <th scope="col">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {displayRows.map((row) => (
-                  <tr key={row.market ?? '__unknown__'} data-testid="home-market-row" data-market={row.market ?? ''}>
-                    <th scope="row" className={styles.rowName}>
-                      <span className={styles.marketName}>
-                        {total > 0 ? <i style={{ backgroundColor: row.color }} aria-hidden /> : null}
-                        {row.label}
-                      </span>
-                    </th>
-                    <td className={styles.num}>
-                      {formatHomeQuantity(row.onHand)}
-                      {row.unknownProducts > 0 ? <span className={styles.cellSub}>{row.unknownProducts} 款待核</span> : null}
-                    </td>
-                    {showAmounts ? <td className={styles.num}>{formatCnyAmount(row.onHandValueCny)}</td> : null}
-                    {showAmounts ? <td className={styles.num}>{row.share === null ? '—' : percent.format(row.share)}</td> : null}
-                    <td className={styles.num}>{formatHomeQuantity(row.transitRemaining)}</td>
-                    {showAmounts ? <td className={styles.num}>{formatCnyAmount(row.transitValueCny)}</td> : null}
-                    <td>
-                      <ActionLink href={`/dashboard/inventory?view=product&market=${encodeURIComponent(row.market ?? '__unknown__')}`} prefetch={false} className={styles.tableAction} aria-label={`查看${row.label}商品`}>
-                        查看商品
-                      </ActionLink>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div data-testid="home-market-rows">
+            {displayRows.map((row) => (
+              <details
+                className={styles.marketDetails}
+                key={row.market ?? '__unknown__'}
+                data-testid="home-market-row"
+                data-market={row.market ?? ''}
+                style={{ '--market-accent': row.color } as CSSProperties}
+              >
+                <summary>
+                  <span className={styles.marketLegendName}>
+                    {total > 0 && <i aria-hidden />}
+                    {row.label}
+                  </span>
+                  <span className={styles.marketLegendValues}>
+                    {showAmounts ? (
+                      <>
+                        {total > 0 && <strong><span className="sr-only">货值占比 </span>{row.share === null ? <span data-unknown="true">待核</span> : percent.format(row.share)}</strong>}
+                        {row.value === null ? <span data-unknown="true">未提供</span> : formatCnyAmount(row.onHandValueCny)}
+                      </>
+                    ) : (
+                      <>海外实物 {row.onHand === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(row.onHand)}</>
+                    )}
+                  </span>
+                <ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
+                <dl>
+                  {showAmounts && <>
+                    <dt>海外实物</dt>
+                    <dd>{row.onHand === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(row.onHand)}</dd>
+                  </>}
+                  <dt>在途剩余</dt>
+                  <dd>{row.transitRemaining === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(row.transitRemaining)}</dd>
+                  {showAmounts && <>
+                    <dt>已知在途货值</dt>
+                    <dd>{row.transitValueCny === null ? <span data-unknown="true">未提供</span> : formatCnyAmount(row.transitValueCny)}</dd>
+                  </>}
+                </dl>
+                <div className={styles.marketActions}>
+                  {row.unknownProducts > 0 && <span className={styles.flag}>{row.unknownProducts} 款待核</span>}
+                  <ActionLink href={`/dashboard/inventory?view=product&market=${encodeURIComponent(row.market ?? '__unknown__')}`} prefetch={false} className={styles.tableAction} aria-label={`查看${row.label}商品`}>
+                    查看商品
+                  </ActionLink>
+                </div>
+              </details>
+            ))}
           </div>
         </div>
       )}

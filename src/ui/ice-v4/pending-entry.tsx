@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, X } from 'lucide-react';
@@ -151,7 +152,7 @@ export function PendingEntry({
         <section
           ref={dialogRef}
           onFocusCapture={(event) => { focusedControlRef.current = event.target; }}
-          className={styles.dialog}
+          data-ice-write="" className={styles.dialog}
           style={{ width: `min(${panelWidth}px, calc(100vw - 40px))` }}
           role="dialog"
           aria-modal="true"
@@ -187,7 +188,7 @@ export function PendingEntry({
                 ) : null}
               </div>
             ) : count === null ? (
-              <p className={styles.emptyText} role="status">正在读取待处理事项</p>
+              <div role="status"><LoadingRows /></div>
             ) : (count === 0 && !renderPanelWhenEmpty) || !panel ? (
               <p className={styles.emptyText}>{emptyText}</p>
             ) : (

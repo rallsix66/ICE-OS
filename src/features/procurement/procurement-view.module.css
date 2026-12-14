@@ -1,124 +1,18 @@
-.page {
-  display: grid;
-  gap: 16px;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.filters button, .tableWrap {
-  border: 1px solid #dce4ee;
-  border-radius: 10px;
-  background: #fff;
-}
-
-.filters button {
-  display: grid;
-  gap: 4px;
-  padding: 12px 16px;
-  text-align: left;
-  color: #42536b;
-  cursor: pointer;
-}
-
-.filters button strong {
-  font-size: 22px;
-  color: #122b4c;
-}
-
-.filters button[aria-pressed='true'] {
-  border-color: #668cd0;
-  background: #eff5ff;
-}
-
-.filters button[data-tone='overdue'] strong, .error, .table [data-deadline='overdue'] {
-  color: #b42318;
-}
-
-.filters button[data-tone='due_soon'] strong, .table [data-deadline='due_soon'] {
-  color: #8a5500;
-}
-
-.tableWrap {
-  overflow-x: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  text-align: left;
-  color: #172d47;
-}
-
-.table th, .table td {
-  padding: 11px 12px;
-  border-bottom: 1px solid #e7edf4;
-}
-
-.table th {
-  background: #f5f8fc;
-  white-space: nowrap;
-}
-
-.batchNo {
-  min-width: 130px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-
-.table tr:last-child td {
-  border-bottom: 0;
-}
-
-.table small, .results small, .selectedProducts small {
-  display: block;
-  color: #576982;
-  font-size: 12px;
-}
-
-.table .empty {
-  padding: 28px;
-  text-align: center;
-  color: #576982;
-}
-
-.badge {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: #edf3ff;
-  white-space: nowrap;
-}
-
-.badge[data-deadline='overdue'] { background: #fff0ef; }
-.badge[data-deadline='due_soon'] { background: #fff4dd; }
-
-.dialog[data-slot='dialog-content'],
-.pickerDialog[data-slot='dialog-content'] {
-  box-sizing: border-box;
-  width: min(var(--dialog-width), calc(100% - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  padding: 24px;
-}
-
-.dialog { --dialog-width: 820px; }
-.pickerDialog { --dialog-width: 700px; }
-
-.dialogTitle {
-  font-size: 18px;
-  font-weight: 650;
-}
-
+.page { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+.tableWrap { overflow: auto; border: 1px solid var(--rule-frame); }
+.table { width: 100%; text-align: left; }
+.table :is(th,td):nth-child(6) { text-align: right; }
+.table td:first-child strong, .batchNo { font: 500 var(--ice-ui-code-size)/1.35 var(--font-code); overflow-wrap: anywhere; }
+.table small, .selectedProducts small { display: block; color: var(--ink-secondary); font: 11px/1.25 var(--font-ui); }
+.table .empty { text-align: center; padding: 16px; }
+.badge { display: inline-block; padding: 2px 4px; font-size: 11px; border-radius: var(--r-tag); }
+.badge[data-deadline=overdue], .error { color: var(--signal-danger); background: var(--signal-danger-bg); border: 1px solid var(--signal-danger-frame); }
+.badge[data-deadline=due_soon] { color: var(--signal-pending); background: var(--signal-pending-bg); }
+.dialog[data-slot] { max-height: 92dvh; width: min(560px,100vw - 16px); overflow: auto; padding: 12px; gap: 8px; }
+.dialogTitle { font: 600 13.5px/1.3 var(--font-ui); }
 .form, .formFields {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
 .formFields {
@@ -147,35 +41,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .pickerHeader h3 {
   font-size: 14px;
   font-weight: 650;
 }
-
-.results {
-  height: min(340px, 48dvh);
-  overflow: auto;
-  margin-top: 6px;
-  border: 1px solid #dce4ee;
-  border-radius: 6px;
-}
-
-.results label, .results p { padding: 10px 12px; }
-
-.results label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 46px;
-  border-bottom: 1px solid #e7edf4;
-  cursor: pointer;
-}
-
-.results label:hover, .results label:focus-within { background: #edf3ff; }
 
 .selectedProducts {
   width: 100%;
@@ -186,7 +58,7 @@
 
 .selectedProducts th, .selectedProducts td {
   padding: 6px 8px;
-  border-bottom: 1px solid #e7edf4;
+  border-bottom: 1px solid var(--rule-cell);
 }
 
 .quantityInput { width: 110px; }
@@ -199,3 +71,11 @@
 
 .dateField { min-width: max-content; }
 .footer { justify-content: flex-end; }
+
+.footer { position: sticky; bottom: 0; min-height: 44px; background: var(--sheet-surface); }
+@media(max-width:900px) {
+  .filters button { flex: auto; justify-content: center; min-height: 44px; }
+  .formFields { grid-template-columns: minmax(0,1fr); }
+  .dateField { min-width: 0; flex-wrap: wrap; gap: 4px; }
+  .table tbody tr > td[data-label="商品"] { grid-column: 1/-1; }
+}

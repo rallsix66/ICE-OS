@@ -1,5 +1,68 @@
 # Current Task Packet
 
+## 国内发货选品、票号及订单弹窗（2026-12-14）
+
+- 已实现：采购与国内发货共用选品组件。待安排、仓库处理中、历史订单用行列表和详情弹窗，关闭保留筛选。新增 074_domestic_dispatch_ticket.sql 并登记两个本地初始化入口。仅本地验收库已应用。新票按北京时间跨国家逐日编号，识别 PH、TH、MY、VN、SG、ID、KH、CN，其他用 XX，旧单不重编号。
+- 已验证：本地真实建单函数回滚测试得到 XX-20261214-002，跨国顺序、次日重置及旧单保留通过，测试未留单。Chrome 1185、1440、390 宽度检查订单详情弹窗、嵌套选品与返回筛选，仓库预览检查历史关闭。单测 1150 项、改动文件 lint 和 git diff --check 通过。
+- 既有问题：全仓 tsc 报 out 旧副本和 BEST 测试类型错误，改动文件未报错。隔离 Webpack 构建在详情改弹窗前通过。未发布，正式库未更新。
+
+## 全站尺度与切换页签精修（2026-12-14）
+
+- 已实现：桌面顶栏 46px、侧栏 216/56px、正文 14px、常规行 38px、带图行 42px、总览三列及 KPI 放大。主视图使用朱红分段按钮，共享子页签使用顶部红线。清理库存与在途的单侧彩条。无接口、权限或数据变更。
+- 已验证：本地管理员 10 个主页面在 Chrome 1440×900 和 390×844 检查页面宽度，浅深色检查分段按钮及计数字色，另看虚构数据预览。桌面与手机分段按钮分别为 32px 和 44px。Windows 等价单测 1150 项通过，排除工具目录的 lint、隔离 Webpack 构建及 git diff --check 通过。
+- 既有失败：全仓 lint 扫入工具工作树，默认 Turbopack 创建 pg 目录链接失败（Windows 错误 87）。待确认真机手感，未发布。
+
+## 本地序号验收（2026-12-14）
+
+仅开发模式下、显式匹配独立验收实例且数据库指向本机时，登录表单支持 1–5 的手机号别名。沿用 Better Auth 密码校验与业务授权。启动脚本在本机 .local/preview-numbered/accept-start.mjs，需先启动对应验收 PostgreSQL。使用冻结样例，无实时同步。
+已验证五角色登录、错密拒绝、运营退出后切到外协国内仓及菜单差异。财务未分配库存与物流范围，发货单为空。登录文件 lint 通过，未重新跑全量构建。
+
+## UI 换新第 4 批（2026-12-14）
+
+- 已实现：采购、国内发货、操作记录、同步、接口管理、权限设置及本地虚构数据预览。仅调整前端，未提交、未发布。
+- 已验证：Chrome 390×844、901/1185/1440×900 浅深色预览检查横向溢出和朱红底文字。390px 模拟发货核对吸底按钮、历史、实发差额、日期和模拟提交。Windows 等价单测 86 文件 1150 项通过，排除 .agents 和 .codex 的 lint、隔离目录 Webpack 构建、git diff --check 通过。
+- 既有阻塞：全量 lint 扫入工具目录，默认 Turbopack 构建在 Windows 创建 pg 目录链接时报错 87。
+- 待确认：真机手感、真实上传与出库、管理员同步、接口凭据及权限写入。预览不接真实服务。
+
+## UI 换新第 3 批
+
+2026-12-14，本地工作区，未提交、未发布。仅改前端与验收记录，沿用现有查询、计算和权限。
+
+- 已实现。库存仓库明细、商品汇总、历史快照、两次对比，物流货票表和市场货值行内明细，管理员及成员商品库。详情沿用原有数据入口，以右侧抽屉呈现。新增共享 ChoiceField，单日日历移至 components/ui，范围筛选支持五组预设，单日期交期保留单日语义。手机预设移至日历上方。操作记录已有行内展开，本批仅改日期。第 4 批页面尚未整体换版。
+- 已验证。开发环境 /demo/ui-preview?view=inventory、shipment、catalog、calendar 分别展示国内快照、物流货值、成员商品库和日期控件。Chrome 1440、1185、901、390px 浅深模式检查未见横向溢出。验证单批及对比切换、键盘选项、年月直选、五组预设、市场行内展开、商品抽屉关闭。未访问真实服务。
+- 已验证。Windows 等价单测 86 个文件、1150 项通过。并行构建时商品库一个用例曾超时，单独复跑全套通过。忽略 .agents 与 .codex 后 lint 通过，隔离源码构建通过，git diff --check 通过。
+- 既有失败。全仓 lint 在 .agents 下报 549 个错误和 13167 个警告。全仓 build 在 out/iceos-catalog-detail-warehouse-20261202/src/app/auth/login/login-form.tsx 第 20 行调用已移除的 signInWithFeishu 失败。未调整检查配置或删除旧文件。
+- 待确认。真实授权仓范围、金额裁剪、管理员大表与长字段、海外两次对比查询、待绑定和合票写入回执需登录验收。预览不模拟写入。
+
+### 第 3 批文件
+
+- src/app/globals.css、src/app/demo/ui-preview/{page,shipment-preview}.tsx
+- src/components/ui/{choice-field,single-day-picker,select,dropdown-menu}.tsx，src/ui/ice-v4 下的 data-surface、workspace-shell、shell.module.css、table-tools、pending-entry，src/ui/shared/workspace-visual.module.css
+- src/features/inventory/components 下的 inventory-view、inventory.module.css、warehouse-rows-table、product-summary-table、domestic-snapshot-history、inventory-snapshot-view、inventory-snapshot-compare、inventory-detail-panel、inventory-suggestion-review、pending-bindings-panel、sync-view.module.css
+- src/features/shipment/components 下的 shipment-view、shipment.module.css、shipment-table、shipment-detail-drawer、shipment-value-view、shipment-grouping-review
+- src/features/catalog 下的 shell/{catalog-list.module.css,catalog-products-page,catalog-pending-cards}、issues/catalog-issues.module.css 和 components 下的 catalog-admin-panel、catalog-detail-dialog、catalog-detail、catalog-item-prices、item-evidence-panel、member-catalog-view、new-item-intake、product-library-update、product-source-panel、source-identity-panel
+- src/features 下的 access/components/account-manager、domestic-dispatch/dispatch-view、procurement/procurement-view、operations/components/{member-operations-view,operations-filters,single-day-picker（移出）}、overview/components/{domestic-inventory-alert-actions,domestic-inventory-alerts,domestic-inventory-alerts.module.css,home-market-distribution,business-overview.module.css}、ice-demo/{demo-app,logistics-view,operations-views,settings-views,widgets}
+- docs/current-state.md 和 docs/tasks/current-task.md
+
+## UI 换新第 2 批
+
+2026-12-14，本地工作区，未提交、未发布。
+
+- 已实现 /dashboard 管理员三列总览、待处理默认展开、授权仓实物数、三阶段 KPI、国内外风险切换、市场与库存变动明细。成员沿用既有分区与授权范围，调整表格和移动卡片。未修改数据库、服务端接口、权限校验及业务计算。管理员逐仓显示复用成员读取，额外触发库存及风险读取，耗时待实测。
+- 已验证开发专属 /demo/ui-preview 虚构数据。Chrome 在 1440、1185、901、390px 浅深模式均无页面横向溢出。验证窄屏展开侧栏、风险切换、缺价清单展开、金额隐藏。首页窄列不足 590px 时风险数据分组排列。手机先待办，再三阶段和风险。真实待办数量依返回结果，未新增国内发货待办来源。
+- 已验证 1150 项单测、排除 .agents 和 .codex 的 lint、隔离源码生产构建、git diff --check。全仓 lint 受 .agents 下 549 个错误及 13167 个警告阻断，仓库内构建因 out 中旧 signInWithFeishu 调用失败。均与第 1 批一致。
+- 待确认真实账号下的仓库范围、金额权限、数据量与操作回写。预览仅展示前端，业务链接仍需登录。未进入第 3 批。
+
+## UI 换新第 1 批
+
+2026-12-14，本地工作区，未提交、未发布。
+
+- 已实现浅深色 Token、三组授权导航、窄屏自动折叠、手机抽屉、共享控件、表格与状态样式。按现有菜单提供商品库或物流在途的 q 查询入口。未改后端、权限和计算。
+- 已验证本地临时虚构样本中的正式壳层和共享组件。Chrome 浅深双模下，1440px 侧栏 196px，1365px 和 901px 侧栏 52px，桌面顶栏 36px、按钮 28px、行高 30/34px。390×844 顶栏、主按钮与抽屉菜单项 44px。样本无横向溢出，实心红底为纯白字重 600。测试页已移除。
+- 验证过程发现 Turbopack 开发缓存仍返回旧 CSS，以上实测使用 Webpack 重新编译。商品库列表测试首次超时，单独重跑 13 项、全量重跑 1150 项通过。
+- 全仓 lint 的 549 个错误和 13167 个警告来自未跟踪的 .agents 目录。排除 .agents、.codex 后零警告通过。清除验证页残留类型并刷新开发服务器后，默认开发 CSS 已输出 36/44px。仓库内 build 被 out/iceos-catalog-detail-warehouse-20261202 旧副本引用 signInWithFeishu 阻断。隔离复制当前 src、public、docs/inventory、原构建配置和依赖后 npm run build 通过。git diff --check 通过。
+- 待确认真实登录页表现及搜索结果。壳层未收到三源时间和待办计数，未填样例值。页面操作、宽表单据卡、空态回调和各业务模块布局留在对应批次接入。
+
 ## 点击响应提速分包 3
 
 2026-12-13，本地工作区，未暂存、未提交、未发布。

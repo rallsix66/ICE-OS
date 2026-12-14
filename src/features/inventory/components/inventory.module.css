@@ -1673,9 +1673,8 @@
 .fixedTable .rowNameButton,
 .fixedTable .rowTitle {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   max-width: 100%;
 }
 
@@ -2091,10 +2090,10 @@
   font-size: var(--ice-ui-label-size);
 }
 
-/* 多个候选的差异行：浅黄底 + 侧边线 + 文字标注，不只靠颜色。 */
+/* 多个候选的差异行：浅黄底 + 全周细框 + 文字标注，不只靠颜色。 */
 .pendingDiff {
   padding: 3px 8px;
-  border-left: 3px solid light-dark(#d9a43b, var(--ice-ui-warning));
+  border: 1px solid light-dark(#d9a43b, var(--ice-ui-warning));
   border-radius: 4px;
   background: light-dark(#fdf8ea, var(--ice-ui-warning-soft));
   color: light-dark(#6b5320, var(--ice-ui-warning)) !important;
@@ -2315,8 +2314,7 @@
 .snapshotBatchItemActive,
 .snapshotBatchItemActive:hover {
   border-color: var(--ice-ui-line);
-  background: var(--ice-ui-surface);
-  box-shadow: inset 3px 0 0 var(--ice-ui-accent-strong);
+  background: var(--row-selected);
 }
 
 .snapshotNote {
@@ -2543,3 +2541,49 @@
     min-width: 480px;
   }
 }
+
+.page.page, .snapshotWrap, .snapshotLayout, .compareResult { gap: 8px; min-width: 0; }
+.page :is(.panel,.snapshotBatchPanel,.snapshotDetailPanel,.compareResult), .panel:has(.domesticCompare) {
+  border: 1px solid var(--rule-frame); background: var(--sheet-surface); border-radius: 0; box-shadow: none;
+}
+.page :is(.panelBar,.snapshotSummary,.compareSummary), .panel:has(.domesticCompare) .panelBar {
+  background: var(--header-tint); min-height: 32px; padding: 4px 8px; gap: 8px; flex-wrap: wrap;
+}
+.panelBar label { min-width: 0; max-width: 100%; display: flex; gap: 4px; align-items: center; }
+.panelBar label button { max-width: min(290px,62vw); }
+.page .snapshotBatchItem { padding: 4px 8px; border-radius: 0; border-bottom: 1px solid var(--rule-cell); }
+.page .snapshotBatchItemActive { background: var(--row-selected); color: var(--ink-primary); }
+.page .compareTable { table-layout: fixed; width: 100%; }
+.page .compareTable :is(th,td):not(:first-child), .domesticCompare :is(th,td):nth-child(n+3),
+.snapshotTable :is(th,td):nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+.page .compareTable thead th { position: sticky; top: 0; z-index: 1; }
+.page .table .rowSub { font: var(--ice-ui-code-size)/1.2 var(--font-code); color: var(--ink-secondary); }
+.page .table .rowTitle { font: 500 var(--ice-ui-table-size)/1.35 var(--font-ui); }
+.page .quantityUnknown { color: var(--ink-tertiary); border-bottom: 1px dashed currentColor; }
+@media(max-width:900px) {
+  .page.page { height: auto; overflow: visible; }
+  .page .snapshotLayout { display: grid; grid-template-columns: minmax(0,1fr); height: auto; }
+  .page .snapshotBatchList { max-height: 220px; overflow: auto; }
+  .page .tableScroll { max-height: none; height: auto; }
+}
+
+.panel:has(.domesticCompare) .panelBar { justify-content: flex-start; padding: 4px 8px; }
+.panel:has(.domesticCompare) .panelBar strong { font: 600 12px/31px var(--font-ui); color: var(--on-solid); background: var(--tab-ink); padding: 0 10px; }
+.panel:has(.domesticCompare) .primaryButton {
+  padding: 0 10px; height: var(--ice-ui-control); min-height: var(--ice-ui-control);
+  border: 0; border-radius: var(--r-control); background: var(--tab-crimson); box-shadow: none;
+  font: 600 12px/1.35 var(--font-ui); color: var(--on-solid); opacity: 1;
+}
+@media(min-width:901px) {
+  .domesticCompare { table-layout: fixed; width: 100%; }
+  .domesticCompare :is(th,td):nth-child(2) { width: 25%; }
+  .panel:has(.domesticCompare) .panelBar button { height: 24px; min-height: 24px; }
+}
+@media(max-width:900px) {
+  .panel:has(.domesticCompare) .panelBar strong { width: 100%; }
+}
+
+.page .compareForm { gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--rule-cell); }
+.page .compareForm > button[role=combobox] { flex: 1 1 168px; }
+.page .compareSummary { display: flex; align-items: baseline; flex-wrap: wrap; border-radius: 0; }
+.page .compareTable :is(th,td) { white-space: normal; overflow-wrap: anywhere; }

@@ -206,10 +206,10 @@ export function InventoryView({
   }));
 
   return (
-    <div className={`${styles.page} ${query.snapshot ? styles.pageSnapshot : ''} ${query.view === 'product' && !query.snapshot ? styles.pageProductSummary : ''}`} data-testid="inventory-page">
+    <div className={`${styles.page} ${query.snapshot ? styles.pageSnapshot : ''} ${query.view === 'product' && !query.snapshot ? styles.pageProductSummary : ''}`} data-ledger="" data-testid="inventory-page">
       <PageHeading title={query.view === 'product' && !query.snapshot ? '商品汇总' : '商品库存'} actions={inventoryImport} />
 
-      <div className={styles.viewTabs} role="tablist" aria-label="库存视图" data-testid="inventory-view-tabs">
+      <div data-segments="" className={styles.viewTabs} role="tablist" aria-label="库存视图" data-testid="inventory-view-tabs">
         <Link
           className={`${styles.viewTab} ${query.view === 'warehouse' && !query.snapshot ? styles.viewTabActive : ''}`}
           role="tab"
@@ -242,7 +242,7 @@ export function InventoryView({
       </div>
 
       {query.snapshot && allowDomestic && allowOverseas ? (
-        <nav className={styles.viewTabs} aria-label="快照来源">
+        <nav data-segments="" className={styles.viewTabs} aria-label="快照来源">
           <Link className={`${styles.viewTab} ${domesticScope ? styles.viewTabActive : ''}`}
             href="/dashboard/inventory?snap=1&source=domestic" aria-current={domesticScope ? 'page' : undefined}>
             国内库存（聚水潭）

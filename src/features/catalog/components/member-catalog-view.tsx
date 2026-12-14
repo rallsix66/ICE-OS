@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useContext, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, PageHeading } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
@@ -12,7 +13,7 @@ import styles from '@/features/access/components/member-menu-view.module.css';
 import type { MemberCatalogItem, MemberMenuPage } from '@/features/access/server/member-menu-reads';
 import type { CatalogUrlState } from '../shell/catalog-url-params';
 
-export function MemberCatalogView({ query, page }: { query: CatalogUrlState; page: MemberMenuPage<MemberCatalogItem> }) {
+export function MemberCatalogView({ query, page, preview = false }: { preview?: boolean; query: CatalogUrlState; page: MemberMenuPage<MemberCatalogItem> }) {
   const router = useRouter();
   const scope = useContext(WorkspaceReadRegistry)?.scope;
   const pendingOpen = useRef<AbortController | null>(null);
@@ -24,10 +25,12 @@ export function MemberCatalogView({ query, page }: { query: CatalogUrlState; pag
 
   function href(currentPage: number, itemId?: string) {
     const params = new URLSearchParams();
+    if (preview) params.set("view", "catalog");
     if (query.q) params.set('q', query.q);
     if (currentPage > 1) params.set('page', String(currentPage));
     if (itemId) params.set('detail', itemId);
     const search = params.toString();
+    if (preview) return `/demo/ui-preview?${search}`;
     return search ? `/dashboard/catalog?${search}` : '/dashboard/catalog';
   }
 
@@ -48,49 +51,39 @@ export function MemberCatalogView({ query, page }: { query: CatalogUrlState; pag
       return;
     }
     window.history.pushState({ memberCatalogListHref: href(page.page) }, '', target);
-    window.scrollTo(0, 0);
+
   }
 
-  if (query.detail || item) {
-    const listHref = href(query.detail ? query.page : page.page);
-    return (
-      <div data-testid="member-catalog-detail">
-        <PageHeading
-          title={item?.nameCn ?? '商品资料'}
-          actions={(
-            <ActionLink
-              href={listHref}
-              onNavigate={query.detail ? undefined : (event) => {
-                event.preventDefault();
-                if (window.history.state?.memberCatalogListHref === listHref) window.history.back();
-                else window.history.replaceState(null, '', listHref);
-              }}
-            >
-              返回商品库
-            </ActionLink>
-          )}
-        />
+  const listHref = href(query.detail ? query.page : page.page);
+  function closeDetail() {
+    if (query.detail) router.push(listHref);
+    else if (window.history.state?.memberCatalogListHref === listHref) window.history.back();
+    else window.history.replaceState(null, '', listHref);
+  }
+
+  return (
+    <div data-ledger="" data-testid="member-catalog-page">
+      <Sheet open={Boolean(query.detail || item)} onOpenChange={open => { if (!open) closeDetail(); }}>
+        <SheetContent data-ice-drawer="" data-testid="member-catalog-detail" className="overflow-y-auto p-3">
+          <SheetTitle>{item?.nameCn ?? '商品资料'}</SheetTitle>
         {item && (query.revision > 0 || query.revisionInvalid) ? (
           <EmptyState title="成员可查看当前商品资料"
             action={<ActionLink href={href(query.page, item.itemId)}>查看当前资料</ActionLink>} />
         ) : item ? (
           <div className={styles.tablePanel}>
             <dl className={styles.details}>
-              <div><dt>ICE 货号</dt><dd>{item.iceCode || '—'}</dd></div>
-              <div><dt>英文品名</dt><dd>{item.englishName || '—'}</dd></div>
-              <div><dt>规格</dt><dd>{item.specification || '—'}</dd></div>
-              <div><dt>商品条码</dt><dd>{item.barcode || '—'}</dd></div>
+              <div><dt>ICE 货号</dt><dd>{item.iceCode || <span data-unknown="true">未提供</span>}</dd></div>
+              <div><dt>英文品名</dt><dd>{item.englishName || <span data-unknown="true">未提供</span>}</dd></div>
+              <div><dt>规格</dt><dd>{item.specification || <span data-unknown="true">未提供</span>}</dd></div>
+              <div><dt>商品条码</dt><dd>{item.barcode || <span data-unknown="true">未提供</span>}</dd></div>
             </dl>
           </div>
         ) : <EmptyState title="没有找到该商品" />}
-      </div>
-    );
-  }
-
-  return (
-    <div data-testid="member-catalog-page">
+        </SheetContent>
+      </Sheet>
       <PageHeading title="ICE 商品库" meta={`${page.total} 款商品`} />
-      <form action="/dashboard/catalog" className={surface.toolbar}>
+      <form action={preview ? '/demo/ui-preview' : '/dashboard/catalog'} className={surface.toolbar}>
+        {preview && <input type="hidden" name="view" value="catalog" />}
         <label className={surface.search}>
           <span className={surface.srOnly}>搜索商品</span>
           <input type="search" name="q" maxLength={120} defaultValue={query.q} placeholder="货号、品名或条码" className={surface.searchInput} />
@@ -101,8 +94,8 @@ export function MemberCatalogView({ query, page }: { query: CatalogUrlState; pag
         <MemberMenuTable label="商品资料" headings={['ICE 货号', '品名', '规格', '条码']}>
           {page.rows.map((row) => (
             <tr key={row.itemId}>
-              <td>{row.iceCode || '—'}</td>
-              <td>
+              <td data-label="ICE 货号">{row.iceCode || <span data-unknown="true">未提供</span>}</td>
+              <td data-label="品名">
                 <Link
                   href={href(page.page, row.itemId)}
                   prefetch={false}
@@ -114,8 +107,8 @@ export function MemberCatalogView({ query, page }: { query: CatalogUrlState; pag
                   {row.nameCn}
                 </Link>
               </td>
-              <td>{row.specification || '—'}</td>
-              <td>{row.barcode || '—'}</td>
+              <td data-label="规格">{row.specification || <span data-unknown="true">未提供</span>}</td>
+              <td data-label="条码">{row.barcode || <span data-unknown="true">未提供</span>}</td>
             </tr>
           ))}
         </MemberMenuTable>

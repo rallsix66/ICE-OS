@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, Pencil } from 'lucide-react';
@@ -385,7 +386,7 @@ function RowBinding({
           </button>
         </p>
       ) : !ready && !binding ? (
-        <p className={styles.detailLoading} data-testid="inventory-binding-loading">正在读取该来源的绑定信息…</p>
+        <div data-testid="inventory-binding-loading"><LoadingRows /></div>
       ) : current ? (
         <>
           <p className={styles.detailLead} data-testid="inventory-binding-current">
@@ -594,7 +595,7 @@ function LazyProductHistory({ search }: { search: string }) {
     });
     return () => { cancelled = true; };
   }, [search]);
-  if (!result) return <p className={styles.detailLoading}>正在读取来源批次…</p>;
+  if (!result) return <div><LoadingRows /></div>;
   if (result.ok) return <BatchHistory history={result.history} />;
   return <p className={styles.inlineError} data-testid="inventory-detail-error">读取失败：{result.error}</p>;
 }
@@ -669,25 +670,25 @@ function DetailItemRow({
   return (
     <>
       <tr data-testid="inventory-detail-item-row" data-status={row.status} className={focused ? styles.focusRow : undefined}>
-        <td>{row.warehouseName}</td>
-        <td>{row.externalSku}</td>
-        <td className={styles.numCell}>
+        <td data-label="仓库">{row.warehouseName}</td>
+        <td data-label="来源SKU">{row.externalSku}</td>
+        <td data-label="实物" className={styles.numCell}>
           {seenOldValue
             ? <span className={styles.quantityUnknown}>旧值 {formatQuantity(row.lastKnownQty)}</span>
             : formatQuantityOr(row.onHand, '—')}
         </td>
-        <td className={styles.numCell}>{formatQuantityOr(row.warehouseAvailable, '—')}</td>
+        <td data-label="可售" className={styles.numCell}>{formatQuantityOr(row.warehouseAvailable, '—')}</td>
         {showForecast ? (
           <>
-            <td className={styles.numCell}>{forecastText(forecast?.forecastDailySales)}</td>
-            <td className={styles.numCell}>{forecastText(forecast?.estimatedSellableDays)}</td>
+            <td data-label="预测日销量" className={styles.numCell}>{forecastText(forecast?.forecastDailySales)}</td>
+            <td data-label="预计可售天数" className={styles.numCell}>{forecastText(forecast?.estimatedSellableDays)}</td>
           </>
         ) : null}
-        <td>
+        <td data-label="状态">
           <StatusPill tone={bound ? 'green' : 'amber'}>{bound ? '已绑定' : '未绑定'}</StatusPill>
         </td>
-        <td>{timestampOr(row.observedAt, '未记录')}</td>
-        <td className={styles.actionCell}>
+        <td data-label="来源时间">{timestampOr(row.observedAt, '未记录')}</td>
+        <td data-label="操作" className={styles.actionCell}>
           {editing ? null : hasRealSku ? (
             <>
               <button
@@ -777,9 +778,9 @@ function DomesticRecords({ rows }: { rows: InventoryDomesticRowDto[] }) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.legacyCandidateId} data-testid="inventory-detail-domestic-row">
-                <td>{row.externalSku}</td>
-                <td className={styles.wrapCell}>{row.sourceName ?? row.itemNameCn ?? '原表未注明'}</td>
-                <td className={styles.numCell}>
+                <td data-label="来源编码">{row.externalSku}</td>
+                <td data-label="原表名称" className={styles.wrapCell}>{row.sourceName ?? row.itemNameCn ?? '原表未注明'}</td>
+                <td data-label="实际库存数" className={styles.numCell}>
                   {formatQuantityOr(row.actualQty, row.rawActualText ? `原文「${row.rawActualText}」` : '原表为空')}
                   {row.quantityState !== 'ok' ? (
                     <span className={styles.rowSub}>
@@ -787,9 +788,9 @@ function DomesticRecords({ rows }: { rows: InventoryDomesticRowDto[] }) {
                     </span>
                   ) : null}
                 </td>
-                <td className={styles.numCell}>{formatQuantityOr(row.availableQty, '—')}</td>
-                <td>{row.fileDate || '见原表'}</td>
-                <td className={styles.wrapCell}>
+                <td data-label="可用数" className={styles.numCell}>{formatQuantityOr(row.availableQty, '—')}</td>
+                <td data-label="文件日期">{row.fileDate || '见原表'}</td>
+                <td data-label="原表状态与说明" className={styles.wrapCell}>
                   {domesticReviewLabel(row.reviewState)}
                   {row.note ? <span className={styles.rowSub}>{row.note}</span> : null}
                 </td>
@@ -910,7 +911,7 @@ function ProductDetail({
         </p>
       );
     }
-    if (detailLoading) return <p className={styles.detailLoading}>正在读取来源批次…</p>;
+    if (detailLoading) return <div><LoadingRows /></div>;
     return <BatchHistory history={history} />;
   }
 
@@ -1047,9 +1048,7 @@ function ProductDetail({
               {gapCount > 0 ? <span>缺口 {gapCount} 仓</span> : null}
             </div>
           ) : !detail && !itemError ? (
-            <p className={styles.detailLoading} data-testid="inventory-detail-loading">
-              正在读取…
-            </p>
+            <div data-testid="inventory-detail-loading"><LoadingRows /></div>
           ) : null}
 
           {detail ? (
@@ -1310,6 +1309,7 @@ export function InventoryDetailPanel({
   return (
     <div className={styles.detailOverlay} role="presentation" onClick={onClose} data-testid="inventory-detail-backdrop">
       <aside
+        data-ice-drawer=""
         className={`${demoStyles.detailDialog} ${summaryDetail ? styles.summaryDetailDialog : ''}`}
         role="dialog"
         aria-modal="true"

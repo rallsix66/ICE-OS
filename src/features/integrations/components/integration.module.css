@@ -221,3 +221,18 @@
   .trialForm { flex-wrap: wrap; }
   .trialForm button { width: 100%; }
 }
+
+@media(max-width:900px) { .tabs a { min-height: 44px; } }
+
+.page .grid, .grid.grid { gap: 8px; }
+.grid .card { padding: 8px; border-radius: 0; box-shadow: none; background: var(--sheet-surface); }
+.card .cardHeader { margin: -8px -8px 8px; padding: 0 8px 0 0; min-height: 26px; background: var(--header-tint); border-bottom: 1px solid var(--rule-frame); flex-wrap: wrap; }
+.card .cardHeader h2 { background: var(--tab-ink); color: var(--on-solid); font: 600 11px/25px var(--font-ui); padding: 0 10px; }
+.card :is(.codeBlock,.address,.response) { padding: 8px; background: var(--inset-control); color: var(--ink-primary); white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.45 var(--font-code); border: 1px solid var(--rule-cell); border-radius: 0; }
+.card .permissions { min-width: 0; overflow-wrap: anywhere; }
+.card .permissions th { padding: 4px 8px; font-size: 11px; }
+.card .quantity { text-align: right; }
+@media(max-width:900px) {
+  .card .trialForm, .card .codeHeader { display: flex; flex-wrap: wrap; gap: 4px; }
+  .card .trialForm > * { min-width: 0; max-width: 100%; }
+}

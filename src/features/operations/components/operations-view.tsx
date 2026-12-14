@@ -50,7 +50,7 @@ export function OperationsView({
   const allCount = operationCategoryTotal(counts);
   const failed = Boolean(readError) || rangeInvalid;
   return (
-    <div className={styles.page} data-testid="operations-page">
+    <div data-ledger="" className={styles.page} data-testid="operations-page">
       <PageHeading
         title="操作记录"
         meta="时间：北京时间"
@@ -60,7 +60,7 @@ export function OperationsView({
       <OperationsSections current="business" />
 
       <div className={styles.listControls}>
-        <nav className={styles.tabs} aria-label="按业务类别筛选" data-testid="operation-category-tabs">
+        <nav className={styles.tabs} data-segments="" aria-label="按业务类别筛选" data-testid="operation-category-tabs">
           {OPERATION_CATEGORY_OPTIONS.map((option) => {
             const active = query.category === option.value;
             const count = option.value === 'all'
@@ -188,7 +188,7 @@ export function OperationsUnavailable({ kind }: { kind: 'forbidden' | 'unavailab
       body: '当前实例还没有安装操作记录所需的只读查询（042）。',
     };
   return (
-    <div className={styles.page}>
+    <div data-ledger="" className={styles.page}>
       <PageHeading title="操作记录" />
       <div className={styles.failure} role="alert" data-testid="operation-unavailable" data-kind={kind}>
         <strong>{text.title}</strong>
@@ -239,7 +239,7 @@ function objectMetaText(record: OperationRecordDto): string {
     .join(' · ');
 }
 
-function OperationRecord({ record }: { record: OperationRecordDto }) {
+export function OperationRecord({ record }: { record: OperationRecordDto }) {
   const meta = objectMetaText(record);
   return (
     <details

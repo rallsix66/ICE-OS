@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
+import Link from 'next/link';
+import { ReadFailure } from '@/ui/ice-v4/data-surface';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
 import { marketLabel } from '../markets';
 import { formatCnyAmount, formatHomeQuantity } from '../model';
@@ -15,32 +16,26 @@ const tabs = [
   { key: 'excess', label: '积压风险' },
 ];
 const forecastNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 4 });
-const PAGE_SIZE = 5;
+
 
 export function HomeInventoryRisks({
   risks,
   valuationAvailable,
   member = false,
+  productLabels = {},
 }: {
   risks: OverviewRisks | null;
   valuationAvailable: boolean;
   member?: boolean;
+  productLabels?: Record<string, { code?: string | null; pending?: boolean }>;
 }) {
   const [active, setActive] = useState('shortage');
-  const [page, setPage] = useState(0);
   const shortage = active === 'shortage';
-  const showDomestic = shortage && !member;
-  const showExtra = !member || (!shortage && valuationAvailable);
-  const rows = (shortage ? risks?.shortage : risks?.excess) ?? [];
-  const hasSecondPage = rows.length > PAGE_SIZE;
-  const currentPage = hasSecondPage ? page : 0;
-  const start = currentPage * PAGE_SIZE;
-  const visibleRows = rows.slice(start, start + PAGE_SIZE);
-  const emptyMessage = risks === null
-    ? '销售预测读取失败，请刷新重试。'
-    : !member && !shortage && !valuationAvailable
-      ? '库存货值暂不可用。'
-      : '暂无符合条件的仓库 SKU。';
+  const showExtra = shortage ? !member : valuationAvailable;
+  if (!risks) return <ReadFailure message="销售预测读取失败" onRetry={() => location.reload()} />;
+  const visibleRows = shortage ? risks.shortage : risks.excess;
+  const emptyMessage = !member && !shortage && !valuationAvailable
+    ? '库存货值暂不可用。' : '暂无符合条件的仓库 SKU。';
 
   return (
     <>
@@ -51,7 +46,6 @@ export function HomeInventoryRisks({
           onSelect={(key) => {
             if (key === active) return;
             setActive(key);
-            setPage(0);
           }}
           ariaLabel="库存风险类型"
           idPrefix="home-risk-tab"
@@ -77,26 +71,6 @@ export function HomeInventoryRisks({
               每类最多 10 款商品，同一商品只展示排名最高的仓库 SKU。
             </p>
           </HomeInfoPopover>
-          {hasSecondPage ? (
-            <nav className={interactions.riskPages} aria-label="库存风险榜排名">
-              <button
-                className={actionButtonClassName}
-                type="button"
-                aria-current={currentPage === 0 ? 'page' : undefined}
-                onClick={() => setPage(0)}
-              >
-                第 1–5 名
-              </button>
-              <button
-                className={actionButtonClassName}
-                type="button"
-                aria-current={currentPage === 1 ? 'page' : undefined}
-                onClick={() => setPage(1)}
-              >
-                第 6–{rows.length} 名
-              </button>
-            </nav>
-          ) : null}
         </div>
       </div>
       <div
@@ -110,17 +84,19 @@ export function HomeInventoryRisks({
           <table className={`${styles.table} ${styles.riskTable}`}>
             <thead>
               <tr>
+                <th scope="col">{member ? 'SKU' : '货号'}</th>
                 <th scope="col">商品</th>
-                <th scope="col">市场 / 仓库</th>
-                <th scope="col" className={styles.num}>可售天数</th>
+                <th scope="col">仓库</th>
+                <th scope="col" className={styles.num}>实物</th>
+                {!member && shortage && <th scope="col" className={styles.num}>国内实物</th>}
                 <th scope="col" className={styles.num}>预测日销</th>
-                <th scope="col" className={styles.num}>{showDomestic ? '国内实物' : '本仓实物'}</th>
-                {showExtra ? <th scope="col" className={styles.num}>{shortage ? '市场已知在途' : '库存估值'}</th> : null}
-                <th scope="col">操作</th>
+                <th scope="col" className={styles.num}>可售天</th>
+                {showExtra && <th scope="col" className={styles.num}>{shortage ? '市场在途' : '库存估值'}</th>}
               </tr>
             </thead>
             <tbody>
               {visibleRows.map((row) => {
+                const pending = row.onHand === null || productLabels[row.itemId]?.pending;
                 const query = new URLSearchParams({
                   view: 'product',
                   item: row.itemId,
@@ -129,24 +105,36 @@ export function HomeInventoryRisks({
                   detailSku: row.externalSku,
                 });
                 return (
-                  <tr key={`${row.warehouseId}:${row.externalSku}`}>
-                    <th scope="row" className={styles.rowName}>{row.productName}</th>
-                    <td>{marketLabel(row.market)}<span className={styles.warehouseName}>{row.warehouseName}</span></td>
-                    <td className={`${styles.num} ${shortage ? styles.shortDays : styles.longDays}`}>
-                      {forecastNumber.format(row.estimatedSellableDays)} 天
-                    </td>
-                    <td className={styles.num}>{forecastNumber.format(row.forecastDailySales)}</td>
-                    <td className={styles.num}>{formatHomeQuantity(showDomestic ? row.domesticOnHand : row.onHand)}</td>
-                    {showExtra ? (
-                      <td className={styles.num}>
-                        {shortage ? formatHomeQuantity(row.transitRemaining) : formatCnyAmount(row.valueCny)}
-                      </td>
-                    ) : null}
+                  <tr key={`${row.warehouseId}:${row.externalSku}`} data-pending={pending}>
                     <td>
-                      <ActionLink href={`/dashboard/inventory?${query}`} prefetch={false} className={styles.tableAction} aria-label={`查看 ${row.productName} ${row.warehouseName} 明细`}>
-                        明细
-                      </ActionLink>
+                      <Link href={`/dashboard/inventory?${query}`} prefetch={false} className={styles.code}
+                        aria-label={`查看 ${row.productName} ${row.warehouseName} 明细`}>
+                        {member ? row.externalSku : productLabels[row.itemId]?.code ?? <span data-unknown="true">待核</span>}
+                      </Link>
                     </td>
+                    <th scope="row" className={styles.rowName}>
+                      {row.productName}{pending && <span className={styles.flag}>待核</span>}
+                    </th>
+                    <td>{marketLabel(row.market)} · {row.warehouseName}</td>
+                    <td data-label="实物" className={styles.num}>
+                      {row.onHand === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(row.onHand)}
+                    </td>
+                    {!member && shortage && (
+                      <td data-label="国内实物" className={styles.num}>
+                        {row.domesticOnHand === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(row.domesticOnHand)}
+                      </td>
+                    )}
+                    <td data-label="预测日销" className={styles.num}>{forecastNumber.format(row.forecastDailySales)}</td>
+                    <td data-label="可售天" className={`${styles.num} ${shortage ? styles.shortDays : styles.longDays}`}>
+                      {forecastNumber.format(row.estimatedSellableDays)}
+                    </td>
+                    {showExtra && (
+                      <td data-label={shortage ? '市场在途' : '库存估值'} className={styles.num}>
+                        {(shortage ? row.transitRemaining : row.valueCny) === null
+                          ? <span data-unknown="true">未提供</span>
+                          : shortage ? formatHomeQuantity(row.transitRemaining) : formatCnyAmount(row.valueCny)}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

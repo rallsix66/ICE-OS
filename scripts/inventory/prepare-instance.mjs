@@ -290,6 +290,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, domesticImportFile));
   applied.push(await applySql(owner, domesticDispatchFile));
   applied.push(await applySql(owner, bigSellerUploadFile));
+  applied.push(await applySql(owner, 'db/catalog/074_domestic_dispatch_ticket.sql'));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

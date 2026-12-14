@@ -44,7 +44,7 @@ export function HomeMissingCost({
       )}
     >
       {open ? (
-        <div className={styles.missingCostList} id={listId} data-testid="home-missing-cost-list">
+        <div data-inline-reveal="" className={styles.missingCostList} id={listId} data-testid="home-missing-cost-list">
           <ul>
             {items.map((item) => (
               <li key={item.itemId} data-item-id={item.itemId}>

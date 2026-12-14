@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -529,7 +530,7 @@ export function ProductLibraryUpdate({
             <AppliedReceiptBox entry={checkResult.product} />
             {Boolean(checkResult.product.changedRows?.length) && (
               <details className={styles.checkDetails}>
-                <summary>查看商品处理明细</summary>
+                <summary>查看商品处理明细<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                 <ul>
                   {checkResult.product.changedRows?.map((row, index) => (
                     <li key={`${row.code}-${index}`}>

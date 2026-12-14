@@ -150,6 +150,7 @@ export function ShipmentTable({
                 return (
                   <tr
                     key={row.shipmentId}
+                    data-pending={row.quantityPending || identityPending}
                     className={`${styles.clickableRow} ${absent ? styles.historicalRow : ''}`}
                     data-testid="shipment-row"
                     data-ticket-no={row.ticketNo}
@@ -162,12 +163,12 @@ export function ShipmentTable({
                     data-manual-count={row.manualCorrectionCount}
                     onClick={(event) => handleOpen(event.currentTarget.querySelector<HTMLElement>('button'))}
                   >
-                    <td className={styles.stickyCol}>
+                    <td data-label="市场" className={styles.stickyCol}>
                       <span className={styles.cellTruncate}>{marketText(row.market)}</span>
                       {absent ? <span className={styles.cellSub} data-testid="shipment-row-absent">本次来源未见</span> : null}
                     </td>
                     {controls.isVisible('purchaseOrder') ? (
-                      <td>
+                      <td data-label="采购单号">
                         <span
                           className={missingPurchaseOrder ? `${styles.cellTruncate} ${styles.cellMuted}` : styles.cellTruncate}
                           data-testid="shipment-row-purchase-order"
@@ -177,7 +178,7 @@ export function ShipmentTable({
                       </td>
                     ) : null}
                     {controls.isVisible('waybills') ? (
-                      <td>
+                      <td data-label="运单号">
                         <span
                           className={styles.waybillsCell}
                           title={row.waybillsText ?? ''}
@@ -188,7 +189,7 @@ export function ShipmentTable({
                       </td>
                     ) : null}
                     {controls.isVisible('products') ? (
-                      <td>
+                      <td data-label="商品摘要">
                         <span className={styles.cellTruncate} title={row.productSummary.join('、')}>
                           {products.primary}
                         </span>
@@ -198,7 +199,7 @@ export function ShipmentTable({
                       </td>
                     ) : null}
                     {controls.isVisible('status') ? (
-                      <td>
+                      <td data-label="业务状态">
                         <span className={styles.statusCell}>
                           {/* 主内容 = G 列物流情况原文；长文截断，完整原文看 title。 */}
                           <span
@@ -238,7 +239,7 @@ export function ShipmentTable({
                       </td>
                     ) : null}
                     {controls.isVisible('arrival') ? (
-                      <td>
+                      <td data-label="预计到仓">
                         <span
                           className={styles.arrivalCell}
                           title={row.arrivalText ?? ''}
@@ -248,7 +249,7 @@ export function ShipmentTable({
                         </span>
                       </td>
                     ) : null}
-                    <td className={styles.actionCell}>
+                    <td data-label="操作" className={styles.actionCell}>
                       <button
                         type="button"
                         className={`${surface.button} ${surface.buttonSmall}`}

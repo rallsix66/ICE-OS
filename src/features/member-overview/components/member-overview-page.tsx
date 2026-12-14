@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { ArrowRight, Boxes, Ship, Warehouse, ShieldAlert } from 'lucide-react';
-import { EmptyState, PageHeading } from '@/ui/ice-v4/data-surface';
+import { EmptyState, LoadingRows } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { formatHomeQuantity } from '@/features/overview/model';
 import { HomeInventoryRisks } from '@/features/overview/components/home-inventory-risks';
@@ -17,8 +17,8 @@ import type {
 import type { MemberOverviewSections } from '../server/reads';
 import styles from './member-overview.module.css';
 
-function quantity(value: number | null): string {
-  return value === null ? '—' : formatHomeQuantity(value);
+function quantity(value: number | null) {
+  return value === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(value);
 }
 
 function time(value: string | null): string {
@@ -71,7 +71,7 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
       </header>
 
       {error ? (
-        <div className={styles.error} role="status">{error}</div>
+        <div className={styles.error} role="status">{error} <a href="/dashboard">重试</a></div>
       ) : summary ? (
         <>
           <div className={styles.metrics}>
@@ -97,7 +97,7 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
               <div className={styles.metric}>
                 <span>已知估算货值</span>
                 <strong data-testid="member-inventory-value">
-                  {summary.amountError ? '读取失败' : (summary.estimatedValueCny ?? '—')}
+                  {summary.amountError ? '读取失败' : (summary.estimatedValueCny ?? <span data-unknown="true">未提供</span>)}
                 </strong>
                 {summary.amountError || summary.missingCostProducts > 0 ? (
                   <small data-testid="member-inventory-missing-cost">
@@ -136,7 +136,7 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
                         {row.unmappedRows > 0 ? <small className={styles.cellSub}>{row.unmappedRows} 条未对应未计入</small> : null}
                       </td>
                       <td>{row.market ? marketLabel(row.market) : <span className={styles.muted}>市场待确认</span>}</td>
-                      <td className={styles.num} data-field="onHand">
+                      <td className={styles.num} data-label="实物" data-field="onHand">
                         {quantity(row.onHand)}
                         {row.pendingProductCount > 0
                           ? (
@@ -148,7 +148,7 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
                           )
                           : null}
                       </td>
-                      <td className={styles.num} data-field="available">
+                      <td className={styles.num} data-label="可售" data-field="available">
                         {quantity(row.available)}
                         {row.pendingProductCount > 0
                           ? (
@@ -164,10 +164,10 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
                             ? <small className={styles.cellSub}>{row.availableUnknownRows} 条缺失</small>
                             : null}
                       </td>
-                      <td data-field="dataTime">{time(row.dataTime)}</td>
+                      <td data-label="数据时间" data-field="dataTime">{time(row.dataTime)}</td>
                       {summary.canViewAmount ? (
-                        <td className={styles.num} data-field="value">
-                          {row.estimatedValueCny ?? '—'}
+                        <td className={styles.num} data-label="估算货值" data-field="value">
+                          {row.estimatedValueCny ?? <span data-unknown="true">未提供</span>}
                           {row.pendingUnitConflictCount > 0
                             ? <small className={styles.cellSub}>已排除多单位</small>
                             : row.missingCostProducts > 0
@@ -234,7 +234,7 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
                         </td>
                         <td>{product.warehouseNames.join('、')}</td>
                         <td>{product.reasons.join(' · ')}</td>
-                        <td className={styles.num}>
+                        <td data-label="待核实物" className={styles.num}>
                           {product.unitConflict ? (
                             <>
                               <span className={styles.pendingText}>多单位，不合计</span>
@@ -247,7 +247,7 @@ async function InventorySection({ result }: { result: NonNullable<MemberOverview
                             </>
                           )}
                         </td>
-                        <td className={styles.num}>
+                        <td data-label="待核可售" className={styles.num}>
                           {product.unitConflict ? (
                             <>
                               <span className={styles.pendingText}>多单位，不合计</span>
@@ -286,7 +286,7 @@ async function ShipmentSection({ result }: { result: NonNullable<MemberOverviewS
       </header>
 
       {error ? (
-        <div className={styles.error} role="status">{error}</div>
+        <div className={styles.error} role="status">{error} <a href="/dashboard">重试</a></div>
       ) : summary ? (
         <>
           <div className={styles.metrics}>
@@ -336,16 +336,16 @@ async function ShipmentSection({ result }: { result: NonNullable<MemberOverviewS
                         </ActionLink>
                         <small className={styles.cellSub}>{row.itemCount} 条明细</small>
                       </td>
-                      <td className={styles.num} data-field="tickets">{formatHomeQuantity(row.ticketCount)}</td>
-                      <td className={styles.num} data-field="remaining">
-                        {row.ticketCount === 0 ? 0 : (row.knownRemaining === null ? <span className={styles.pendingText}>待核</span> : formatHomeQuantity(row.knownRemaining))}
+                      <td className={styles.num} data-label="当前货票" data-field="tickets">{formatHomeQuantity(row.ticketCount)}</td>
+                      <td className={styles.num} data-label="已知剩余在途" data-field="remaining">
+                        {row.ticketCount === 0 ? 0 : (row.knownRemaining === null ? <span data-unknown="true">待核</span> : formatHomeQuantity(row.knownRemaining))}
                       </td>
-                      <td className={styles.num} data-field="pending">
+                      <td className={styles.num} data-label="待核明细" data-field="pending">
                         {row.pendingItemCount > 0
                           ? <span className={styles.pendingText}>{formatHomeQuantity(row.pendingItemCount)}</span>
                           : 0}
                       </td>
-                      <td data-field="latestReadAt">{time(row.latestReadAt)}</td>
+                      <td data-label="最近成功读取" data-field="latestReadAt">{time(row.latestReadAt)}</td>
                       <td>
                         <ActionLink href={`/dashboard/in-transit?market=${encodeURIComponent(row.market)}`}>
                           查看货票 <ArrowRight size={13} aria-hidden />
@@ -379,7 +379,7 @@ async function MemberDomesticSection({ result }: { result: DomesticRead }) {
       {data?.snapshot.available ? (
         <span>聚水潭快照 · 已关联 {formatHomeQuantity(data.snapshot.linkedItemCount)} 款商品 · 文件日期 {data.snapshot.fileDates.map(({ fileDate }) => fileDate).join('、')}</span>
       ) : (
-        <div className={styles.error} role="status">{data?.snapshot.reason ?? '国内库存快照读取失败'}</div>
+        <div className={styles.error} role="status">{data?.snapshot.reason ?? '国内库存快照读取失败'} <a href="/dashboard">重试</a></div>
       )}
       {data?.monitor.available ? <DomesticRiskLink count={data.monitor.rows.length} /> : null}
     </section>
@@ -402,7 +402,7 @@ async function MemberOverviewRisks({
 }
 
 function SectionLoading({ label }: { label: string }) {
-  return <section className={styles.section} role="status">{label}读取中…</section>;
+  return <section className={styles.section} aria-label={label}><LoadingRows /></section>;
 }
 
 export function MemberOverviewPage({
@@ -424,11 +424,11 @@ export function MemberOverviewPage({
   const domesticRead = domestic?.then((snapshot) => ({ snapshot, monitor: buildDomesticMonitor(snapshot) })).catch(() => null) ?? null;
   return (
     <div className={styles.page} data-testid="member-overview-page">
-      <PageHeading title="经营总览" />
+
 
       {accessError ? (
         <section className={styles.error} role="status" data-testid="member-overview-access-error">
-          {accessError}
+          {accessError} <a href="/dashboard">重试</a>
         </section>
       ) : !hasAny ? (
         <section className={styles.emptyState} data-testid="member-overview-empty">

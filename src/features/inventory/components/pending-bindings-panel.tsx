@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
@@ -467,7 +468,7 @@ export function PendingBindingsPanel({
               }
             >
               {expanded ? (
-                <div className={styles.pendingGroupBody}>
+                <div data-inline-reveal="" className={styles.pendingGroupBody}>
                   {meta.loading ? <p className={styles.pendingPanelHint}>正在读取其他仓的绑定…</p> : null}
 
                   <div className={styles.pendingSection} data-testid="inventory-pending-prior">
@@ -556,7 +557,7 @@ export function PendingBindingsPanel({
                   ) : null}
 
                   <details className={styles.pendingDetails} data-testid="inventory-pending-search-details">
-                    <summary>搜索商品</summary>
+                    <summary>搜索商品<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                     <div className={styles.intervalRow} style={{ marginTop: 8 }}>
                       <input
                         type="search"
@@ -649,7 +650,7 @@ export function PendingBindingsPanel({
                   </div>
 
                   <details className={styles.pendingDetails} data-testid="inventory-pending-details">
-                    <summary>填写绑定理由{draft.unit ? '' : '及单位'}</summary>
+                    <summary>填写绑定理由{draft.unit ? '' : '及单位'}<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                     <div className={styles.intervalRow} style={{ marginTop: 8 }}>
                       <label className={styles.field}>
                         <span>单位（必填）</span>

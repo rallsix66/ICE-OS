@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -58,7 +59,7 @@ export function MarketLogisticsView({ data, markets, scenario, onScenario, showA
       </table>{shipments.length === 0 && <EmptyState text="当前市场和条件下没有物流记录" onReset={reset} />}</div>
       <p className={styles.tableFootnote}>市场、状态和搜索同时生效。到货货票保留可查，不再计入在途；飞书与API分别展示，不推定库存已增加。</p>
     </section>
-    {markets.includes('TH') && <details className={styles.flowDemo}><summary>演示：飞书到货与库存快照如何分开</summary><p>仅切换泰国示例货票 DEMO-TH-1013 的观察场景，不执行同步。收起后可专注市场物流列表。</p><div className={styles.buttonRow}>{SCENARIOS.map((id) => <button type="button" key={id} className={styles.smallButton} aria-pressed={scenario === id} onClick={() => onScenario(id)}>{getScenarioFacts(id).label}</button>)}</div></details>}
+    {markets.includes('TH') && <details className={styles.flowDemo}><summary>演示：飞书到货与库存快照如何分开<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary><p>仅切换泰国示例货票 DEMO-TH-1013 的观察场景，不执行同步。收起后可专注市场物流列表。</p><div className={styles.buttonRow}>{SCENARIOS.map((id) => <button type="button" key={id} className={styles.smallButton} aria-pressed={scenario === id} onClick={() => onScenario(id)}>{getScenarioFacts(id).label}</button>)}</div></details>}
     <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelectedId(null); }}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl"><DialogHeader><DialogTitle>货票详情 · {selected?.number}</DialogTitle><DialogDescription>保留市场筛选。关闭后返回同一物流列表，不跳到其他市场。</DialogDescription></DialogHeader>
       {selected && <div className={styles.detailContent}><LogisticsView embedded data={{ ...data, shipments: [selected] }} scenario={scenario} onScenario={onScenario} showAmounts={showAmounts} onOpenProduct={(id) => { setSelectedId(null); onOpenProduct(id); }} /></div>}
     </DialogContent></Dialog>

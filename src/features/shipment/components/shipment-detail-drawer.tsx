@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Disclosure } from '@/ui/ice-v4/data-surface';
@@ -191,6 +192,7 @@ export function ShipmentDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="shipment-detail-title"
+        data-ice-drawer=""
         className={`${demoStyles.detailDialog} ${styles.detailDialog}`}
         data-testid="shipment-detail-drawer"
       >
@@ -245,7 +247,7 @@ export function ShipmentDetailDrawer({
                   ) : null}
                 </div>
               ) : null}
-              <p className={styles.detailEmpty} data-testid="shipment-detail-loading">正在读取货票明细…</p>
+              <div data-testid="shipment-detail-loading"><LoadingRows /></div>
             </>
           ) : detailError ? (
             <>
@@ -362,9 +364,9 @@ export function ShipmentDetailDrawer({
                           data-focused={focused ? 'true' : undefined}
                           className={focused ? styles.focusedItemRow : undefined}
                         >
-                          <td><span className={styles.itemName}>{item.productNameRaw}</span></td>
-                          <td className={styles.itemProductSub}>{sourceFieldText(item.sourceSku)}</td>
-                          <td>
+                          <td data-label="来源商品"><span className={styles.itemName}>{item.productNameRaw}</span></td>
+                          <td data-label="来源 SKU" className={styles.itemProductSub}>{sourceFieldText(item.sourceSku)}</td>
+                          <td data-label="关联 ICE 商品">
                             {item.product ? (
                               <>
                                 <span className={styles.itemProduct}>{item.product.iceCode ?? '待补货号'}</span>
@@ -378,7 +380,7 @@ export function ShipmentDetailDrawer({
                             )}
                           </td>
                           {showValue ? (
-                            <td data-testid="shipment-item-spec-unit">
+                            <td data-label="规格 / 单位" data-testid="shipment-item-spec-unit">
                               {item.product ? (
                                 <>
                                   <span className={styles.itemProductSub} data-testid="shipment-item-specification">
@@ -394,7 +396,7 @@ export function ShipmentDetailDrawer({
                             </td>
                           ) : null}
                           {showValue ? (
-                            <td data-testid="shipment-item-unit-cost">
+                            <td data-label="发货单价" data-testid="shipment-item-unit-cost">
                               {item.product && item.pricing ? (
                                 <>
                                   <span
@@ -426,10 +428,10 @@ export function ShipmentDetailDrawer({
                               )}
                             </td>
                           ) : null}
-                          <td className={styles.numCell} data-testid="shipment-item-shipped">
+                          <td data-label="发货量" className={styles.numCell} data-testid="shipment-item-shipped">
                             {formatQuantityOr(item.shippedQuantity)}
                           </td>
-                          <td className={styles.numCell} data-testid="shipment-item-received">
+                          <td data-label="累计到货" className={styles.numCell} data-testid="shipment-item-received">
                             {received.text}
                             {received.pending ? <span className={styles.pendingChip}>待核</span> : null}
                             {item.manualStatus ? (
@@ -454,13 +456,13 @@ export function ShipmentDetailDrawer({
                               </span>
                             ) : null}
                           </td>
-                          <td className={styles.numCell} data-testid="shipment-item-remaining">
+                          <td data-label="剩余在途" className={styles.numCell} data-testid="shipment-item-remaining">
                             {remaining.text}
                             {remaining.pending ? <span className={styles.pendingChip}>待核</span> : null}
                           </td>
-                          <td className={styles.itemProductSub}>{noteText(item.sourceNote)}</td>
+                          <td data-label="来源备注" className={styles.itemProductSub}>{noteText(item.sourceNote)}</td>
                           {readOnly ? null : (
-                          <td>
+                          <td data-label="操作">
                             <span className={styles.itemActions}>
                               <button
                                 type="button"
@@ -569,8 +571,8 @@ export function ShipmentDetailDrawer({
                       <tbody>
                         {missingItems.map((item) => (
                           <tr key={item.itemId} data-testid="shipment-missing-item-row" data-item-key={item.itemKey}>
-                            <td><span className={styles.itemName}>{item.productNameRaw}</span></td>
-                            <td>
+                            <td data-label="来源商品"><span className={styles.itemName}>{item.productNameRaw}</span></td>
+                            <td data-label="关联 ICE 商品">
                               {item.product ? (
                                 <>
                                   <span className={styles.itemProduct}>{item.product.iceCode ?? '待补货号'}</span>
@@ -580,9 +582,9 @@ export function ShipmentDetailDrawer({
                                 <span className={styles.itemProductSub}>未关联</span>
                               )}
                             </td>
-                            <td className={styles.numCell}>{formatQuantityOr(item.shippedQuantity)}</td>
-                            <td className={styles.numCell}>{formatTimestamp(item.lastSeenAt) || '—'}</td>
-                            <td className={styles.itemProductSub}>{noteText(item.sourceNote)}</td>
+                            <td data-label="发货量" className={styles.numCell}>{formatQuantityOr(item.shippedQuantity)}</td>
+                            <td data-label="最后出现" className={styles.numCell}>{formatTimestamp(item.lastSeenAt) || '—'}</td>
+                            <td data-label="原备注" className={styles.itemProductSub}>{noteText(item.sourceNote)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -596,7 +598,7 @@ export function ShipmentDetailDrawer({
           ) : (
             <div role="tabpanel" id="shipment-detail-panel-changes" aria-labelledby="shipment-detail-tab-changes" data-testid="shipment-changes-panel">
               {loading ? (
-                <p className={styles.detailEmpty} data-testid="shipment-changes-loading">正在读取货票…</p>
+                <div data-testid="shipment-changes-loading"><LoadingRows /></div>
               ) : !shipment ? (
                 <p className={styles.detailEmpty} data-testid="shipment-changes-empty">暂无变更记录</p>
               ) : (
