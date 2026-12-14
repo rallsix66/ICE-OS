@@ -61,7 +61,7 @@ function ProductLines({ previewProducts }: { previewProducts?: ProcurementProduc
         <h3>商品明细</h3>
         <Dialog open={picking} onOpenChange={setPicking}>
           <DialogTrigger render={<Button type="button" variant="outline" size="sm" />}>
-            ＋ 搜索并选择商品
+            <span className="required-label">＋ 搜索并选择商品</span>
           </DialogTrigger>
           {picking && <ProductPicker search={searchProcurementProducts} previewProducts={previewProducts} selected={selection} onClose={() => setPicking(false)}
             onConfirm={(products) => { setSelection(products); setPicking(false); }} />}
@@ -69,7 +69,7 @@ function ProductLines({ previewProducts }: { previewProducts?: ProcurementProduc
       </div>
       {selection.length > 0 && (
         <table className={styles.selectedProducts} aria-label="已选商品">
-          <thead><tr><th>已选商品（{selection.length} 款）</th><th>需求数量</th><th>操作</th></tr></thead>
+          <thead><tr><th><span className="required-label">已选商品（{selection.length} 款）</span></th><th><span className="required-label">需求数量</span></th><th>操作</th></tr></thead>
           <tbody>
             {selection.map((product) => (
               <tr key={product.itemId}>
@@ -234,14 +234,14 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
               }}>
                 <fieldset disabled={saving} className={styles.formFields}>
                   <input type="hidden" name="intent" value="create" />
-                  <div className={styles.field}><span>采购负责人</span>
+                  <div className={styles.field}><span className="required-label">采购负责人</span>
                     <ProcurementSelect label="采购负责人" name="assigneeId"
                       options={data.buyers.map((buyer) => ({ value: buyer.id, label: buyer.name }))} />
                   </div>
-                  <div className={styles.field}><span>开票初始状态</span>
+                  <div className={styles.field}><span className="required-label">开票初始状态</span>
                     <ProcurementSelect label="开票初始状态" name="invoiceStatus" defaultValue="pending" options={invoiceOptions} />
                   </div>
-                  <label className={styles.wide}>批次号
+                  <label className={styles.wide}><span className="required-label">批次号</span>
                     <Textarea className={styles.batchInput} name="batchNo" maxLength={120} rows={2}
                       placeholder={'LOT:151226E1\nEXP:14/12/2029'} />
                   </label>

@@ -436,7 +436,7 @@ function AccountDialog({
           <Tabs.Panel value="account" className={accountStyles.tabPanel}>
             <div className={styles.twoCols}>
               <label className={styles.field}>
-                <span className={styles.label}>姓名</span>
+                <span className={styles.label + " required-label"}>姓名</span>
                 <input
                   className={styles.input}
                   value={displayName}
@@ -447,7 +447,7 @@ function AccountDialog({
                 />
               </label>
               <label className={styles.field}>
-                <span className={styles.label}>手机号</span>
+                <span className={styles.label + (!editing ? " required-label" : "")}>手机号</span>
                 <input
                   className={styles.input}
                   type="tel"
@@ -460,7 +460,7 @@ function AccountDialog({
               </label>
               {!editing ? (
                 <label className={styles.field}>
-                  <span className={styles.label}>初始密码（至少 8 位）</span>
+                  <span className={styles.label + " required-label"}>初始密码（至少 8 位）</span>
                   <input
                     className={styles.input}
                     type="password"
@@ -472,7 +472,7 @@ function AccountDialog({
                 </label>
               ) : null}
               <label className={styles.field}>
-                <span className={styles.label}>角色</span>
+                <span className={styles.label + (!editing?.isSystemAdmin ? " required-label" : "")}>角色</span>
                 <ChoiceField
                   className={styles.select}
                   value={roleId}
@@ -606,7 +606,7 @@ function AccountDialog({
               <section className={accountStyles.scopeSection}>
                 <h3 className={accountStyles.sectionTitle}><KeyRound size={16} aria-hidden="true" /> 重置密码</h3>
                 <label className={`${styles.field} ${accountStyles.passwordField}`}>
-                  <span className={styles.label}>新密码（至少 8 位）</span>
+                  <span className={styles.label + " required-label"}>新密码（至少 8 位）</span>
                   <input
                     className={styles.input}
                     type="password"

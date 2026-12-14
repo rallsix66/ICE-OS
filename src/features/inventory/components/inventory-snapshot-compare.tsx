@@ -219,6 +219,7 @@ export function InventorySnapshotCompare({
       </div>
 
       <div className={styles.compareForm}>
+        <div className="required-control"><span className="required-label">仓库</span>
         <SelectMenu
           value={warehouseId}
           onChange={selectWarehouse}
@@ -227,6 +228,8 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-warehouse"
           disabled={warehouseOptions.length === 0 || comparing}
         />
+        </div>
+        <div className="required-control"><span className="required-label">ICE 货号</span>
         <SearchField
           value={code}
           onChange={setCode}
@@ -235,6 +238,8 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-code"
           pending={comparing}
         />
+        </div>
+        <div className="required-control"><span className="required-label">第一次观测批次</span>
         <SelectMenu
           value={batchA?.batchId ?? ''}
           onChange={(id) => selectBatch(id, setBatchA)}
@@ -243,6 +248,8 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-batch-a"
           disabled={batchOptions.length === 0 || loading || comparing}
         />
+        </div>
+        <div className="required-control"><span className="required-label">第二次观测批次</span>
         <SelectMenu
           value={batchB?.batchId ?? ''}
           onChange={(id) => selectBatch(id, setBatchB)}
@@ -251,6 +258,7 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-batch-b"
           disabled={batchOptions.length === 0 || loading || comparing}
         />
+        </div>
         <button
           type="button"
           className={`${surface.button} ${surface.buttonPrimary}`}

@@ -268,6 +268,31 @@ const DEPENDENT_SQL = [
     path: 'db/catalog/074_domestic_dispatch_ticket.sql',
     requires: ['catalog.scm_dispatch_order'],
   },
+  {
+    path: 'db/catalog/075_domestic_dispatch_feedback.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.inventory_warehouse'],
+    requiresFunctions: ['catalog.read_domestic_dispatch()', 'catalog.is_admin()'],
+  },
+  {
+    path: 'db/catalog/076_domestic_dispatch_warehouse_choice.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.inventory_warehouse'],
+    requiresFunctions: ['catalog.save_domestic_dispatch(text,uuid,jsonb)'],
+  },
+  {
+    path: 'db/catalog/077_domestic_dispatch_waybill_and_options.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.shipment'],
+    requiresFunctions: ['catalog.save_domestic_dispatch(text,uuid,jsonb)', 'catalog.dispatch_warehouse()'],
+  },
+  {
+    path: 'db/catalog/078_domestic_dispatch_shipment_link.sql',
+    requires: ['catalog.scm_dispatch_order'],
+    requiresFunctions: ['catalog.require_admin()'],
+  },
+  {
+    path: 'db/catalog/079_domestic_shipment_details.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.shipment'],
+    requiresFunctions: ['catalog.require_admin()'],
+  },
 ];
 
 async function applyCatalogSql(run) {

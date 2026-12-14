@@ -661,7 +661,7 @@ function CatalogDetailLoader({
             disabled
           />
         )}
-        {!displayReady && (listRow || pending || error || staleNotice || revisionInvalid) && (
+        {!displayReady && (
           <div className={styles.dialogStatus}>
             {revisionInvalid && (
               <section className={styles.statusLine} role="alert" data-testid="catalog-detail-revision-error">
@@ -690,7 +690,7 @@ function CatalogDetailLoader({
                 </span>
               </section>
             )}
-            {!revisionInvalid && !listRow && pending && !displayReady && (
+            {!revisionInvalid && !error && !staleNotice && (
               <LoadingRows />
             )}
             {staleNotice && (

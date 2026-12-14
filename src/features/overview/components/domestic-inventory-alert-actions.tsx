@@ -20,12 +20,12 @@ export function DomesticInventoryAlertActions({ alert }: { alert: DomesticInvent
         <form className={styles.actions} action={action}>
           <input type="hidden" name="alertId" value={alert.id} />
           {orders.length === 1 ? <input type="hidden" name="orderId" value={orders[0].id} /> : (
-            <ChoiceField name="orderId" aria-label="核销采购单" defaultValue="" required disabled={pending}>
+            <label><span className="required-label">核销采购单</span><ChoiceField name="orderId" aria-label="核销采购单" defaultValue="" required disabled={pending}>
               <option value="" disabled>选择采购单</option>
               {orders.map((order) => (
                 <option key={order.id} value={order.id}>{order.orderNo} · 待到 {order.remaining}</option>
               ))}
-            </ChoiceField>
+            </ChoiceField></label>
           )}
           <button className={styles.reconcile} disabled={pending} type="submit">
             {orders.length === 1 ? `核销至采购单 ${orders[0].orderNo}` : '核销至采购单'}

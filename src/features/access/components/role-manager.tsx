@@ -229,7 +229,7 @@ export function RoleManager({
 
         <div className={styles.roleDetails}>
           <label className={shared.field}>
-            <span className={shared.label}>角色名称</span>
+            <span className={shared.label + " required-label"}>角色名称</span>
             <input
               className={shared.input}
               value={values.name}
@@ -339,6 +339,19 @@ export function RoleManager({
             aria-hidden={tab !== 'functions'}
           >
             <div className={styles.tabContent}>
+              <section className={styles.permissionGroup} aria-label="国内供应链操作">
+                <h3><Truck size={18} aria-hidden="true" /> 国内供应链</h3>
+                <div className={styles.scopeGrid}>
+                  <div>
+                    <strong>采购下单</strong>
+                    <p>管理员下达采购单，采购负责人填写交期，财务维护开票状态。</p>
+                  </div>
+                  <div>
+                    <strong>国内发货</strong>
+                    <p>运营安排并下发，外协国内仓填写出库资料，管理员确认出库和补录运单号。</p>
+                  </div>
+                </div>
+              </section>
               <section className={styles.permissionGroup} aria-label="海外库存操作">
                 <h3><Boxes size={18} aria-hidden="true" /> 海外库存</h3>
                 <Permission
@@ -399,6 +412,14 @@ export function RoleManager({
                     <Truck size={16} aria-hidden="true" />
                     <strong>物流市场</strong>
                     <p>决定成员能查看哪些市场的在途货票。</p>
+                  </div>
+                  <div>
+                    <strong>采购单范围</strong>
+                    <p>采购负责人看分配给自己的订单，管理员和财务看全部采购单。</p>
+                  </div>
+                  <div>
+                    <strong>国内发货范围</strong>
+                    <p>外协国内仓只看已下发到本仓的订单和出库历史。</p>
                   </div>
                 </div>
                 <p className={styles.scopeNote}>在账号管理中可为同一角色下的不同成员分别分配范围。</p>

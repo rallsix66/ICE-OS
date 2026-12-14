@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import { getDispatchActor } from './reads';
-import { dispatchInput, routeInput, type Product } from './orders';
+import { dispatchInput, routeInput, routeOptionInput, type Product } from './orders';
 
 export async function searchDispatchProducts(value: unknown) {
   const actor = await getDispatchActor();
@@ -32,7 +32,7 @@ export async function updateDispatch(value: unknown) {
         [intent, id, input.data])).rows[0].id;
     });
     revalidatePath('/dashboard/domestic-dispatch');
-    if (intent === 'archive') revalidatePath('/dashboard/in-transit');
+    if (intent === 'archive' || intent === 'waybill') revalidatePath('/dashboard/in-transit');
     return { id: result };
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
@@ -47,7 +47,7 @@ export async function updateDispatchRoute(value: unknown) {
   const actor = await getDispatchActor();
   if (!actor || actor.domesticWarehouseCode) return { error: '无权修改货代路线。' };
   const input = routeInput.safeParse(value);
-  if (!input.success) return { error: '请填写国家、揽收商、报关方式、渠道、入仓点和地址。' };
+  if (!input.success) return { error: '请填写国家、揽收商、报关方式、渠道和入仓地址。' };
   try {
     await withAppDb({ profileUserId: actor.id }, (client) =>
       client.query('SELECT catalog.save_domestic_dispatch_route($1)', [input.data]),
@@ -55,7 +55,20 @@ export async function updateDispatchRoute(value: unknown) {
     revalidatePath('/dashboard/domestic-dispatch');
     return { saved: true };
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === '23505') return { error: '该路线和入仓点已存在。' };
+    if (error instanceof Error && 'code' in error && error.code === '23505') return { error: '该路线和入仓地址已存在。' };
     throw error;
   }
+}
+
+export async function updateDispatchRouteOption(value: unknown) {
+  const actor = await getDispatchActor();
+  if (!actor || actor.domesticWarehouseCode) return { error: '无权修改路线选项。' };
+  const input = routeOptionInput.safeParse(value);
+  if (!input.success) return { error: '请填写有效的选项名称。' };
+  const { field, value: name, enabled } = input.data;
+  await withAppDb({ profileUserId: actor.id }, client =>
+    client.query('SELECT catalog.set_dispatch_route_option($1,$2,$3)', [field, name, enabled]),
+  );
+  revalidatePath('/dashboard/domestic-dispatch');
+  return { saved: true };
 }

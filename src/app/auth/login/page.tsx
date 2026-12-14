@@ -1,5 +1,9 @@
 import { LoginForm } from './login-form';
 
 export default function LoginPage() {
-  return <LoginForm />;
+  const numberedLogin = process.env.NODE_ENV === 'development'
+    && process.env.ICE_ACCEPTANCE_RUN === process.env.P0_02_RUN_ID
+    && !!process.env.ICE_ACCEPTANCE_RUN
+    && process.env.P0_02_EXPECTED_HOST === '127.0.0.1';
+  return <LoginForm numberedLogin={numberedLogin} />;
 }

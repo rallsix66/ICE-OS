@@ -604,11 +604,11 @@ function DetailEditPanel({ core, principalKey, onDirtyChange, onSaved, registerD
           <div className={styles.currentValue}>当前值：待补货号（尚未分配 ICE 货号）</div>
           <fieldset className={styles.formStack} disabled={busy || pendingRequest !== null} style={{ border: 0, padding: 0, margin: 0 }}>
             <label className={styles.field}>
-              首次ICE货号
+              <span className="required-label">首次ICE货号</span>
               <Input name="code" required maxLength={50} value={draft.code} onChange={(event) => setDraft((prev) => ({ ...prev, code: event.target.value }))} />
             </label>
             <label className={styles.field}>
-              补码依据
+              <span className="required-label">补码依据</span>
               <Input name="reason" required maxLength={1000} value={draft.codeReason} onChange={(event) => setDraft((prev) => ({ ...prev, codeReason: event.target.value }))} />
               <span className={styles.fieldHint}>依据会写入修订审计</span>
             </label>
@@ -669,7 +669,7 @@ function DetailEditPanel({ core, principalKey, onDirtyChange, onSaved, registerD
             </div>
           </div>
           <label className={styles.field}>
-            明确采用值（留空表示明确空串）
+            <span className={draft.confirmEmpty ? undefined : "required-label"}>明确采用值（留空表示明确空串）</span>
             <Input
               name="fieldValue"
               maxLength={2000}
@@ -689,11 +689,11 @@ function DetailEditPanel({ core, principalKey, onDirtyChange, onSaved, registerD
           </label>
           <div className={styles.formRow}>
             <label className={styles.field}>
-              证据引用
+              <span className="required-label">证据引用</span>
               <Input name="evidenceRef" required maxLength={500} value={draft.evidenceRef} onChange={(event) => setDraft((prev) => ({ ...prev, evidenceRef: event.target.value }))} />
             </label>
             <label className={styles.field}>
-              修订理由
+              <span className="required-label">修订理由</span>
               <Input name="revisionReason" required maxLength={1000} value={draft.reason} onChange={(event) => setDraft((prev) => ({ ...prev, reason: event.target.value }))} />
             </label>
           </div>

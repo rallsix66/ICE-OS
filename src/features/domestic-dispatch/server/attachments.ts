@@ -16,7 +16,8 @@ const storageRoot = process.env.ICEOS_DISPATCH_ATTACHMENT_DIR
 function permitAttachment(actor: CurrentActiveUser, scope: AttachmentScope, kind?: AttachmentKind) {
   const warehouse = actor.domesticWarehouseCode;
   if ((warehouse && (scope.warehouse_code !== warehouse || scope.stage === 'pending')) ||
-      (kind && (scope.stage === 'archived' || (warehouse ? kind !== 'delivery_slip' : kind === 'delivery_slip')))) {
+      (kind && (scope.stage === 'archived' ||
+        (kind === 'delivery_slip' ? scope.stage !== 'warehouse' || (!warehouse && actor.roleName !== 'admin') : Boolean(warehouse))))) {
     throw Object.assign(new Error('无权访问此订单附件。'), { code: '42501' });
   }
 }

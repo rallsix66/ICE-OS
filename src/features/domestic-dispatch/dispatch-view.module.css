@@ -56,7 +56,7 @@
   border: 1px solid var(--rule-frame); border-radius: var(--r-overlay); background: var(--sheet-surface); color: var(--ink-primary);
   box-shadow: var(--ice-lift);
 }
-.dialog .controls input { flex: 1; }
+
 .results { gap: 4px; margin-block: 8px; }
 .error { color: var(--signal-danger); }
 .footer[data-sticky=true] { position: sticky; bottom: 0; z-index: 5; }
@@ -99,7 +99,7 @@
 .search { width: min(100%, 280px); margin-left: auto; }
 .queue { border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
 .columns, .queue .ticket {
-  display: grid; grid-template-columns: minmax(180px, 1fr) 80px minmax(0, 2fr) 58px 104px 64px;
+  display: grid; grid-template-columns: minmax(180px, 1fr) 80px minmax(0, 2fr) 112px 104px 64px;
   align-items: center; gap: 12px; padding: 0 12px; text-align: left;
 }
 .columns { min-height: 34px; background: var(--header-tint); color: var(--ink-secondary); font: 600 12px/1.3 var(--font-ui); }
@@ -146,3 +146,52 @@
   .ticket .goods { grid-column: 1 / -1; }
   .ticket > :nth-child(4) { text-align: left; }
 }
+
+.routeOption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; }
+.routeFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.ticketPreview { padding: 0 12px 8px; }
+.ticketPreview summary { width: fit-content; cursor: pointer; color: var(--action-cobalt); }
+.ticketPreview[open] summary { margin-bottom: 8px; }
+
+.detailDialog[data-slot][data-wide=true] { width: min(1440px, calc(100vw - 32px)); }
+.detailDialog .table[aria-label] { min-width: 900px; }
+.detailDialog .table[aria-label] th:first-child { min-width: 210px; }
+.detailDialog .table[aria-label] :is(th,td):not(:first-child) { white-space: nowrap; }
+.detailDialog .table[aria-label] td[data-label="备注"] { min-width: 130px; white-space: normal; }
+.detailDialog .table[aria-label] td[data-label="总重"], .detailDialog .table[aria-label] td[data-label="总方数"] { text-align: right; }
+.pasteZone {
+  min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; border: 1px dashed var(--rule-strong); border-radius: var(--r-control);
+  background: var(--sheet-surface); color: var(--ink-secondary);
+}
+.pasteZone:focus-visible { outline: 2px solid var(--action-cobalt); outline-offset: 2px; }
+.pasteZone .upload { border-style: solid; }
+.ticketPreview { padding: 0 12px 8px; }
+.ticketPreview summary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--ice-ui-control);
+  padding: 0 8px; border: 1px solid var(--rule-frame); border-radius: var(--r-control);
+  background: var(--sheet-surface); color: var(--ink-primary); font: 500 12px/1.35 var(--font-ui);
+}
+.ticketPreview summary::-webkit-details-marker { display: none; }
+.ticketPreview summary:hover { background: var(--row-hover); }
+.ticketPreview summary small { color: var(--ink-secondary); }
+.ticketPreview[open] summary svg { transform: rotate(90deg); }
+.previewFacts {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 8px 12px;
+  background: var(--header-tint); border: 1px solid var(--rule-cell);
+}
+.previewFacts dt { color: var(--ink-secondary); font-size: 11px; }
+.previewFacts dd { margin: 0; }
+.ticketPreview .table { min-width: 630px; }
+.ticketPreview .table :is(th,td) { padding: 6px 8px; }
+.ticketPreview .table :is(th,td):nth-child(n+2):nth-child(-n+5) { text-align: right; white-space: nowrap; }
+
+.routeOption { grid-template-columns: minmax(0, 1fr); font-size: 12px; }
+.routeOption > span { color: var(--ink-secondary); }
+.workspace .optionTrigger { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+.optionPosition { z-index: 130; width: var(--anchor-width); min-width: 140px; }
+.optionPopup { max-height: min(280px, var(--available-height)); overflow: auto; background: var(--sheet-surface); border: 1px solid var(--rule-frame); border-radius: var(--r-control); box-shadow: var(--ice-lift); padding: 4px; }
+.optionRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.optionPopup button { min-height: var(--ice-ui-control); padding: 4px 8px; text-align: left; border-radius: var(--r-control); cursor: pointer; overflow-wrap: anywhere; }
+.optionPopup button:is(:hover,[aria-pressed=true]) { background: var(--row-hover); }
+.optionPopup .optionAdd { width: 100%; border-top: 1px solid var(--rule-cell); color: var(--action-cobalt); }

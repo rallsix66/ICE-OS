@@ -315,14 +315,15 @@ export async function getShipmentDetail(
   const identity = await requireShipmentReader();
   const member = options.member === true;
   // 026 详情主数据与 029 的人工索引/历史并行读；人工两路失败只降级人工字段。
-  const [raw, manualIndex, manualHistory] = await Promise.all([
+  const [raw, manualIndex, manualHistory, dispatchOrderId] = await Promise.all([
     callReadRpc<unknown>(identity, 'catalog.read_shipment_detail', [shipmentId]),
     readManualIndex(identity),
     member ? Promise.resolve([]) : readManualHistory(identity, shipmentId),
+    member ? Promise.resolve(null) : callReadRpc<string | null>(identity, 'catalog.read_shipment_dispatch_order', [shipmentId]),
   ]);
   const detail = normalizeDetail(raw);
   if (!detail) return null;
-  const merged = mergeManualDetail(detail, manualIndex, manualHistory);
+  const merged = { ...mergeManualDetail(detail, manualIndex, manualHistory), dispatchOrderId };
   const withValue = !member || options.withValue === true;
   if (!withValue) return merged;
   const withCards = await attachProductCards(identity, merged, { withPricing: true, memberValue: member });

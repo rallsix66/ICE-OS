@@ -20,6 +20,8 @@ export async function readDispatch() {
     notFound();
   }
   return withReadOnlyAppDb({ profileUserId: actor.id }, async (client) =>
-    (await client.query<{ data: DispatchData }>('SELECT catalog.read_domestic_dispatch() AS data')).rows[0].data,
+    (await client.query<{ data: DispatchData }>(
+      "SELECT catalog.read_domestic_dispatch() || jsonb_build_object('routeOptions',catalog.read_dispatch_route_options()) AS data",
+    )).rows[0].data,
   );
 }

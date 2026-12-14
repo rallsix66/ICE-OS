@@ -278,7 +278,7 @@ svg.ice-chevron { width: 14px; height: 14px; flex-shrink: 0; stroke-width: 1.5; 
 .ice-calendar th { height: 26px; color: var(--ink-secondary); }
 .ice-calendar td button { width: 100%; font-variant-numeric: tabular-nums; }
 .ice-calendar td[aria-selected="true"] button { background: var(--tab-crimson); color: var(--on-solid); opacity: 1; font-weight: 600; }
-.ice-calendar [data-today] { text-decoration: underline; }
+.ice-calendar td[data-today="true"] button { box-shadow: inset 0 0 0 1px var(--action-cobalt); font-weight: 700; }
 .ice-calendar > div { width: 238px; }
 @media(max-width:900px) {
   .ice-calendar { flex-direction: column; }
@@ -333,7 +333,7 @@ svg.ice-chevron { width: 14px; height: 14px; flex-shrink: 0; stroke-width: 1.5; 
 [data-ice-write] > footer { min-height: 44px; }
 [data-ice-drawer][data-slot], [data-ice-drawer][role="dialog"] {
   position: fixed; inset: 0 0 0 auto; margin: 0; translate: none; transform: none;
-  width: min(460px,100vw); max-width: 100vw; min-width: 0; height: 100dvh; max-height: 100dvh;
+  width: min(1140px,100vw); max-width: 100vw; min-width: 0; height: 100dvh; max-height: 100dvh;
   border-radius: var(--r-overlay) 0 0 var(--r-overlay); box-shadow: none;
   border: 1px solid var(--rule-frame); background: var(--sheet-surface); color: var(--ink-primary);
   container-type: inline-size;
@@ -486,3 +486,12 @@ details:not([open])::details-content { user-select: none; }
     padding-inline: 10px;
   }
 }
+
+/* Shared marker for editable fields required by the current action. */
+.required-label::after {
+  content: " *" / "";
+  color: var(--signal-danger, #b42318);
+  font-weight: 700;
+}
+
+.required-control { display: grid; gap: 4px; min-width: 0; }

@@ -231,3 +231,15 @@
     .center .table td[data-label]::before { content: attr(data-label); font-size: 11px; color: var(--ink-secondary); }
   }
 }
+
+.pending > li[data-key] > div:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 8px;
+}
+.pending > li[data-key] > div:first-child > div:nth-child(2) { width: 100%; }
+.pending > li[data-key] > div:first-child > div:nth-child(2) :is(a, button) {
+  box-sizing: border-box; width: 100%; min-height: var(--ice-ui-control);
+  justify-content: center; text-align: center; white-space: normal;
+}

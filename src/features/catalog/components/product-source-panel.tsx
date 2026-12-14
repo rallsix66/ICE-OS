@@ -879,7 +879,7 @@ function FieldDecisionBlock({ issue }: { issue: ProductSourceIssueDto }) {
           </div>
           <div className={styles.resolveRow}>
             <label className={styles.resolveField}>
-              人工口径数值
+              <span className="required-label">人工口径数值</span>
               <input
                 value={overrideValue}
                 maxLength={200}
@@ -976,7 +976,7 @@ function PendingCodeBlock({ issue }: { issue: ProductSourceIssueDto }) {
               <div className={styles.resolveRow}>
                 {!candidate && (
                   <label className={styles.resolveField}>
-                    正式货号
+                    <span className="required-label">正式货号</span>
                     <input
                       value={typedCode}
                       maxLength={50}
@@ -1082,7 +1082,7 @@ function RelationConfirmBlock({
       <div className={styles.resolveRow}>
         {!hasSourceCode && (
           <label className={styles.resolveField}>
-            正式货号
+            <span className="required-label">正式货号</span>
             <input
               value={code}
               maxLength={50}

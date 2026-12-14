@@ -347,7 +347,7 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
                 <label className={styles.field}>身份核对规则<ChoiceField name="contractId" aria-label="身份核对规则">{workspace.contracts.map((contract) => <option key={contract.contractId} value={contract.contractId}>{strategyLabel(contract.strategy)} 第{contract.revision}版</option>)}</ChoiceField></label>
                 <label className={styles.field}>核实证明<ChoiceField name="proofId" aria-label="核实证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</ChoiceField></label>
                 <label className={styles.field}>预期来源<ChoiceField name="expectedRecord" aria-label="预期来源"><option value="">尚无已核实记录</option>{options.map((record, index) => <option key={record.recordId} value={record.recordId}>已核来源 {index + 1} · 第 {record.revision} 版</option>)}</ChoiceField></label>
-                <label className={styles.field}>登记理由<Input required name="reason" maxLength={1000} /></label><Button type="submit">核实来源身份</Button>
+                <label className={styles.field}><span className="required-label">登记理由</span><Input required name="reason" maxLength={1000} /></label><Button type="submit">核实来源身份</Button>
               </fieldset></form>
               <p className={styles.muted}>该条来源观测保留原记录与上下文；日常界面只展示业务摘要，不展示记录编码或完整字段。</p>
             </li>)}
@@ -400,7 +400,7 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
                   <label className={styles.field}>新证明<ChoiceField name="proofId" aria-label="新证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</ChoiceField></label>
                   <label className={styles.field}>复核规则<ChoiceField name="contractId" aria-label="复核规则">{workspace.contracts.map((contract) => <option key={contract.contractId} value={contract.contractId}>{strategyLabel(contract.strategy)} 第{contract.revision}版</option>)}</ChoiceField></label>
                   <label className={styles.field}>复核观测<ChoiceField name="observationId" aria-label="复核观测">{workspace.observations.map((observation, index) => <option key={observation.observationId} value={observation.observationId}>观测 {index + 1} · {fieldValue(observation.fields.sku)}</option>)}</ChoiceField></label>
-                  <label className={styles.field}>复核理由<Input required name="reason" maxLength={1000} /></label><Button type="submit">保存身份状态</Button>
+                  <label className={styles.field}><span className="required-label">复核理由</span><Input required name="reason" maxLength={1000} /></label><Button type="submit">保存身份状态</Button>
                 </fieldset></form>
                 <p className={styles.muted}>该来源记录只读保留；日常界面不展示内部编号或完整记录。</p>
               </li>; })}
@@ -441,7 +441,7 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
             <label className={styles.field}>已核来源<ChoiceField name="recordId" aria-label="已核来源">{options.map((record, index) => <option key={record.recordId} value={record.recordId}>已核来源 {index + 1} · 第 {record.revision} 版</option>)}</ChoiceField></label>
             <label className={styles.field}>关联操作<ChoiceField name="operation" aria-label="关联操作"><option value="link">关联观测</option><option value="revoke">撤销观测关联</option></ChoiceField></label>
             <label className={styles.field}>关联证明<ChoiceField name="proofId" aria-label="关联证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</ChoiceField></label>
-            <label className={styles.field}>关联理由<Input required name="reason" maxLength={1000} /></label><Button type="submit">保存观测关联</Button>
+            <label className={styles.field}><span className="required-label">关联理由</span><Input required name="reason" maxLength={1000} /></label><Button type="submit">保存观测关联</Button>
           </fieldset></form>
           <ul className={styles.recordList}>{[...currentLinks.values()].map((link) => <li key={link.observationKey} data-testid="identity-link" className={styles.record}>
             <p className={styles.recordTitle}>{linkStatusLabel(link.status)} · {link.originKind === 'frozen' ? '冻结原观测' : '本地样本观测'} · 关联版本 {link.linkRevision}</p>

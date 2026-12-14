@@ -47,9 +47,6 @@ export async function POST(request: Request) {
   const data = fileSchema.safeParse(Object.fromEntries(await request.formData()));
   if (!data.success) return Response.json({ error: '请选择不超过 20 MB 的 PDF 或图片。送货单仅支持图片。' }, { status: 400 });
   const { order, kind, file } = data.data;
-  if (Boolean(actor.domesticWarehouseCode) !== (kind === 'delivery_slip')) {
-    return Response.json({ error: '无权上传此类附件。' }, { status: 403 });
-  }
   try {
     await storeAttachment(actor, order, kind, file);
     revalidatePath('/dashboard/domestic-dispatch');

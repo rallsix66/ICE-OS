@@ -22,7 +22,7 @@ const products = ['海茴香焕肤水 200ml', '烟酰胺亮肤精华 30ml', '积
 export function SupplyPreview({ view }: { view: typeof previewPaths[number]['view'] }) {
   switch (view) {
     case 'domesticDispatch':
-      return <DispatchView preview data={{ warehouse: '昕兰仓', routes: [], orders: [{
+      return <DispatchView preview data={{ warehouse: '昕兰仓', isAdmin: false, overseasWarehouses: [], routes: [], orders: [{
         id: 'sample', ticket_no: 'XL-20261214-003', stage: 'warehouse', country: '泰国', carrier: '联运',
         clearance: '双清', channel: '海运', site: '曼谷', overseas_warehouse: '龙仔厝仓', inbound_system: 'BigSeller',
         address: '广州集运中心 3 号库', plan_date: '2026-12-14', urgency: '加急', cargo: '普货',
@@ -31,7 +31,7 @@ export function SupplyPreview({ view }: { view: typeof previewPaths[number]['vie
         current_version: 2, warehouse_ack_version: 1, synced_shipment_id: null, attachments: [],
         items: products.slice(0, 2).map(({ name, code }, index) => ({
           name, id: code, ice_code: code, line_no: index + 1, product_item_id: code, boxes: index ? 5 : 12,
-          pack: 100, label: '单品标', note: '', actual_override: null,
+          pack: 100, label: '单品标', note: '', actual_override: null, carton_weight: 12.5, carton_volume: 0.07,
         })),
         revisions: [{ version: 2, summary: '调整箱数', actor: '运营', created_at: '2026-12-14T10:08:00+08:00',
           diffs_json: [{ target: 'WM0094', field: 'boxes', old: 10, new: 12 }] }],

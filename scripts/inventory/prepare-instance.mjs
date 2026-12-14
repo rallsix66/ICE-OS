@@ -291,6 +291,11 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, domesticDispatchFile));
   applied.push(await applySql(owner, bigSellerUploadFile));
   applied.push(await applySql(owner, 'db/catalog/074_domestic_dispatch_ticket.sql'));
+  applied.push(await applySql(owner, 'db/catalog/075_domestic_dispatch_feedback.sql'));
+  applied.push(await applySql(owner, 'db/catalog/076_domestic_dispatch_warehouse_choice.sql'));
+  applied.push(await applySql(owner, 'db/catalog/077_domestic_dispatch_waybill_and_options.sql'));
+  applied.push(await applySql(owner, 'db/catalog/078_domestic_dispatch_shipment_link.sql'));
+  applied.push(await applySql(owner, 'db/catalog/079_domestic_shipment_details.sql'));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

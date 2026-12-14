@@ -1,8 +1,11 @@
 'use client';
 
 import { LoadingRows } from '@/ui/ice-v4/data-surface';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { X } from 'lucide-react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { Disclosure } from '@/ui/ice-v4/data-surface';
 import demoStyles from '@/ui/ice-v4/ice-v4.module.css';
 import surface from '@/ui/ice-v4/data-surface.module.css';
@@ -32,7 +35,8 @@ import {
 import type { ShipmentDetailDto, ShipmentDetailItemDto, ShipmentListRowDto } from '../types';
 import { ShipmentAssociationEditor } from './association-editor';
 import { ShipmentManualCorrectionDialog } from './shipment-manual-correction-dialog';
-import { restoreShipmentItemSourceJudgement } from '../server/actions';
+import { restoreShipmentItemSourceJudgement, saveDomesticShipmentDetails } from '../server/actions';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
 
 function manualResultErrorText(result: { errorCode: string | null; errorMessage: string | null }): string {
@@ -90,6 +94,9 @@ export function ShipmentDetailDrawer({
   const [correctingItemId, setCorrectingItemId] = useState('');
   const [restoreItemId, setRestoreItemId] = useState('');
   const [rowError, setRowError] = useState('');
+  const [editingDetailsId, setEditingDetailsId] = useState('');
+  const [detailsError, setDetailsError] = useState('');
+  const [savingDetails, startSavingDetails] = useTransition();
   /** R15：货票详情｜变更记录；换票回到「货票详情」，切页签回到正文顶部。 */
   const [tab, setTab] = useState<'detail' | 'changes'>('detail');
   const shipmentKey = detail?.shipment?.shipmentId ?? '';
@@ -111,7 +118,7 @@ export function ShipmentDetailDrawer({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // 修正在途弹窗打开时，Esc 只关弹窗（弹窗自己监听），不把详情一起关掉。
-      if (correctingItemId) return;
+      if (correctingItemId || editingItemId) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
@@ -124,9 +131,11 @@ export function ShipmentDetailDrawer({
       window.removeEventListener('keydown', onKeyDown);
       releaseScrollLock();
     };
-  }, [onClose, correctingItemId]);
+  }, [onClose, correctingItemId, editingItemId]);
 
   const shipment = detail?.shipment ?? null;
+  const canEditDetails = !readOnly && Boolean(detail?.dispatchOrderId);
+  const editingDetails = canEditDetails && editingDetailsId === shipment?.shipmentId;
   const heading = shipment ?? preview;
   const items = detail?.items ?? [];
   const missingItems = detail?.missingItems ?? [];
@@ -204,7 +213,7 @@ export function ShipmentDetailDrawer({
               data-testid="shipment-detail-title"
               className={styles.detailTitle}
             >
-              {heading ? ticketTitle(heading.purchaseOrder, heading.waybillsText) : '货票详情'}
+              {detail?.dispatchOrderId && shipment ? shipment.ticketNo : heading ? ticketTitle(heading.purchaseOrder, heading.waybillsText) : '货票详情'}
             </h2>
           </div>
           <button
@@ -314,19 +323,60 @@ export function ShipmentDetailDrawer({
                 </p>
               ) : null}
 
-              <dl className={`${demoStyles.detailList} ${styles.drawerFacts}`} data-testid="shipment-detail-facts">
-                <div><dt>目的市场</dt><dd>{marketText(shipment.market)}</dd></div>
-                <div><dt>采购单号</dt><dd data-testid="shipment-detail-purchase-order">{purchaseOrderText(shipment.purchaseOrder)}</dd></div>
-                <div><dt>运单号</dt><dd data-testid="shipment-detail-waybills">{waybillsText(shipment.waybillsText)}</dd></div>
-                <div><dt>报关方式</dt><dd>{shipment.customsMethod || '—'}</dd></div>
-                <div><dt>船名</dt><dd>{shipment.vessel || '—'}</dd></div>
-                <div><dt>发出时间</dt><dd>{shipment.dispatchedText || '—'}</dd></div>
-                <div><dt>物流情况</dt><dd data-testid="shipment-detail-transport">{noteText(shipment.transportText)}</dd></div>
-                <div><dt>预计到货时间</dt><dd data-testid="shipment-detail-arrival">{noteText(shipment.arrivalText)}</dd></div>
-                <div><dt>首次见到</dt><dd>{formatTimestamp(shipment.firstSeenAt) || '—'}</dd></div>
-                <div><dt>最后见到</dt><dd>{formatTimestamp(shipment.lastSeenAt) || '—'}</dd></div>
-                <div><dt>明细条数</dt><dd>当前 {items.length} 条{missingItems.length > 0 ? ` · 本次未见 ${missingItems.length} 条` : ''}</dd></div>
-              </dl>
+              <form className={styles.ticketDetails} onSubmit={event => {
+                event.preventDefault();
+                if (!editingDetails) return;
+                const values = Object.fromEntries(new FormData(event.currentTarget));
+                setDetailsError('');
+                startSavingDetails(async () => {
+                  const result = await saveDomesticShipmentDetails({ ...values, shipmentId: shipment.shipmentId });
+                  if (result.error) { setDetailsError(result.error); return; }
+                  setEditingDetailsId('');
+                  invalidateWorkspaceReadViews('/dashboard/domestic-dispatch', '/dashboard/in-transit');
+                  onChanged();
+                });
+              }}>
+                <div className={styles.ticketDetailsHeading}>
+                  <h3 className={demoStyles.smallHeading}>物流资料</h3>
+                  {editingDetails ? (
+                    <div className={styles.detailActionsRow}>
+                      <button type="button" className={surface.button + ' ' + surface.buttonSmall} disabled={savingDetails}
+                        onClick={() => setEditingDetailsId('')}>取消</button>
+                      <button type="submit" className={surface.button + ' ' + surface.buttonSmall + ' ' + surface.buttonPrimary}
+                        disabled={savingDetails}>{savingDetails ? '保存中…' : '保存物流资料'}</button>
+                    </div>
+                  ) : canEditDetails && (
+                    <button type="button" className={surface.button + ' ' + surface.buttonSmall}
+                      onClick={() => { setDetailsError(''); setEditingDetailsId(shipment.shipmentId); }}>
+                      编辑物流资料
+                    </button>
+                  )}
+                </div>
+                <fieldset disabled={savingDetails}>
+                  <dl className={demoStyles.detailList + ' ' + styles.ticketDetailsFacts} data-testid="shipment-detail-facts">
+                    <div><dt>目的市场</dt><dd>{marketText(shipment.market)}</dd></div>
+                    <div><dt>采购单号</dt><dd data-testid="shipment-detail-purchase-order">{editingDetails
+                      ? <Input autoFocus aria-label="采购单号" name="purchaseOrder" defaultValue={shipment.purchaseOrder ?? ''} maxLength={1000} />
+                      : purchaseOrderText(shipment.purchaseOrder)}</dd></div>
+                    <div><dt>运单号</dt><dd data-testid="shipment-detail-waybills">{editingDetails
+                      ? <Input aria-label="运单号" name="waybills" defaultValue={shipment.waybillsText ?? ''} maxLength={1000} />
+                      : waybillsText(shipment.waybillsText)}</dd></div>
+                    <div><dt>报关方式</dt><dd>{shipment.customsMethod || '—'}</dd></div>
+                    <div><dt>船名</dt><dd>{editingDetails
+                      ? <Input aria-label="船名" name="vessel" defaultValue={shipment.vessel ?? ''} maxLength={1000} />
+                      : shipment.vessel || '—'}</dd></div>
+                    <div><dt>发出时间</dt><dd>{shipment.dispatchedText || '—'}</dd></div>
+                    <div><dt>物流情况</dt><dd data-testid="shipment-detail-transport">{editingDetails
+                      ? <Input aria-label="物流情况" name="transport" defaultValue={shipment.transportText ?? ''} maxLength={1000} />
+                      : noteText(shipment.transportText)}</dd></div>
+                    <div><dt>预计到货时间</dt><dd data-testid="shipment-detail-arrival">{editingDetails
+                      ? <SingleDayPicker label="预计到货时间" name="arrival" defaultValue={shipment.arrivalText ?? ''} />
+                      : noteText(shipment.arrivalText)}</dd></div>
+                    <div><dt>明细条数</dt><dd>当前 {items.length} 条{missingItems.length > 0 ? ` · ${missingItems.length} 条本次未见` : ''}</dd></div>
+                  </dl>
+                </fieldset>
+                {editingDetails && detailsError && <p role="alert" className={styles.inlineError}>{detailsError}</p>}
+              </form>
 
               <h3 className={`${demoStyles.smallHeading} ${styles.drawerSectionTitle}`}>当前明细</h3>
               <div className={`${demoStyles.tableScroll} ${styles.itemsTableWrap} ${styles.drawerTableWrap}`}>
@@ -378,6 +428,11 @@ export function ShipmentDetailDrawer({
                             ) : (
                               <span className={styles.itemProductSub}>未关联</span>
                             )}
+                            {!readOnly && <button type="button" className={surface.button + ' ' + surface.buttonSmall + ' ' + styles.associationTrigger}
+                              onClick={() => { setAssocNotice(''); setEditingItemId(item.itemId); }}
+                              data-testid={item.product ? 'shipment-item-change' : 'shipment-item-associate'}>
+                              {item.product ? '更换关联' : '关联商品'}
+                            </button>}
                           </td>
                           {showValue ? (
                             <td data-label="规格 / 单位" data-testid="shipment-item-spec-unit">
@@ -483,35 +538,6 @@ export function ShipmentDetailDrawer({
                                   恢复按原表
                                 </button>
                               ) : null}
-                              {item.product ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className={`${surface.button} ${surface.buttonSmall}`}
-                                    onClick={() => setEditingItemId(item.itemId)}
-                                    data-testid="shipment-item-change"
-                                  >
-                                    更换
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`${surface.button} ${surface.buttonSmall}`}
-                                    onClick={() => setEditingItemId(item.itemId)}
-                                    data-testid="shipment-item-clear"
-                                  >
-                                    清除
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className={`${surface.button} ${surface.buttonSmall}`}
-                                  onClick={() => setEditingItemId(item.itemId)}
-                                  data-testid="shipment-item-associate"
-                                >
-                                  关联商品
-                                </button>
-                              )}
                             </span>
                           </td>
                           )}
@@ -531,22 +557,27 @@ export function ShipmentDetailDrawer({
               ) : null}
 
               {!readOnly && editingItem ? (
-                <ShipmentAssociationEditor
-                  key={editingItem.itemId}
-                  item={{
-                    itemId: editingItem.itemId,
-                    shipmentId: shipment?.shipmentId ?? null,
-                    productNameRaw: editingItem.productNameRaw,
-                    product: editingItem.product,
-                    revision: editingItem.revision,
-                  }}
-                  onCancel={() => setEditingItemId('')}
-                  onSaved={(payload) => {
-                    setEditingItemId('');
-                    setAssocNotice(associationSavedNotice(payload));
-                    onChanged();
-                  }}
-                />
+                <Dialog open onOpenChange={open => { if (!open) setEditingItemId(''); }}>
+                  <DialogContent className={styles.associationDialog} showCloseButton={false}>
+                    <DialogTitle>{editingItem.product ? '更换关联商品' : '关联商品'}</DialogTitle>
+                    <ShipmentAssociationEditor
+                      key={editingItem.itemId}
+                      item={{
+                        itemId: editingItem.itemId,
+                        shipmentId: shipment?.shipmentId ?? null,
+                        productNameRaw: editingItem.productNameRaw,
+                        product: editingItem.product,
+                        revision: editingItem.revision,
+                      }}
+                      onCancel={() => setEditingItemId('')}
+                      onSaved={(payload) => {
+                        setEditingItemId('');
+                        setAssocNotice(associationSavedNotice(payload));
+                        onChanged();
+                      }}
+                    />
+                  </DialogContent>
+                </Dialog>
               ) : null}
 
               {missingItems.length > 0 ? (
@@ -603,6 +634,10 @@ export function ShipmentDetailDrawer({
                 <p className={styles.detailEmpty} data-testid="shipment-changes-empty">暂无变更记录</p>
               ) : (
                 <>
+                  <dl className={`${demoStyles.detailList} ${styles.drawerFacts}`}>
+                    <div><dt>首次记录时间</dt><dd>{formatTimestamp(shipment.firstSeenAt) || '—'}</dd></div>
+                    <div><dt>最近来源记录</dt><dd>{formatTimestamp(shipment.lastSeenAt) || '—'}</dd></div>
+                  </dl>
                   <h3 className={`${demoStyles.smallHeading} ${styles.drawerSectionTitle}`}>人工修正记录</h3>
                   {manualRevisions.length === 0 ? (
                     <p className={styles.detailNote} data-testid="shipment-manual-history-empty">暂无人工修正记录</p>
