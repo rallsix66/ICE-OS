@@ -3,7 +3,12 @@
 import { z } from 'zod';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
-import { queryProcurement, type ProcurementData, type ProcurementProduct } from './reads';
+import { queryProcurement, type ProcurementPageData, type ProcurementProduct } from './reads';
+
+const historySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000),
+  q: z.string().trim().max(120),
+});
 
 const invoiceStatus = z.enum(['pending', 'need_invoice', 'invoiced', 'no_invoice']);
 const saveSchema = z.discriminatedUnion('intent', [
@@ -51,7 +56,7 @@ export async function searchProcurementProducts(query: string): Promise<
   }
 }
 
-export async function saveProcurement(form: FormData): Promise<{ error: string } | { data: ProcurementData }> {
+export async function saveProcurement(form: FormData): Promise<{ error: string } | { data: ProcurementPageData }> {
   const actor = await getCurrentActiveUser();
   if (!actor) return { error: '请重新登录。' };
   const quantities = form.getAll('qty');
@@ -59,7 +64,8 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
     ...Object.fromEntries(form),
     items: form.getAll('productId').map((productId, index) => ({ productId, qty: quantities[index] })),
   });
-  if (!parsed.success) return { error: '请检查必填项、需求数量和预计交期。' };
+  const history = historySchema.safeParse({ page: form.get('historyPage') ?? 1, q: form.get('historyQuery') ?? '' });
+  if (!parsed.success || !history.success) return { error: '请检查必填项、需求数量和预计交期。' };
 
   const identity = { profileUserId: actor.id };
   const input = parsed.data;
@@ -81,7 +87,7 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
           await client.query('SELECT catalog.set_procurement_invoice($1,$2)', [input.orderId, input.invoiceStatus]);
           break;
       }
-      return queryProcurement(client);
+      return queryProcurement(client, history.data.page, history.data.q);
     });
     return { data };
   } catch (error) {
@@ -89,6 +95,24 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
       if ('code' in error && error.code === '42501') return { error: '无权操作此采购单。' };
       if (error.message === 'PROCUREMENT_BUYER_UNAVAILABLE') return { error: '该采购负责人已不可用。' };
       if (error.message === 'PROCUREMENT_PRODUCT_UNAVAILABLE') return { error: '该商品已不可用。' };
+    }
+    throw error;
+  }
+}
+
+
+export async function loadProcurementHistory(value: unknown) {
+  const actor = await getCurrentActiveUser();
+  if (!actor) return { error: '请重新登录。' };
+  const input = historySchema.safeParse(value);
+  if (!input.success) return { error: '请检查搜索词与页码。' };
+  try {
+    const data = await withReadOnlyAppDb({ profileUserId: actor.id }, (client) =>
+      queryProcurement(client, input.data.page, input.data.q));
+    return { data };
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === '42501') {
+      return { error: '无权查看采购历史单。' };
     }
     throw error;
   }

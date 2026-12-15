@@ -8,11 +8,21 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function imageResponse(image: ItemImageBytes): Response {
+function imageResponse(image: ItemImageBytes, request: Request, thumbnailVersion?: string | null): Response {
+  const etag = `"${image.sha256}"`;
+  const headers = {
+    'Cache-Control': thumbnailVersion === image.sha256
+      ? 'private, max-age=86400, immutable'
+      : 'private, max-age=300',
+    ETag: etag,
+  };
+  if (request.headers.get('If-None-Match') === etag) {
+    return new Response(null, { status: 304, headers });
+  }
   return new Response(new Uint8Array(image.bytes), {
     headers: {
       'Content-Type': image.contentType,
-      'Cache-Control': 'private, max-age=300',
+      ...headers,
       'X-Image-Sha256': image.sha256,
     },
   });
@@ -37,11 +47,12 @@ export async function GET(
   }
   try {
     if (query.get('variant') === 'thumbnail') {
-      const thumbnail = await getItemImageThumbnail(actor, id, query.get('v'));
-      return thumbnail ? imageResponse(thumbnail) : new Response('no image', { status: 404 });
+      const version = query.get('v');
+      const thumbnail = await getItemImageThumbnail(actor, id, version);
+      return thumbnail ? imageResponse(thumbnail, request, version) : new Response('no image', { status: 404 });
     }
     const cached = await getItemImage(actor, id);
-    if (cached) return imageResponse(cached);
+    if (cached) return imageResponse(cached, request);
 
     const ref = await getItemImageRef(actor, id);
     if (ref.status !== 'available' || !ref.fileToken) {
@@ -52,7 +63,7 @@ export async function GET(
     await callAppRpc(actor, 'catalog.save_item_image', [
       id, ref.fileToken, downloaded.contentType, downloaded.bytes, sha256,
     ]);
-    return imageResponse({ ...downloaded, sha256 });
+    return imageResponse({ ...downloaded, sha256 }, request);
   } catch {
     return new Response('image unavailable', { status: 404 });
   }

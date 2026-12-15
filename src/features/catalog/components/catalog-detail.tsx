@@ -522,7 +522,6 @@ function DetailEditPanel({ core, principalKey, onDirtyChange, onSaved, registerD
           : '资料修订已保存；旧版本和采用价格保持';
         setMessage(savedIntent);
         onSaved?.();
-        router.refresh();
       } else setMessage(result.error ?? '原请求未保存。');
     } catch {
       setMessage('提交结果暂未确认。请使用“核对原请求”，不要创建另一项操作。');

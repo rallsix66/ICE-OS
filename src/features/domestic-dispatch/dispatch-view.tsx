@@ -9,9 +9,10 @@ import { ChevronDown, ChevronRight, Upload, X } from 'lucide-react';
 import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, useTransition, type ReactNode } from 'react';
+import type { DispatchArchivedPage } from './server/reads';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
-import { searchDispatchProducts, updateDispatch, updateDispatchRoute, updateDispatchRouteOption } from './server/actions';
+import { loadDispatchArchivedPageAction, searchDispatchProducts, updateDispatch, updateDispatchRoute, updateDispatchRouteOption } from './server/actions';
 import type { AttachmentKind, Difference, DispatchData, DispatchOrder, OrderLine, Route, RouteOptionSetting } from './server/orders';
 import styles from './dispatch-view.module.css';
 
@@ -399,9 +400,9 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
   </section>;
 }
 
-function RouteOption({ label, name, initial, options, settings, onSaved }: {
+function RouteOption({ label, name, initial, options, settings }: {
   label: string; name: RouteOptionSetting['field']; initial: string; options: string[];
-  settings: RouteOptionSetting[]; onSaved: () => void;
+  settings: RouteOptionSetting[];
 }) {
   const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(false);
@@ -449,7 +450,6 @@ function RouteOption({ label, name, initial, options, settings, onSaved }: {
               if (enabled) setValue(option);
               else if (value === option) setValue('');
               setEditing(null);
-              onSaved();
             });
           }}>{editing.mode === 'add' ? '添加' : '确认删除'}</button>
         </div>
@@ -464,7 +464,6 @@ function RouteDirectory({ routes, overseasWarehouses, routeOptions = [] }: Pick<
   const [busy, start] = useTransition();
   const [copying, setCopying] = useState(false);
   const route = editing === 'new' ? undefined : editing;
-  const router = useRouter();
 
   function openRoute(entry: Route | 'new', copy = false) {
     setEditing(entry);
@@ -503,11 +502,11 @@ function RouteDirectory({ routes, overseasWarehouses, routeOptions = [] }: Pick<
         });
       }}>
         <div className={styles.grid}>
-          <RouteOption label="国家" name="country" initial={route?.country ?? ''} settings={routeOptions} onSaved={() => router.refresh()}
+          <RouteOption label="国家" name="country" initial={route?.country ?? ''} settings={routeOptions}
             options={[...routes.map(entry => entry.country), ...overseasWarehouses.map(entry => marketName(entry.country))]} />
-          <RouteOption label="揽收商" name="carrier" initial={route?.carrier ?? ''} settings={routeOptions} onSaved={() => router.refresh()} options={routes.map(entry => entry.carrier)} />
+          <RouteOption label="揽收商" name="carrier" initial={route?.carrier ?? ''} settings={routeOptions} options={routes.map(entry => entry.carrier)} />
           <Field label="报关方式" required><ChoiceField aria-label="报关方式" name="clearance" defaultValue={route?.clearance}><option>双清</option><option>正报</option></ChoiceField></Field>
-          <RouteOption label="渠道" name="channel" initial={route?.channel ?? ''} settings={routeOptions} onSaved={() => router.refresh()} options={routes.map(entry => entry.channel)} />
+          <RouteOption label="渠道" name="channel" initial={route?.channel ?? ''} settings={routeOptions} options={routes.map(entry => entry.channel)} />
           <Field label="入仓地址" required><input name="address" required defaultValue={route?.address ?? ''} /></Field>
         </div>
         <Field label="默认头程箱唛"><textarea name="mark" defaultValue={route?.mark_rule_json.text ?? ''} /></Field>
@@ -519,15 +518,29 @@ function RouteDirectory({ routes, overseasWarehouses, routeOptions = [] }: Pick<
   </section>;
 }
 
-export function DispatchView({ data, preview = false }: { data: DispatchData; preview?: boolean }) {
+export function DispatchView({ data, preview = false, initialHistory = null, initialHistoryQuery = '' }: {
+  data: DispatchData & { archivedCount?: number };
+  preview?: boolean;
+  initialHistory?: DispatchArchivedPage | null;
+  initialHistoryQuery?: string;
+}) {
   const warehouse = data.warehouse !== null;
   const params = useSearchParams();
   const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => !warehouse || key === 'warehouse' || key === 'archived');
   const tab = availableTabs.find((key) => key === params.get('tab')) ?? availableTabs[0];
   const selected = params.get('order');
   const [query, setQuery] = useState('');
-  const orders = data.orders.filter((order) => order.stage === tab);
-  const order = orders.find((order) => order.id === selected);
+  const [historyOverride, setHistoryOverride] = useState<DispatchArchivedPage | null>(null);
+  const [historyInput, setHistoryInput] = useState(initialHistoryQuery);
+  const [historyError, setHistoryError] = useState('');
+  const [historyPending, startHistory] = useTransition();
+  const history = historyOverride ?? initialHistory;
+  const historyQuery = params.get('q') ?? '';
+  const historyPage = history ? Math.floor(history.offset / history.limit) + 1 : 1;
+  const archived = tab === 'archived' && !preview;
+  const orders = archived ? history?.orders ?? [] : data.orders.filter((order) => order.stage === tab);
+  const order = orders.find((order) => order.id === selected)
+    ?? (archived && history?.targetOrder?.id === selected ? history?.targetOrder : null);
   const editorKey = order && JSON.stringify([
     order.id, order.stage, order.plan_date, order.urgency, order.cargo,
     ...routeFields.map((field) => order[field]), order.address,
@@ -535,16 +548,34 @@ export function DispatchView({ data, preview = false }: { data: DispatchData; pr
     order.plate_no, order.pallets, order.purchase_inbound_no, order.logistics_no, order.actual_ship_date,
   ]);
   const term = query.trim().toLowerCase();
-  const visible = orders.filter((order) => [order.ticket_no, order.country, order.logistics_no,
+  const visible = archived ? orders : orders.filter((order) => [order.ticket_no, order.country, order.logistics_no,
     ...order.items.flatMap((item) => [item.name, item.ice_code])].some((field) =>
     field?.toLowerCase().includes(term)));
 
-  function show(nextTab: Tab, id?: string) {
+  function show(nextTab: Tab, id?: string, q?: string, page?: number) {
     const url = new URL(window.location.href);
     url.searchParams.set('tab', nextTab);
     if (id) url.searchParams.set('order', id);
     else url.searchParams.delete('order');
+    if (nextTab !== 'archived' || q === '') url.searchParams.delete('q');
+    else if (q !== undefined) url.searchParams.set('q', q);
+    if (nextTab !== 'archived' || page === 1) url.searchParams.delete('page');
+    else if (page !== undefined) url.searchParams.set('page', String(page));
     window.history.replaceState(null, '', url);
+  }
+
+  function loadHistory(q: string, page: number, orderId?: string) {
+    setHistoryError('');
+    startHistory(async () => {
+      try {
+        const result = await loadDispatchArchivedPageAction({ q, page, limit: 50, orderId });
+        if ('error' in result) { setHistoryError(result.error ?? '历史发货单读取失败。'); return; }
+        setHistoryOverride(result.data);
+        show('archived', orderId, q, page);
+      } catch {
+        setHistoryError('历史发货单读取失败。');
+      }
+    });
   }
 
   function saved(intent: string, id: string) {
@@ -555,7 +586,9 @@ export function DispatchView({ data, preview = false }: { data: DispatchData; pr
     }
     const nextTab = intent === 'create' || intent === 'return' ? 'pending'
       : intent === 'send' ? 'warehouse' : intent === 'archive' ? 'archived' : tab;
-    if (nextTab !== tab || id !== selected) show(nextTab, id);
+    if (nextTab === 'archived' && (intent === 'archive' || intent === 'waybill')) {
+      loadHistory(historyQuery, historyPage, id);
+    } else if (nextTab !== tab || id !== selected) show(nextTab, id);
   }
 
   return <div data-ledger="" className={styles.workspace}>
@@ -563,11 +596,25 @@ export function DispatchView({ data, preview = false }: { data: DispatchData; pr
     <div className={styles.toolbar}>
       <nav data-segments="" aria-label="国内发货页签" className={styles.tabs}>
         {availableTabs.map((key) =>
-          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} onClick={() => {
-            show(key); setQuery('');
-          }}>{tabs[key]} {key !== 'new' && key !== 'routes' && <small>{data.orders.filter((order) => order.stage === key).length}</small>}</button>)}
+          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} disabled={historyPending} onClick={() => {
+            show(key, undefined, key === 'archived' && key === tab ? undefined : '', key === tab ? undefined : 1);
+            setQuery('');
+            if (key === 'archived' && !preview && key !== tab) {
+              setHistoryInput('');
+              loadHistory('', 1);
+            }
+          }}>{tabs[key]} {key !== 'new' && key !== 'routes' && <small>{key === 'archived'
+            ? data.archivedCount ?? data.orders.filter((order) => order.stage === key).length
+            : data.orders.filter((order) => order.stage === key).length}</small>}</button>)}
       </nav>
-      {tab !== 'new' && tab !== 'routes' && <label className={styles.search}>
+      {archived ? <form className={styles.search} onSubmit={(event) => {
+        event.preventDefault();
+        loadHistory(historyInput.trim(), 1);
+      }}>
+        <input type="search" aria-label="搜索历史发货单" placeholder="票号、国家、商品或物流单号"
+          value={historyInput} maxLength={120} onChange={(event) => setHistoryInput(event.target.value)} />
+        <button type="submit" disabled={historyPending}>搜索</button>
+      </form> : tab !== 'new' && tab !== 'routes' && <label className={styles.search}>
         <input type="search" aria-label="筛选发货单" placeholder="票号、国家、商品或物流单号" value={query} onChange={e => setQuery(e.target.value)} />
       </label>}
     </div>
@@ -613,7 +660,15 @@ export function DispatchView({ data, preview = false }: { data: DispatchData; pr
             </div>
           </DialogContent>
         </Dialog>}
-        {!visible.length && <p className={styles.empty}>{query ? <>无匹配发货单 <button type="button" onClick={() => setQuery('')}>清空筛选</button></> : '此页签暂无发货单'}</p>}
+        {archived && historyError && <p className={styles.empty} role="alert">{historyError}</p>}
+        {archived && historyPending && <p className={styles.empty} role="status">读取中</p>}
+        {archived && history && history.total > history.limit && <nav aria-label="历史发货单分页">
+          <button type="button" disabled={historyPending || historyPage === 1} onClick={() => loadHistory(historyQuery, historyPage - 1)}>上一页</button>
+          <span>第 {historyPage} 页，共 {history.total} 单</span>
+          <button type="button" disabled={historyPending || history.offset + history.limit >= history.total}
+            onClick={() => loadHistory(historyQuery, historyPage + 1)}>下一页</button>
+        </nav>}
+        {!visible.length && (!archived || (!historyPending && !historyError)) && <p className={styles.empty}>{(archived ? historyQuery : query) ? <>无匹配发货单 <button type="button" onClick={() => { if (archived) { setHistoryInput(''); loadHistory('', 1); } else setQuery(''); }}>清空筛选</button></> : '此页签暂无发货单'}</p>}
       </div>}
   </div>;
 }

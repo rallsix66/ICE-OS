@@ -493,7 +493,7 @@ export async function getCatalogAmounts(itemId: string) {
   const item = await catalogRepository.get(identity, itemId);
   if (!item) throw new Error('CATALOG_NOT_FOUND');
   const adopted = await catalogRepository.amounts(identity, itemId);
-  const observations = await catalogRepository.observations(identity);
+  const observations = await catalogRepository.observationsForItem(identity, item);
   const differences = buildDifferences(item, observations);
   const refs = new Set(differences.map((d) => d.observationId));
   const relevant = observations.filter((o) => o.selectedItemId === itemId || refs.has(o.observationId));

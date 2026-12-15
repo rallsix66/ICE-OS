@@ -8,13 +8,13 @@ import { resolveProfileUserId } from './p0-02-tx-context';
 
 export type P002AuthSessionUser = { id: string; email?: string };
 
-export async function getP002AuthSessionUser(): Promise<P002AuthSessionUser | null> {
+export async function getP002AuthSessionUser(requestHeaders?: Headers): Promise<P002AuthSessionUser | null> {
   const config = loadP002Config();
   if (!config) {
     return null;
   }
   const auth = getP002BetterAuth();
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await auth.api.getSession({ headers: requestHeaders ?? await headers() });
   if (!session?.user?.id) {
     return null;
   }

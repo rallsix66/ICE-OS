@@ -126,7 +126,6 @@ export function RoleManager({
         text: creating ? `已新增角色「${result.data.name}」。` : '已保存角色权限。',
       });
       invalidateWorkspaceReadViews('/dashboard/permissions', '/dashboard/operations', '/dashboard/integrations');
-      router.refresh();
     });
   }
 
@@ -149,7 +148,6 @@ export function RoleManager({
       setTab('menus');
       setNotice({ tone: 'ok', text: `已删除角色「${selected.name}」。` });
       invalidateWorkspaceReadViews('/dashboard/permissions', '/dashboard/operations', '/dashboard/integrations');
-      router.refresh();
     });
   }
 

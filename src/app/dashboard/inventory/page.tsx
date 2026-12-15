@@ -180,7 +180,7 @@ export default async function InventoryPage({
         ? getInventoryWarehouseRows(
           identity,
           { q: query.q, warehouse: warehouseFilter, market: marketFilter },
-          !includeDomestic && !query.sort ? { limit: query.limit, number: query.page } : undefined,
+          !query.sort ? { limit: query.limit, number: query.page } : undefined,
         )
         : Promise.resolve(null),
       query.view === 'product' && (includeOverseas || (isAdmin && includeDomestic))

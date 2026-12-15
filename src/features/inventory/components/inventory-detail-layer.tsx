@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -21,13 +23,16 @@ import type {
 } from '../types';
 import type { InventoryDetailTarget } from './detail-context';
 import { InventoryDetailContext } from './detail-context';
-import { InventoryDetailPanel } from './inventory-detail-panel';
 import { lockPageScroll } from '@/ui/ice-v4/scroll-lock';
 import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import type { InventoryForecastRow } from '../server/forecast';
 import type { InventoryProductTransit } from '@/features/shipment/types';
 import { readInventoryProductDetailAction } from '../server/product-detail-action';
 import { getSourceBindingAction } from '../server/actions';
+
+const InventoryDetailPanel = dynamic(
+  () => import('./inventory-detail-panel').then((mod) => mod.InventoryDetailPanel),
+);
 
 type ProductResult = Awaited<ReturnType<typeof readInventoryProductDetailAction>>;
 type ProductPayload = Extract<ProductResult, { ok: true }>['payload'];
@@ -238,32 +243,34 @@ export function InventoryDetailLayer({
   return (
     <InventoryDetailContext.Provider value={api}>
       {children}
-      <InventoryDetailPanel
-        target={target}
-        query={detailQuery}
-        itemDetail={clientProduct ? activeProduct?.itemDetail ?? null : itemDetail}
-        itemError={clientProduct ? activeError : itemError}
-        domesticRows={clientProduct ? activeProduct?.domesticRows ?? [] : domesticRows}
-        domesticIncluded={domesticIncluded}
-        warehouses={warehouses}
-        sourceBinding={matchesServer ? sourceBinding : activeBinding?.data ?? null}
-        sourceBindingError={matchesServer ? sourceBindingError : activeBinding?.message ?? null}
-        bindingReady={matchesServer ? bindingReady : activeBinding !== null}
-        forecastRows={clientProduct ? activeProduct?.forecastRows ?? forecastRows : forecastRows}
-        productTransit={clientProduct
-          ? activeProduct ? activeProduct.productTransit : !activeError && productTransit ? { ...productTransit, tickets: [] } : null
-          : productTransit}
-        showTransit={showTransit}
-        showTransitValue={showTransitValue}
-        productUnitCost={clientProduct ? activeProduct?.productUnitCost ?? null : productUnitCost}
-        detailSearch={search}
-        preview={clientProduct && !activeProduct && !activeError ? preview : null}
-        detailLoading={clientProduct && !activeProduct && !activeError}
-        onRetry={clientProduct ? () => { setProduct(null); setRetry((attempt) => attempt + 1); } : undefined}
-        viewer={viewer}
-        pendingLocked={pendingLocked}
-        onClose={close}
-      />
+      {target ? (
+        <InventoryDetailPanel
+          target={target}
+          query={detailQuery}
+          itemDetail={clientProduct ? activeProduct?.itemDetail ?? null : itemDetail}
+          itemError={clientProduct ? activeError : itemError}
+          domesticRows={clientProduct ? activeProduct?.domesticRows ?? [] : domesticRows}
+          domesticIncluded={domesticIncluded}
+          warehouses={warehouses}
+          sourceBinding={matchesServer ? sourceBinding : activeBinding?.data ?? null}
+          sourceBindingError={matchesServer ? sourceBindingError : activeBinding?.message ?? null}
+          bindingReady={matchesServer ? bindingReady : activeBinding !== null}
+          forecastRows={clientProduct ? activeProduct?.forecastRows ?? forecastRows : forecastRows}
+          productTransit={clientProduct
+            ? activeProduct ? activeProduct.productTransit : !activeError && productTransit ? { ...productTransit, tickets: [] } : null
+            : productTransit}
+          showTransit={showTransit}
+          showTransitValue={showTransitValue}
+          productUnitCost={clientProduct ? activeProduct?.productUnitCost ?? null : productUnitCost}
+          detailSearch={search}
+          preview={clientProduct && !activeProduct && !activeError ? preview : null}
+          detailLoading={clientProduct && !activeProduct && !activeError}
+          onRetry={clientProduct ? () => { setProduct(null); setRetry((attempt) => attempt + 1); } : undefined}
+          viewer={viewer}
+          pendingLocked={pendingLocked}
+          onClose={close}
+        />
+      ) : null}
     </InventoryDetailContext.Provider>
   );
 }

@@ -41,19 +41,25 @@ function domesticFailureReason(error: unknown): string {
   return '国内表格快照读取失败（文件或数据库关联读取异常）';
 }
 
-export async function getInventoryDomesticSnapshot(identity: DbIdentity): Promise<InventoryDomesticSnapshotDto> {
+export async function getInventoryDomesticSnapshot(identity: DbIdentity, itemId?: string): Promise<InventoryDomesticSnapshotDto> {
   try {
     const actor = await requireActiveAuth();
     if (actor.id !== identity.profileUserId) return unavailableDomesticSnapshot('当前登录身份与读取身份不一致，未读取国内表格快照');
-    return await getInventoryDomesticSnapshotForIdentity(identity);
+    return await getInventoryDomesticSnapshotForIdentity(identity, itemId);
   } catch (error) {
     return unavailableDomesticSnapshot(domesticFailureReason(error));
   }
 }
 
+export async function getInventoryDomesticSnapshotForItem(identity: DbIdentity, itemId: string): Promise<InventoryDomesticSnapshotDto> {
+  return getInventoryDomesticSnapshot(identity, itemId);
+}
+
 /** 优先读取最新导入批次。数据库尚无批次时，回退到已校验的冻结表格及其商品关联。 */
-export async function getInventoryDomesticSnapshotForIdentity(identity: DbIdentity): Promise<InventoryDomesticSnapshotDto> {
-  const imported = await callReadRpc<DomesticImportBatch | null>(identity, 'catalog.read_scm_domestic_snapshot', [null]);
+export async function getInventoryDomesticSnapshotForIdentity(identity: DbIdentity, itemId?: string): Promise<InventoryDomesticSnapshotDto> {
+  const imported = await callReadRpc<DomesticImportBatch | null>(
+    identity, itemId ? 'catalog.read_scm_domestic_snapshot_item' : 'catalog.read_scm_domestic_snapshot', [itemId ?? null],
+  );
   if (imported) {
     const fileDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date(imported.createdAt));
     const rows: InventoryDomesticSnapshotDto['rows'] = imported.rows.map((row) => ({
@@ -98,9 +104,12 @@ export async function getInventoryDomesticSnapshotForIdentity(identity: DbIdenti
   const rawLinks = await callReadRpc<unknown>(identity, 'catalog.read_inventory_domestic_links', []);
   const cached = isDomesticSourceCached();
   const source = await loadDomesticSource();
+  const links = normalizeDomesticLinks(rawLinks);
+  const itemLinks = itemId ? links.filter((link) => link.itemId === itemId) : links;
+  const candidates = itemId ? new Set(itemLinks.map((link) => link.legacyCandidateId)) : null;
   return buildDomesticSnapshot({
-    records: source.records,
-    links: normalizeDomesticLinks(rawLinks),
+    records: candidates ? source.records.filter((record) => candidates.has(record.legacyCandidateId)) : source.records,
+    links: itemLinks,
     sourceRecordsSha256: source.sourceRecordsSha256,
     cached,
   });

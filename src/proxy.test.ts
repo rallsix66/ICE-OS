@@ -4,6 +4,29 @@ import { resolve } from 'path';
 import { NextRequest } from 'next/server';
 import { updateSession } from './lib/auth-middleware';
 
+import { getCurrentActiveUser } from './lib/auth';
+import { loadP002Config, type P002RuntimeConfig } from './lib/independent-platform/p0-02-config';
+import { getP002AuthSessionUser } from './lib/independent-platform/p0-02-session';
+
+vi.mock('./lib/auth', () => ({ getCurrentActiveUser: vi.fn() }));
+vi.mock('./lib/independent-platform/p0-02-config', () => ({ loadP002Config: vi.fn() }));
+vi.mock('./lib/independent-platform/p0-02-session', () => ({ getP002AuthSessionUser: vi.fn() }));
+
+const user = { id: 'auth-user', email: 'user@example.test' };
+const activeUser = {
+  id: 'profile-user', email: user.email, displayName: 'User', roleName: 'admin', isActive: true as const,
+  domesticWarehouseCode: null,
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(loadP002Config).mockReturnValue({ enabled: true } as P002RuntimeConfig);
+  vi.mocked(getP002AuthSessionUser).mockResolvedValue(user);
+  vi.mocked(getCurrentActiveUser).mockResolvedValue(activeUser);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
 const ROOT = resolve(__dirname, '..');
 
 function readSrcFile(relativePath: string): string {
@@ -63,11 +86,6 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
   describe('会话守卫实现', () => {
     const middleware = readSrcFile('src/lib/auth-middleware.ts');
 
-    it('通过 /api/p0-02/session 探针校验会话', () => {
-      expect(middleware).toMatch(/\/api\/p0-02\/session/);
-      expect(middleware).toMatch(/session\?\.status\s*===\s*204/);
-    });
-
     it('未登录访问 /dashboard/* → 重定向 /auth/login', () => {
       expect(middleware).toMatch(/!authenticated\s*&&\s*pathname\.startsWith\(\s*['"]\/dashboard['"]\s*\)/);
       expect(middleware).toMatch(/\/auth\/login/);
@@ -95,16 +113,8 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
 });
 
 describe('会话守卫的地址选择', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
-
-  it('HTTPS 反代请求经本机 HTTP 验证会话，并重定向到配置的网站地址', async () => {
+  it('HTTPS 反代请求在进程内验证会话，并重定向到配置的网站地址', async () => {
     vi.stubEnv('P0_02_BETTER_AUTH_URL', 'https://iceos.example.test');
-    vi.stubEnv('PORT', '3011');
-    const probe = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', probe);
     const cookie = '__Secure-better-auth.session_token=present';
     const request = new NextRequest('https://127.0.0.1:3011/auth/login', {
       headers: { cookie, host: 'iceos.example.test', 'x-forwarded-proto': 'https' },
@@ -112,18 +122,15 @@ describe('会话守卫的地址选择', () => {
 
     const result = await updateSession(request);
 
-    expect(probe).toHaveBeenCalledWith(new URL('http://127.0.0.1:3011/api/p0-02/session'), {
-      method: 'GET',
-      headers: { cookie },
-      cache: 'no-store',
-    });
+    expect(getP002AuthSessionUser).toHaveBeenCalledExactlyOnceWith(request.headers);
+    expect(getCurrentActiveUser).toHaveBeenCalledExactlyOnceWith(user);
     expect(result.headers.get('location')).toBe('https://iceos.example.test/dashboard');
   });
 
   it('HTTPS 反代未登录请求回到网站的登录页', async () => {
     vi.stubEnv('P0_02_BETTER_AUTH_URL', 'https://iceos.example.test');
     vi.stubEnv('PORT', '3011');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 })));
+    vi.mocked(getP002AuthSessionUser).mockResolvedValue(null);
 
     const result = await updateSession(new NextRequest('https://127.0.0.1:3011/dashboard/inventory'));
 
@@ -132,12 +139,11 @@ describe('会话守卫的地址选择', () => {
 
   it('未配置认证地址时继续使用当前本机请求地址', async () => {
     vi.stubEnv('P0_02_BETTER_AUTH_URL', undefined);
-    const probe = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }));
-    vi.stubGlobal('fetch', probe);
+    vi.mocked(loadP002Config).mockReturnValue(null);
 
     const result = await updateSession(new NextRequest('http://localhost:3011/dashboard'));
 
-    expect(probe).toHaveBeenCalledWith(new URL('http://localhost:3011/api/p0-02/session'), expect.anything());
+    expect(getP002AuthSessionUser).not.toHaveBeenCalled();
     expect(result.headers.get('location')).toBe('http://localhost:3011/auth/login?redirect=%2Fdashboard');
   });
 });
@@ -145,14 +151,7 @@ describe('会话守卫的地址选择', () => {
 describe('外协国内仓隔离', () => {
   beforeEach(() => {
     vi.stubEnv('P0_02_BETTER_AUTH_URL', 'http://localhost:3011');
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(
-      new Response(null, { status: 204, headers: { 'X-ICEOS-Domestic-Warehouse': '1' } }),
-    )));
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
+    vi.mocked(getCurrentActiveUser).mockResolvedValue({ ...activeUser, domesticWarehouseCode: 'xinlan' });
   });
 
   it('登录后直接进入国内发货', async () => {
@@ -172,5 +171,27 @@ describe('外协国内仓隔离', () => {
   it('允许请求国内发货，由页面执行菜单鉴权', async () => {
     const result = await updateSession(new NextRequest('http://localhost:3011/dashboard/domestic-dispatch'));
     expect(result.headers.get('x-middleware-next')).toBe('1');
+  });
+});
+
+describe('会话守卫的权限边界', () => {
+  it('由商品图片路由自行鉴权', async () => {
+    const request = new NextRequest('http://localhost:3011/dashboard/catalog/34de52ce-103f-41b0-9f45-c87706d29585/image');
+    const result = await updateSession(request);
+
+    expect(result.headers.get('x-middleware-next')).toBe('1');
+    expect(loadP002Config).not.toHaveBeenCalled();
+    expect(getP002AuthSessionUser).not.toHaveBeenCalled();
+    expect(getCurrentActiveUser).not.toHaveBeenCalled();
+  });
+
+  it('会话仍有效的停用账号交给控制台布局显示阻断页', async () => {
+    vi.mocked(getCurrentActiveUser).mockResolvedValueOnce(null);
+    vi.stubEnv('P0_02_BETTER_AUTH_URL', 'http://localhost:3011');
+
+    const result = await updateSession(new NextRequest('http://localhost:3011/dashboard'));
+
+    expect(result.headers.get('x-middleware-next')).toBe('1');
+    expect(result.headers.get('location')).toBeNull();
   });
 });

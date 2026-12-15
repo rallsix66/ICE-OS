@@ -129,6 +129,7 @@ async function loadInventoryRisks(identity: { profileUserId: string }, costs: Pr
 export function getMemberOverviewSections(
   identity: { profileUserId: string },
   access: MyInventoryAccessDto,
+  { includeRisks = true }: { includeRisks?: boolean } = {},
 ): MemberOverviewSections {
   const costs = access.canViewInventory && access.canViewAmount
     ? loadInventoryCosts(identity)
@@ -141,6 +142,6 @@ export function getMemberOverviewSections(
     shipment: access.canViewShipment ? getMemberShipmentMarketSource().then(
       (source) => ({ data: summarizeMemberShipment(source, access.shipmentMarkets), error: null }),
     ).catch(() => ({ data: null, error: '物流读取失败，请刷新重试' })) : null,
-    risks: access.canViewInventory ? loadInventoryRisks(identity, costs).catch(() => null) : null,
+    risks: includeRisks && access.canViewInventory ? loadInventoryRisks(identity, costs).catch(() => null) : null,
   };
 }

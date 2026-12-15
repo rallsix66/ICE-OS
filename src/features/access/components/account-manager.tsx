@@ -2,7 +2,6 @@
 
 import { ChoiceField } from '@/components/ui/choice-field';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Tabs, type TabsTabValue } from '@base-ui/react/tabs';
 import { KeyRound, Plus, Truck, UserRound, Warehouse, X } from 'lucide-react';
@@ -85,7 +84,6 @@ export function AccountManager({
   filters: { q: string; role: string; status: string };
   rolesHref: string;
 }) {
-  const router = useRouter();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -96,7 +94,6 @@ export function AccountManager({
   function refreshWithNotice(text: string) {
     invalidateWorkspaceReadViews('/dashboard/permissions', '/dashboard/operations', '/dashboard/integrations');
     setNotice({ tone: 'ok', text });
-    router.refresh();
   }
 
   function toggleActive(account: AccessAccountDto) {

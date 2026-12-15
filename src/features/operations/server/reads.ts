@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PoolClient } from 'pg';
+
 import { requireActiveAdmin } from '@/lib/auth';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import type {
@@ -102,104 +104,96 @@ export async function getOperationRecords(
   identity: DbIdentity,
   input: OperationRecordsReadInput,
 ): Promise<OperationRecordsPageDto> {
-  return withReadOnlyAppDb(identity, async (client) => {
+  const all = input.category === 'all';
+  const need = input.offset + input.limit;
+  const readPages = async (client: PoolClient, source: 'business' | 'access') => {
     const businessLimit = input.category === 'access' ? 1 : (input.category === 'all' ? 200 : input.limit);
     const businessOffset = input.category === 'access' ? 0 : (input.category === 'all' ? 0 : input.offset);
-    const businessResult = await client.query<{ result: unknown }>(
-      `SELECT catalog.read_operation_records($1::text,$2::uuid,$3::timestamptz,$4::timestamptz,$5::text,$6::integer,$7::integer) AS result`,
-      [
-        input.category === 'access' ? 'all' : input.category,
-        input.actor || null, input.from, input.to, input.search || null,
-        businessLimit, businessOffset,
-      ],
+    const accessLimit = all ? 200 : (input.category === 'access' ? input.limit : 1);
+    const accessOffset = input.category === 'access' ? input.offset : 0;
+    const filters = [input.actor || null, input.from, input.to, input.search || null];
+    const readPage = (limit: number, offset: number) => source === 'business'
+      ? client.query<{ result: unknown }>(
+        `SELECT catalog.read_operation_records($1::text,$2::uuid,$3::timestamptz,$4::timestamptz,$5::text,$6::integer,$7::integer) AS result`,
+        [input.category === 'access' ? 'all' : input.category, ...filters, limit, offset],
+      )
+      : client.query<{ result: unknown }>(
+        `SELECT catalog.read_access_operation_records($1::uuid,$2::timestamptz,$3::timestamptz,$4::text,$5::integer,$6::integer) AS result`,
+        [...filters, limit, offset],
+      );
+    const first = await readPage(
+      source === 'business' ? businessLimit : accessLimit,
+      source === 'business' ? businessOffset : accessOffset,
     );
-    const accessLimit = input.category === 'all' ? 200 : (input.category === 'access' ? input.limit : 1);
-    const accessOffset = input.category === 'all' ? 0 : (input.category === 'access' ? input.offset : 0);
-    const accessResult = await client.query<{ result: unknown }>(
-      `SELECT catalog.read_access_operation_records($1::uuid,$2::timestamptz,$3::timestamptz,$4::text,$5::integer,$6::integer) AS result`,
-      [input.actor || null, input.from, input.to, input.search || null, accessLimit, accessOffset],
-    );
-    const businessPage = asRecord(businessResult.rows[0]?.result);
-    const accessPage = asRecord(accessResult.rows[0]?.result);
-    if (businessPage.ok !== true) throw new Error('OPERATION_RECORDS_INVALID');
-    const accessTotal = asCount(accessPage.total);
-    const businessTotal = asCount(businessPage.total);
-    const categoryCounts = { ...toCategoryCounts(businessPage.categoryCounts), access: accessTotal };
-    const accessRows = asArray(accessPage.rows).map(toRecord);
-    const businessRows = asArray(businessPage.rows).map(toRecord);
+    const page = asRecord(first.rows[0]?.result);
+    if (source === 'business' && page.ok !== true) throw new Error('OPERATION_RECORDS_INVALID');
+    const total = asCount(page.total);
+    const rows = asArray(page.rows).map(toRecord);
+    while (all && rows.length < Math.min(need, total)) {
+      const next = await readPage(200, rows.length);
+      const more = asArray(asRecord(next.rows[0]?.result).rows).map(toRecord);
+      if (more.length === 0) break;
+      rows.push(...more);
+    }
+    return { page, total, rows };
+  };
 
-    if (input.category !== 'all') {
-      if (input.category === 'access') {
-        return {
-          total: accessTotal,
-          offset: asCount(accessPage.offset),
-          limit: asCount(accessPage.limit) || input.limit,
-          rows: accessRows,
-          actors: asArray(accessPage.actors).map(toActor),
-          categoryCounts,
-          readAt: asStringOrNull(accessPage.readAt) ?? '',
-        };
-      }
+  const [business, access] = all
+    ? await Promise.all([
+      withReadOnlyAppDb(identity, (client) => readPages(client, 'business')),
+      withReadOnlyAppDb(identity, (client) => readPages(client, 'access')),
+    ])
+    : await withReadOnlyAppDb(identity, async (client) => [
+      await readPages(client, 'business'),
+      await readPages(client, 'access'),
+    ] as const);
+
+  const { page: businessPage, total: businessTotal, rows: businessRows } = business;
+  const { page: accessPage, total: accessTotal, rows: accessRows } = access;
+  const categoryCounts = { ...toCategoryCounts(businessPage.categoryCounts), access: accessTotal };
+
+  if (input.category !== 'all') {
+    if (input.category === 'access') {
       return {
-        total: businessTotal,
-        offset: asCount(businessPage.offset),
-        limit: asCount(businessPage.limit),
-        rows: businessRows,
-        actors: asArray(businessPage.actors).map(toActor),
+        total: accessTotal,
+        offset: asCount(accessPage.offset),
+        limit: asCount(accessPage.limit) || input.limit,
+        rows: accessRows,
+        actors: asArray(accessPage.actors).map(toActor),
         categoryCounts,
-        readAt: asStringOrNull(businessPage.readAt) ?? '',
+        readAt: asStringOrNull(accessPage.readAt) ?? '',
       };
     }
-
-    // 全部：两个只读函数各自分页，按时间合并后再切当前页。总数来自两边 total 相加，
-    // 不把权限记录排除在「全部业务」之外；每一侧只读到 offset+limit 所需条数为止。
-    const need = input.offset + input.limit;
-    const business = { rows: [...businessRows], total: businessTotal };
-    let offset = businessRows.length;
-    while (business.total > 0 && business.rows.length < Math.min(need, business.total)) {
-      const next = await client.query<{ result: unknown }>(
-        `SELECT catalog.read_operation_records('all',$1::uuid,$2::timestamptz,$3::timestamptz,$4::text,200,$5::integer) AS result`,
-        [input.actor || null, input.from, input.to, input.search || null, offset],
-      );
-      const page = asRecord(next.rows[0]?.result);
-      const rows = asArray(page.rows).map(toRecord);
-      if (rows.length === 0) break;
-      business.rows.push(...rows);
-      offset += rows.length;
-      if (offset >= business.total) break;
-    }
-    const access = { rows: [...accessRows], total: accessTotal };
-    let accessCursor = accessRows.length;
-    while (access.total > 0 && access.rows.length < Math.min(need, access.total)) {
-      const next = await client.query<{ result: unknown }>(
-        `SELECT catalog.read_access_operation_records($1::uuid,$2::timestamptz,$3::timestamptz,$4::text,200,$5::integer) AS result`,
-        [input.actor || null, input.from, input.to, input.search || null, accessCursor],
-      );
-      const page = asRecord(next.rows[0]?.result);
-      const rows = asArray(page.rows).map(toRecord);
-      if (rows.length === 0) break;
-      access.rows.push(...rows);
-      accessCursor += rows.length;
-      if (accessCursor >= access.total) break;
-    }
-    const rows = [...business.rows, ...access.rows]
-      .sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
-      .slice(input.offset, input.offset + input.limit);
-    const actorMap = new Map<string, OperationActorDto>();
-    for (const actor of [...asArray(businessPage.actors).map(toActor), ...asArray(accessPage.actors).map(toActor)]) {
-      const key = actor.actorId ?? `name:${actor.name}`;
-      const existing = actorMap.get(key);
-      if (existing) existing.count += actor.count;
-      else actorMap.set(key, { ...actor });
-    }
     return {
-      total: businessTotal + accessTotal,
-      offset: input.offset,
-      limit: input.limit,
-      rows,
-      actors: [...actorMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      total: businessTotal,
+      offset: asCount(businessPage.offset),
+      limit: asCount(businessPage.limit),
+      rows: businessRows,
+      actors: asArray(businessPage.actors).map(toActor),
       categoryCounts,
-      readAt: asStringOrNull(accessPage.readAt) ?? asStringOrNull(businessPage.readAt) ?? '',
+      readAt: asStringOrNull(businessPage.readAt) ?? '',
     };
-  });
+  }
+
+  // 全部：两个只读函数各自分页，按时间合并后再切当前页。总数来自两边 total 相加，
+  // 不把权限记录排除在「全部业务」之外；每一侧只读到 offset+limit 所需条数为止。
+  const rows = [...business.rows, ...access.rows]
+    .sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
+    .slice(input.offset, input.offset + input.limit);
+  const actorMap = new Map<string, OperationActorDto>();
+  for (const actor of [...asArray(businessPage.actors).map(toActor), ...asArray(accessPage.actors).map(toActor)]) {
+    const key = actor.actorId ?? `name:${actor.name}`;
+    const existing = actorMap.get(key);
+    if (existing) existing.count += actor.count;
+    else actorMap.set(key, { ...actor });
+  }
+  return {
+    total: businessTotal + accessTotal,
+    offset: input.offset,
+    limit: input.limit,
+    rows,
+    actors: [...actorMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    categoryCounts,
+    readAt: asStringOrNull(accessPage.readAt) ?? asStringOrNull(businessPage.readAt) ?? '',
+  };
 }

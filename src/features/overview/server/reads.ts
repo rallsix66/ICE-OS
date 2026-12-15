@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
+import type { MemberInventoryWarehouseDto } from '@/features/member-overview/types';
+
 import { requireCatalogAdmin } from '@/features/catalog/authorization';
 import { catalogRepository } from '@/features/catalog/repository';
 import { getCatalogIssueToolbarModel } from '@/features/catalog/issues/service';
@@ -467,4 +470,16 @@ export async function getBusinessOverviewData({ includeDetails = false } = {}): 
       ? Math.max(0, overview.mappingQueueTotal - products.unmappedOverseasRows)
       : 0,
   };
+}
+
+
+export async function getOverviewWarehouseSummary(identity: DbIdentity) {
+  type Warehouse = Pick<MemberInventoryWarehouseDto,
+    'warehouseId' | 'name' | 'market' | 'onHand' | 'onHandUnknownRows' | 'pendingProductCount'>;
+  return withReadOnlyAppDb(identity, async (client) => {
+    const { rows } = await client.query<{ result: Warehouse[] }>(
+      'SELECT catalog.read_overview_warehouse_summary() AS result',
+    );
+    return rows[0].result;
+  });
 }

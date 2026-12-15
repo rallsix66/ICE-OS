@@ -38,17 +38,29 @@ export type ProcurementData = {
   orders: ProcurementOrder[];
 };
 
-export async function queryProcurement(client: PoolClient): Promise<ProcurementData> {
-  const { rows } = await client.query<{ result: ProcurementData }>('SELECT catalog.read_procurement_orders() AS result');
+export type ProcurementPageData = Omit<ProcurementData, 'orders'> & {
+  activeOrders: ProcurementOrder[];
+  doneOrders: ProcurementOrder[];
+  doneTotal: number;
+  doneLimit: number;
+};
+
+export const PROCUREMENT_PAGE_SIZE = 50;
+
+export async function queryProcurement(client: PoolClient, page = 1, q = ''): Promise<ProcurementPageData> {
+  const { rows } = await client.query<{ result: ProcurementPageData }>(
+    "SELECT catalog.read_procurement_orders_page($1,$2,$3) || jsonb_build_object('doneLimit',$1::integer) AS result",
+    [PROCUREMENT_PAGE_SIZE, (page - 1) * PROCUREMENT_PAGE_SIZE, q || null],
+  );
   return rows[0].result;
 }
 
-export async function readProcurement(): Promise<ProcurementData> {
+export async function readProcurement(): Promise<ProcurementPageData> {
   const actor = await getCurrentActiveUser();
   if (!actor) redirect('/auth/login');
 
   try {
-    return await withReadOnlyAppDb({ profileUserId: actor.id }, queryProcurement);
+    return await withReadOnlyAppDb({ profileUserId: actor.id }, (client) => queryProcurement(client));
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === '42501') notFound();
     throw error;

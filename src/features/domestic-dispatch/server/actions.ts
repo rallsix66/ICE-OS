@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
-import { getDispatchActor } from './reads';
+import { getDispatchActor, readDispatchArchivedPage } from './reads';
 import { dispatchInput, routeInput, routeOptionInput, type Product } from './orders';
 
 export async function searchDispatchProducts(value: unknown) {
@@ -71,4 +71,19 @@ export async function updateDispatchRouteOption(value: unknown) {
   );
   revalidatePath('/dashboard/domestic-dispatch');
   return { saved: true };
+}
+
+
+export async function loadDispatchArchivedPageAction(value: unknown) {
+  const actor = await getDispatchActor();
+  if (!actor) return { error: '无权查看历史发货单。' };
+  const input = z.object({
+    q: z.string().trim().max(120),
+    page: z.number().int().min(1).max(1_000_000),
+    limit: z.number().int().min(1).max(100),
+    orderId: z.uuid().optional(),
+  }).safeParse(value);
+  if (!input.success) return { error: '请检查搜索词与页码。' };
+  const { q, page, limit, orderId } = input.data;
+  return { data: await readDispatchArchivedPage({ profileUserId: actor.id }, q, page, limit, orderId) };
 }

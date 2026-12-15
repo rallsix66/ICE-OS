@@ -97,7 +97,6 @@ function BindingEditor({
   onSaved: (message: string) => void;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const local = useSyncExternalStore(subscribeLocalUnknown, getLocalUnknownSnapshot, getLocalUnknownServerSnapshot);
   const writeLocked = pendingLocked || Boolean(local);
   const [search, setSearch] = useState('');
@@ -176,7 +175,6 @@ function BindingEditor({
       // 绑定已更新；数量仍等下一次完整成功批次采用，不显示为已计入。
       invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard/catalog', '/dashboard', '/dashboard/operations');
       onSaved('已更换绑定，库存待同步');
-      router.refresh();
       return;
     }
     // 失败保留当前搜索与选择，供修改后重试。
@@ -1130,7 +1128,6 @@ function ProductDetail({
                           onSaved={(text) => {
                             // R1：真实成功才关闭编辑器并刷新详情/列表；失败留在编辑器内保留选择。
                             setFeedback({ text, tone: 'ok' });
-                            router.refresh();
                           }}
                           onCancel={() => setEditingKey(null)}
                         />

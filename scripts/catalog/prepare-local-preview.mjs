@@ -293,6 +293,20 @@ const DEPENDENT_SQL = [
     requires: ['catalog.scm_dispatch_order', 'catalog.shipment'],
     requiresFunctions: ['catalog.require_admin()'],
   },
+  {
+    path: 'db/catalog/080_performance_v2_indexes_and_reads.sql',
+    requires: [
+      'catalog.scm_purchase_order', 'catalog.scm_domestic_snapshot_batch', 'catalog.scm_domestic_snapshot_row',
+      'catalog.scm_domestic_inventory_alert', 'catalog.scm_dispatch_order', 'catalog.scm_dispatch_order_item',
+      'catalog.scm_dispatch_attachment', 'catalog.scm_dispatch_revision', 'catalog.scm_dispatch_route',
+    ],
+    requiresFunctions: [
+      'catalog.inventory_effective_rows(uuid,uuid[])', 'catalog.inventory_scope_payload(uuid)',
+      'catalog.require_inventory_read()', 'catalog.require_scm_domestic_read()',
+      'catalog.procurement_role(uuid)', 'catalog.dispatch_warehouse()',
+      'catalog.save_domestic_shipment_details(uuid,jsonb)',
+    ],
+  },
 ];
 
 async function applyCatalogSql(run) {

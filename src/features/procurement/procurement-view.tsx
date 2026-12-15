@@ -10,8 +10,8 @@ import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { ProductPicker } from '@/ui/ice-v4/product-picker';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
-import { saveProcurement, searchProcurementProducts } from './server/actions';
-import type { InvoiceStatus, ProcurementData, ProcurementOrder, ProcurementProduct } from './server/reads';
+import { loadProcurementHistory, saveProcurement, searchProcurementProducts } from './server/actions';
+import type { InvoiceStatus, ProcurementData, ProcurementOrder, ProcurementPageData, ProcurementProduct } from './server/reads';
 import styles from './procurement-view.module.css';
 
 const invoiceLabels: Record<InvoiceStatus, string> = {
@@ -20,7 +20,7 @@ const invoiceLabels: Record<InvoiceStatus, string> = {
 const statusLabels = { wait_buyer: '待采购接单', producing: '工厂生产中', done: '已全部入库' };
 const deadlineLabels = { overdue: '已超期', due_soon: '临期' };
 const filters = [
-  { id: 'all', label: '全部', matches: () => true },
+  { id: 'all', label: '未到齐', matches: () => true },
   { id: 'wait_buyer', label: '待采购接单', matches: (order: ProcurementOrder) => order.status === 'wait_buyer' },
   { id: 'overdue', label: '已超期', matches: (order: ProcurementOrder) => order.deadline === 'overdue' },
   { id: 'due_soon', label: '临期（≤3天）', matches: (order: ProcurementOrder) => order.deadline === 'due_soon' },
@@ -120,8 +120,19 @@ function ExpectedDateField({ order, saving, onSave }: {
   );
 }
 
-export function ProcurementView({ data: initialData, previewProducts }: { data: ProcurementData; previewProducts?: ProcurementProduct[] }) {
-  const [data, setData] = useState(initialData);
+export function ProcurementView({ data: initialData, previewProducts }: { data: ProcurementPageData | ProcurementData; previewProducts?: ProcurementProduct[] }) {
+  const [data, setData] = useState<ProcurementPageData>(() => 'activeOrders' in initialData ? initialData : {
+    ...initialData,
+    activeOrders: initialData.orders.filter((order) => order.receivedQty < order.qty),
+    doneOrders: initialData.orders.filter((order) => order.receivedQty >= order.qty),
+    doneTotal: initialData.orders.filter((order) => order.receivedQty >= order.qty).length,
+    doneLimit: initialData.orders.length,
+  });
+  const [history, setHistory] = useState(false);
+  const [historyInput, setHistoryInput] = useState('');
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [paging, startPage] = useTransition();
   const [filter, setFilter] = useState(filters[0]);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
@@ -130,7 +141,22 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
   const canCreate = data.role === 'admin';
   const canFill = data.role !== 'finance';
   const canInvoice = data.role !== 'buyer';
-  const orders = data.orders.filter(filter.matches);
+  const orders = history ? data.doneOrders : data.activeOrders.filter(filter.matches);
+
+  function loadHistory(q: string, page: number) {
+    setTableError('');
+    startPage(async () => {
+      try {
+        const result = await loadProcurementHistory({ q, page });
+        if ('error' in result) { setTableError(result.error ?? '采购历史单读取失败。'); return; }
+        setData(result.data);
+        setHistoryPage(page);
+        setHistoryQuery(q);
+      } catch {
+        setTableError('采购历史单读取失败。');
+      }
+    });
+  }
 
   function save(form: FormData) {
     const isCreate = form.get('intent') === 'create';
@@ -141,6 +167,8 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
     const setError = isCreate ? setFormError : setTableError;
     if (previewProducts) { setError('本地预览，未提交。'); return; }
     setError('');
+    form.set('historyPage', String(historyPage));
+    form.set('historyQuery', historyQuery);
     startSave(async () => {
       try {
         const result = await saveProcurement(form);
@@ -149,6 +177,7 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
           invalidateWorkspaceReadViews('/dashboard/procurement');
           setData(result.data);
           if (isCreate) {
+            setHistory(false);
             setFilter(filters[0]);
             setCreating(false);
           }
@@ -166,12 +195,21 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
       ) : undefined} />
       <div className={styles.filters} role="group" data-segments="" aria-label="采购单筛选">
         {filters.map((option) => (
-          <button key={option.id} type="button" data-tone={option.id} aria-pressed={filter.id === option.id}
-            onClick={() => setFilter(option)}>
-            <span>{option.label}</span><strong>{data.orders.filter(option.matches).length}</strong>
+          <button key={option.id} type="button" data-tone={option.id} aria-pressed={!history && filter.id === option.id}
+            onClick={() => { setHistory(false); setFilter(option); }}>
+            <span>{option.label}</span><strong>{data.activeOrders.filter(option.matches).length}</strong>
           </button>
         ))}
+        <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>已全部入库</button>
       </div>
+      {history && !previewProducts && <form onSubmit={(event) => {
+        event.preventDefault();
+        loadHistory(historyInput.trim(), 1);
+      }}>
+        <input type="search" aria-label="搜索采购历史单" placeholder="采购单号、批次、商品或工厂"
+          value={historyInput} maxLength={120} onChange={(event) => setHistoryInput(event.target.value)} />
+        <Button type="submit" disabled={paging || saving}>搜索</Button>
+      </form>}
       {tableError && <p role="alert" className={styles.error}>{tableError}</p>}
       <div className={styles.tableWrap}>
         <table className={styles.table} aria-label="采购单">
@@ -213,11 +251,18 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
               </tr>
             ))}
             {!orders.length && <tr><td className={styles.empty} colSpan={9}>
-              {filter.id === 'all' ? '暂无采购单' : <>{filter.label} · 无记录 <Button variant="outline" onClick={() => setFilter(filters[0])}>清空筛选</Button></>}
+              {paging ? '读取中' : history ? '暂无匹配的历史单' : filter.id === 'all' ? '暂无未到齐采购单' : <>{filter.label} · 无记录 <Button variant="outline" onClick={() => setFilter(filters[0])}>清空筛选</Button></>}
             </td></tr>}
           </tbody>
         </table>
       </div>
+      {history && !previewProducts && data.doneTotal > 0 && <nav aria-label="采购历史单分页">
+        <Button variant="outline" disabled={paging || saving || historyPage === 1}
+          onClick={() => loadHistory(historyQuery, historyPage - 1)}>上一页</Button>
+        <span>第 {historyPage} 页，共 {data.doneTotal} 单</span>
+        <Button variant="outline" disabled={paging || saving || historyPage * data.doneLimit >= data.doneTotal}
+          onClick={() => loadHistory(historyQuery, historyPage + 1)}>下一页</Button>
+      </nav>}
       <Dialog open={creating} onOpenChange={(open) => { if (!open && !saving) setCreating(false); }}>
         {creating && (
           <DialogContent data-ledger="" data-ice-write="" className={styles.dialog} showCloseButton={false}>

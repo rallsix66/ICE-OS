@@ -1,11 +1,17 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import { ActionLink } from '@/ui/ice-v4/action-link';
-import { CatalogDetailDialog } from '../components/catalog-detail-dialog';
 import type { CatalogDetailCacheContext } from './catalog-detail-cache';
 import { useCatalogUrlState } from './use-catalog-url-state';
 import type { CatalogUrlState } from './catalog-url-params';
 import styles from './catalog-list.module.css';
+
+const CatalogDetailDialog = dynamic(
+  () => import('../components/catalog-detail-dialog').then((mod) => mod.CatalogDetailDialog),
+  { ssr: false },
+);
 
 type ListFailureKind = 'unavailable' | 'forbidden' | 'read_failed';
 
@@ -47,7 +53,7 @@ export function CatalogDirectShell({
         </p>
         <ActionLink href="/dashboard/catalog">返回商品库</ActionLink>
       </section>
-      <CatalogDetailDialog payload={null} url={url} cacheContext={cacheContext} />
+      {url.detail ? <CatalogDetailDialog payload={null} url={url} cacheContext={cacheContext} /> : null}
     </div>
   );
 }

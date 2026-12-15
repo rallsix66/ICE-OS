@@ -157,7 +157,6 @@ function AllMarkets({
   onOpenTicket: (shipmentId: string, itemId?: string) => void;
   initialExcludedOpen?: boolean;
 }) {
-  const router = useRouter();
   const [expanded, setExpanded] = useState<string[]>([]);
   const [excludedOpen, setExcludedOpen] = useState(initialExcludedOpen);
   const [savedNotice, setSavedNotice] = useState('');
@@ -205,7 +204,6 @@ function AllMarkets({
   const onSaved = (payload: ShipmentAssociationSavedPayloadDto) => {
     setSavedNotice(associationSavedNotice(payload));
     invalidateShipmentViews();
-    router.refresh();
   };
 
   return (
@@ -596,7 +594,6 @@ function MarketDetail({
   suggestions: Record<string, ShipmentAssociationSuggestionDto[]> | null;
   onOpenTicket: (shipmentId: string, itemId?: string) => void;
 }) {
-  const router = useRouter();
   const [expandedId, setExpandedId] = useState('');
   const [tabState, setTabState] = useState<ValueTab>(TAB_PRODUCTS);
   const [savedNotice, setSavedNotice] = useState('');
@@ -609,7 +606,6 @@ function MarketDetail({
   const onSaved = (payload: ShipmentAssociationSavedPayloadDto) => {
     setSavedNotice(associationSavedNotice(payload));
     invalidateShipmentViews();
-    router.refresh();
   };
   return (
     <div className={styles.valueWrap}>

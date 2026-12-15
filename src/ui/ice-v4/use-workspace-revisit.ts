@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { verifyWorkspaceReadScope, WORKSPACE_READ_INVALIDATED, type WorkspaceReadModule } from './workspace-read-view';
 
-const REUSE_MS = 30_000;
+const REUSE_MS = 300_000;
 const SCROLL_REGIONS = '[data-workspace-scroll], [data-testid="inventory-table-scroll"], [data-testid="inventory-snapshot-table-scroll"], [data-testid="shipment-table-scroll"]';
 
 type Position = { x: number; y: number; regions: Array<{ top: number; left: number }>; openDetails: string[] };

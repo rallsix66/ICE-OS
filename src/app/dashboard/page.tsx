@@ -10,7 +10,7 @@ import { classifyReadFailure } from '@/features/inventory/model';
 import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
 import { BusinessOverviewPage } from '@/features/overview/components/business-overview-page';
 import { DomesticInventoryAlerts } from '@/features/overview/components/domestic-inventory-alerts';
-import { getBusinessOverviewData } from '@/features/overview/server/reads';
+import { getBusinessOverviewData, getOverviewWarehouseSummary } from '@/features/overview/server/reads';
 import { MemberOverviewPage } from '@/features/member-overview/components/member-overview-page';
 import { getMemberOverviewSections } from '@/features/member-overview/server/reads';
 
@@ -73,13 +73,6 @@ export default async function DashboardHomePage() {
     );
   }
 
-  // 仅展示已授权仓的实物数，复用现有成员汇总口径。
-  const warehouses = access?.canViewInventory
-    ? getMemberOverviewSections({ profileUserId: actor.id }, {
-        ...access, canViewShipment: false, canViewAmount: false,
-      }).inventory?.then(result => result.data?.warehouses ?? null)
-    : null;
-
   let data;
   try {
     data = await getBusinessOverviewData({ includeDetails: true });
@@ -92,6 +85,10 @@ export default async function DashboardHomePage() {
       />
     );
   }
+
+  const warehouses = access?.canViewInventory
+    ? getOverviewWarehouseSummary({ profileUserId: actor.id }).catch(() => null)
+    : null;
 
   return (
     <WorkspaceReadView moduleHref="/dashboard">
