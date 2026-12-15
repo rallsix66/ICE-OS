@@ -192,9 +192,11 @@ async function readManualHistory(
 /** 顶部来源状态：最近成功读取 + 最近一次尝试（失败不覆盖成功数据）。 */
 export async function getShipmentSourceStatus(): Promise<ShipmentSourceStatusDto> {
   const identity = await requireShipmentAdmin();
-  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_source_status', []);
-  const status = normalizeSourceStatus(raw);
-  return { ...status, autoReader: await readAutoReaderStatus(identity) };
+  const [raw, autoReader] = await Promise.all([
+    callReadRpc<unknown>(identity, 'catalog.read_shipment_source_status', []),
+    readAutoReaderStatus(identity),
+  ]);
+  return { ...normalizeSourceStatus(raw), autoReader };
 }
 
 export async function getShipmentList(
@@ -204,7 +206,7 @@ export async function getShipmentList(
   const identity = await requireShipmentReader();
   const limit = Math.max(1, Math.min(Math.trunc(query.limit) || 20, 100));
   const offset = Math.max(0, Math.trunc(query.offset) || 0);
-  const [raw, manualIndex] = await Promise.all([
+  const [raw, manualIndex, autoReader] = await Promise.all([
     callReadRpc<unknown>(identity, 'catalog.read_shipment_list', [
       marketParam(query.market),
       query.status === 'all' ? null : query.status,
@@ -215,10 +217,9 @@ export async function getShipmentList(
       offset,
     ]),
     readManualIndex(identity),
+    options.includeAdminMeta === false ? null : readAutoReaderStatus(identity),
   ]);
   const list = normalizeList(raw);
-  // 状态条同时显示后台自动读取状态（管理员）；成员只读不需要这次管理员读取。
-  const autoReader = options.includeAdminMeta === false ? null : await readAutoReaderStatus(identity);
   return {
     ...list,
     rows: mergeManualListRows(list.rows, manualIndex),
@@ -228,17 +229,7 @@ export async function getShipmentList(
   };
 }
 
-/**
- * 详情商品卡片补全（第四轮）：在途明细绑定商品后，按商品 ID 复用商品库现有读取链
- * （catalogRepository.get 主档 + catalogRepository.amounts = read_item_amounts）拿到
- * 规格/单位/采用进货价，拼成与商品库列表一致的单位成本文本；**不新增 SQL、不改 026**。
- *
- * - 只处理 items + missingItems 里真实出现过的 product.itemId（去重）；
- * - 逐个并行读取，单个商品读取失败只降级该明细的卡片（fallback 身份 + 缺价原因），
- *   不让详情整页失败；
- * - 主档读取失败 → 「商品资料读取失败」；主档正常但价格读取失败 → 「成本读取失败」；
- *   两者都只在对应明细显示，不写 0、不冒充已确认货值。
- */
+/** 批量补全物流详情商品卡片。成员只读发货时价，商品主档和当前成本仅供管理员读取。 */
 async function attachProductCards(
   identity: DbIdentity,
   detail: ShipmentDetailDto,
@@ -252,32 +243,32 @@ async function attachProductCards(
   }
   if (fallbackById.size === 0) return detail;
 
+  const itemIds = [...fallbackById.keys()];
+  const memberValue = options.memberValue === true;
+  const [itemResult, financialResult, context] = await Promise.all([
+    memberValue ? null : catalogRepository.listItemFactsByIds(identity, itemIds).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    ),
+    memberValue ? null : catalogRepository.amountsByIds(identity, itemIds).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    ),
+    options.withPricing === false ? null : loadPriceContext(identity, itemIds),
+  ]);
+
   const cards = new Map<string, ShipmentLinkedProductDto>();
-  await Promise.all([...fallbackById].map(async ([itemId, fallback]) => {
-    // 成员获授「查看在途货值」时只读价格历史，不借用管理员商品成本读取；
-    // 单位成本列显示「按发货时间」，实际金额逐条用发货时单价。
-    if (options.memberValue === true) {
-      const card = buildShipmentProductCard(null, null, { itemId, ...fallback });
-      card.unitCost = { state: 'missing', amountCny: null, label: '按发货时间', reason: null };
-      cards.set(itemId, card);
-      return;
-    }
-    const [itemResult, financialResult] = await Promise.allSettled([
-      catalogRepository.get(identity, itemId),
-      catalogRepository.amounts(identity, itemId),
-    ]);
-    const item = itemResult.status === 'fulfilled' ? itemResult.value : null;
-    const financial = financialResult.status === 'fulfilled' ? financialResult.value : null;
+  for (const [itemId, fallback] of fallbackById) {
+    const item = itemResult?.ok ? itemResult.value.get(itemId) ?? null : null;
+    const financial = financialResult?.ok ? financialResult.value.get(itemId) ?? null : null;
     const card = buildShipmentProductCard(item, financial, { itemId, ...fallback });
-    if (item && financialResult.status === 'rejected') {
+    if (memberValue) {
+      card.unitCost = { state: 'missing', amountCny: null, label: '按发货时间', reason: null };
+    } else if (item && financialResult?.ok === false) {
       card.unitCost = { state: 'missing', amountCny: null, label: '成本待补充', reason: '成本读取失败' };
     }
     cards.set(itemId, card);
-  }));
-
-  const context = options.withPricing === false
-    ? null
-    : await loadPriceContext(identity, [...fallbackById.keys()]);
+  }
 
   const withCard = <T extends { product: ShipmentLinkedProductDto | null }>(row: T): T => {
     const card = row.product ? cards.get(row.product.itemId) : null;
@@ -315,14 +306,15 @@ export async function getShipmentDetail(
   const identity = await requireShipmentReader();
   const member = options.member === true;
   // 026 详情主数据与 029 的人工索引/历史并行读；人工两路失败只降级人工字段。
-  const [raw, manualIndex, manualHistory] = await Promise.all([
+  const [raw, manualIndex, manualHistory, dispatchOrderId] = await Promise.all([
     callReadRpc<unknown>(identity, 'catalog.read_shipment_detail', [shipmentId]),
     readManualIndex(identity),
     member ? Promise.resolve([]) : readManualHistory(identity, shipmentId),
+    member ? Promise.resolve(null) : callReadRpc<string | null>(identity, 'catalog.read_shipment_dispatch_order', [shipmentId]),
   ]);
   const detail = normalizeDetail(raw);
   if (!detail) return null;
-  const merged = mergeManualDetail(detail, manualIndex, manualHistory);
+  const merged = { ...mergeManualDetail(detail, manualIndex, manualHistory), dispatchOrderId };
   const withValue = !member || options.withValue === true;
   if (!withValue) return merged;
   const withCards = await attachProductCards(identity, merged, { withPricing: true, memberValue: member });

@@ -311,14 +311,6 @@
   display: none;
 }
 
-.issueSourceSummary::before {
-  display: inline-block;
-  width: 12px;
-  color: var(--ice-ui-faint);
-  font-size: 10px;
-  content: '▸';
-  transition: transform 140ms var(--ice-ui-ease-out);
-}
 
 .issueSource[open] > .issueSourceSummary::before {
   transform: rotate(90deg);
@@ -386,12 +378,6 @@
   display: none;
 }
 
-.coverageSummary::before {
-  color: var(--ice-ui-faint);
-  font-size: 10px;
-  content: '▸';
-  transition: transform 140ms var(--ice-ui-ease-out);
-}
 
 .coverage[open] > .coverageSummary::before {
   transform: rotate(90deg);

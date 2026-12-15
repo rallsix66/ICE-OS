@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
@@ -73,7 +74,7 @@ export function InventorySuggestionReview({ onDecided }: { onDecided?: () => voi
               }
             >
               <details className={styles.pendingDetails}>
-                <summary>建议理由与处理备注</summary>
+                <summary>建议理由与处理备注<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                 <p className={styles.pendingPanelHint}>{row.memberName} · {formatTimestamp(row.submittedAt) || '时间未提供'}</p>
                 <p className={styles.pendingPanelHint}>{row.reason}</p>
                 <div className={styles.intervalRow}>

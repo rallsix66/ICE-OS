@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CatalogSourceRecordDto, CatalogSourceViewDto } from '../source-view';
 import { fetchCatalogSourceViewAction } from '../actions';
@@ -64,7 +65,7 @@ function SourceRecordItem({ systemKey, record, index, currentWarehouse }: {
           “尚未建立对应”等旧筛查结论当作当前事实。DTO 仍保留 reviewNotes，后台记录不删除。 */}
       {!record.adoptedInBatch && record.reviewNotes.length > 0 && (
         <details className={styles.details} data-testid="source-review-notes">
-          <summary>原核对提示（早期筛查，供参考）</summary>
+          <summary>原核对提示（早期筛查，供参考）<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
           <ul className={styles.stack}>
             {record.reviewNotes.map((note) => <li key={note}>{note}</li>)}
           </ul>

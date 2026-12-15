@@ -528,6 +528,7 @@ export interface ShipmentTicketValueDto {
 }
 
 export interface ShipmentDetailDto {
+  dispatchOrderId?: string | null;
   shipment: {
     shipmentId: string;
     ticketNo: string;

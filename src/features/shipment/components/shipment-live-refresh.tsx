@@ -37,9 +37,12 @@ export function ShipmentLiveRefresh({ stamp }: { stamp: string }) {
   useEffect(() => {
     let cancelled = false;
     let inFlight = false;
+    let lastCheck = Date.now();
     const tick = async () => {
+      if (document.visibilityState !== 'visible') return;
       if (cancelled || inFlight || refreshingRef.current) return;
       inFlight = true;
+      lastCheck = Date.now();
       try {
         const next = await pollShipmentLiveStamp();
         if (cancelled || refreshingRef.current) return;
@@ -60,10 +63,15 @@ export function ShipmentLiveRefresh({ stamp }: { stamp: string }) {
         inFlight = false;
       }
     };
+    const onVisibilityChange = () => {
+      if (Date.now() - lastCheck >= POLL_MS) void tick();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const timer = setInterval(() => { void tick(); }, POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (guardRef.current) {
         clearTimeout(guardRef.current);
         guardRef.current = null;

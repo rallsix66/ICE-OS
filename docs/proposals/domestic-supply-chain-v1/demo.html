@@ -1,0 +1,1920 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ICEOS · 国内供应链协同升级 Demo（v1.3）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ice-navy: #18263d;
+      --ice-navy-hover: rgba(255, 255, 255, .08);
+      --ice-navy-active: rgba(82, 102, 215, .30);
+      --ice-indigo: #5266d7;
+      --ice-indigo-dark: #4057c0;
+      --ice-indigo-soft: #eef1ff;
+      --ice-page: #f5f6fa;
+      --ice-surface: #ffffff;
+      --ice-line: #e6e8ec;
+      --ice-line-strong: #cfd6e2;
+      --ice-text: #1f2937;
+      --ice-muted: #6b7686;
+      --ice-success: #1f7a4f;
+      --ice-success-bg: #e7f6ee;
+      --ice-warn: #9a5b00;
+      --ice-warn-bg: #fff6e5;
+      --ice-warn-line: #f2c97d;
+      --ice-danger: #c02a2a;
+      --ice-danger-bg: #fdecec;
+      --ice-danger-line: #f3b5b5;
+      --mono: "IBM Plex Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+      --sidebar-w: 208px;
+      font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--ice-page);
+      color: var(--ice-text);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button, select { cursor: pointer; }
+    [hidden] { display: none !important; }
+
+    /* ICEOS 左侧深蓝导航 + 工作区 */
+    .app-shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      position: fixed; inset: 0 auto 0 0; z-index: 30;
+      width: var(--sidebar-w); background: var(--ice-navy); color: #c1cbd9;
+      display: flex; flex-direction: column; padding: 24px 14px 18px; overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; color: #f5f7ff; }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 8px; background: var(--ice-indigo); color: #fff;
+      display: grid; place-items: center; font: 800 22px/1 Georgia, serif; flex: none;
+    }
+    .brand-text { font-size: 23px; font-weight: 700; letter-spacing: .05em; line-height: 1; }
+    .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .nav-divider { height: 1px; background: rgba(255,255,255,.1); margin: 8px 6px; }
+    .nav-item {
+      border: 0; background: transparent; color: #c1cbd9; text-align: left;
+      width: 100%; padding: 9px 10px; border-radius: 8px;
+      display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500;
+    }
+    .nav-item:hover { background: var(--ice-navy-hover); color: #fff; }
+    .nav-item.active { background: var(--ice-navy-active); color: #fff; font-weight: 650; }
+    .nav-item.existing { opacity: .65; }
+    .nav-dot { margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 99px; font-weight: 700; line-height: 1.4; }
+    .nav-dot.new { background: rgba(82,102,215,.45); color: #dbe2ff; }
+    .nav-dot.warn { background: #e89b2c; color: #1c1300; }
+    .nav-dot.danger { background: #d94343; color: #fff; }
+    .sidebar-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; color: #96a5ba; }
+    .user-chip { display: flex; align-items: center; gap: 9px; padding: 4px 6px; }
+    .avatar { width: 30px; height: 30px; border-radius: 99px; background: #2c3e5e; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+
+    .workspace { flex: 1; margin-left: var(--sidebar-w); min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      position: sticky; top: 0; z-index: 25; background: #fff; border-bottom: 1px solid var(--ice-line);
+      min-height: 54px; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ice-muted); }
+    .breadcrumb strong { color: var(--ice-text); font-weight: 650; }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .role-select { border: 1px solid var(--ice-line-strong); border-radius: 7px; background: #fff; padding: 5px 10px; font-size: 12.5px; font-weight: 600; }
+    .main-pad { padding: 18px 24px 56px; max-width: 1340px; width: 100%; }
+
+    /* 通用组件 */
+    .btn {
+      border: 1px solid var(--ice-line-strong); background: #fff; color: var(--ice-text);
+      border-radius: 7px; padding: 6px 13px; font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    .btn:hover { background: #f2f4fa; }
+    .btn.primary { background: var(--ice-indigo); border-color: var(--ice-indigo); color: #fff; }
+    .btn.primary:hover { background: var(--ice-indigo-dark); }
+    .btn.warn { background: var(--ice-warn-bg); border-color: var(--ice-warn-line); color: var(--ice-warn); }
+    .btn.danger { background: var(--ice-danger-bg); border-color: var(--ice-danger-line); color: var(--ice-danger); }
+    .btn.sm { padding: 4px 10px; font-size: 12px; }
+    .file-pick {
+      display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+      border: 1px solid var(--ice-indigo); background: var(--ice-indigo-soft); color: var(--ice-indigo-dark);
+      border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+    }
+    .file-pick:hover { background: #dfe5ff; }
+    .file-pick input[type="file"] { display: none; }
+
+    .card { background: var(--ice-surface); border: 1px solid var(--ice-line); border-radius: 11px; padding: 18px 20px; margin-bottom: 16px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .card-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .muted { color: var(--ice-muted); font-size: 12px; }
+    .mono { font-family: var(--mono); }
+
+    .section-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--ice-line); margin-bottom: 16px; flex-wrap: wrap; }
+    .section-tab {
+      border: 0; background: transparent; padding: 10px 16px; border-bottom: 2.5px solid transparent;
+      color: var(--ice-muted); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .section-tab:hover { color: var(--ice-text); }
+    .section-tab.active { color: var(--ice-indigo-dark); border-bottom-color: var(--ice-indigo); }
+    .tab-count { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: #eef1f7; color: var(--ice-muted); }
+    .section-tab.active .tab-count { background: var(--ice-indigo-soft); color: var(--ice-indigo-dark); }
+
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: #fff; border: 1px solid var(--ice-line); border-radius: 10px; padding: 12px 14px; text-align: left; }
+    .kpi.clickable:hover { border-color: #aebbe9; }
+    .kpi.active { border-color: var(--ice-indigo); box-shadow: 0 0 0 2px rgba(82,102,215,.15); }
+    .kpi-label { font-size: 12px; color: var(--ice-muted); }
+    .kpi-val { font: 700 20px/1.3 var(--mono); margin-top: 4px; }
+    .kpi.danger .kpi-val { color: var(--ice-danger); }
+    .kpi.warn .kpi-val { color: var(--ice-warn); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid #eef0f4; vertical-align: middle; font-size: 13px; }
+    th { font-size: 12px; color: var(--ice-muted); font-weight: 600; white-space: nowrap; background: #fafbfe; }
+    tr:hover td { background: #fafbff; }
+
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .tag.indigo { background: var(--ice-indigo-soft); color: var(--ice-indigo-dark); }
+    .tag.green { background: var(--ice-success-bg); color: var(--ice-success); }
+    .tag.warn { background: var(--ice-warn-bg); color: var(--ice-warn); }
+    .tag.danger { background: var(--ice-danger-bg); color: var(--ice-danger); }
+    .tag.gray { background: #eef1f5; color: #546170; }
+
+    .banner { padding: 12px 15px; border-radius: 9px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .banner.warn { background: var(--ice-warn-bg); border: 1px solid var(--ice-warn-line); color: var(--ice-warn); }
+    .banner.indigo { background: var(--ice-indigo-soft); border: 1px solid #c6d0f5; color: #2b3e96; }
+    .banner.success { background: var(--ice-success-bg); border: 1px solid #a9dec2; color: var(--ice-success); }
+    .banner.danger { background: var(--ice-danger-bg); border: 1px solid var(--ice-danger-line); color: var(--ice-danger); }
+
+    .diff-chip { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; background: #fff3d1; border: 1px solid var(--ice-warn-line); border-radius: 5px; padding: 2px 7px; font-size: 12px; color: var(--ice-warn); margin-top: 4px; }
+    .diff-old { text-decoration: line-through; opacity: .7; }
+    .diff-new { font-weight: 700; color: var(--ice-danger); }
+
+    .split-layout { display: grid; grid-template-columns: 295px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .ticket-list { display: flex; flex-direction: column; gap: 8px; }
+    .ticket-item { background: #fff; border: 1px solid var(--ice-line); border-radius: 10px; padding: 11px 13px; text-align: left; width: 100%; }
+    .ticket-item:hover { border-color: #aebbe9; }
+    .ticket-item.active { border-color: var(--ice-indigo); background: #f6f8ff; box-shadow: 0 0 0 2px rgba(82,102,215,.12); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .info-box { border: 1px solid var(--ice-line); border-radius: 9px; padding: 12px 14px; background: #fafbfe; }
+    .info-box h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--ice-muted); font-weight: 700; }
+
+    .mark-card { border: 1px dashed #99a9ea; background: #f5f7ff; border-radius: 9px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .file-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid var(--ice-line); border-radius: 6px; padding: 5px 9px; font-size: 12px; }
+
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ice-muted); }
+    .field.full { grid-column: 1 / -1; }
+    .field input, .field select, .field textarea { border: 1px solid var(--ice-line-strong); border-radius: 6px; padding: 7px 10px; font-size: 13px; color: var(--ice-text); background: #fff; }
+    .field input:disabled, .field select:disabled, .field textarea:disabled { background: #f2f4f8; color: #7a8696; cursor: not-allowed; }
+    .pack-pair { display: inline-flex; align-items: center; gap: 5px; }
+    .pack-pair input { width: 70px; border: 1px solid var(--ice-line-strong); border-radius: 5px; padding: 4px 6px; font-family: var(--mono); font-size: 13px; }
+    .inline-input { width: 80px; border: 1px solid var(--ice-line-strong); border-radius: 5px; padding: 4px 6px; font-family: var(--mono); font-size: 13px; }
+    .inline-text { width: 100%; min-width: 90px; border: 1px solid var(--ice-line-strong); border-radius: 5px; padding: 4px 7px; font-size: 12.5px; }
+
+    /* 可搜索商品下拉组合框 */
+    .combo-wrap { position: relative; }
+    .combo-results {
+      position: absolute; top: 100%; left: 0; right: 0; z-index: 50; margin-top: 4px;
+      background: #fff; border: 1px solid var(--ice-line-strong); border-radius: 8px;
+      max-height: 240px; overflow-y: auto; box-shadow: 0 12px 30px rgba(15,23,42,.15);
+    }
+    .combo-opt {
+      width: 100%; border: 0; background: #fff; text-align: left; padding: 8px 11px;
+      border-bottom: 1px solid #f0f2f6; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .combo-opt:hover { background: var(--ice-indigo-soft); }
+
+    .backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(16, 24, 40, .48); display: flex; justify-content: flex-end; }
+    .backdrop.center { align-items: center; justify-content: center; padding: 16px; }
+    .drawer { width: min(520px, 100%); height: 100%; background: #fff; padding: 20px 22px; overflow-y: auto; box-shadow: -8px 0 30px rgba(0,0,0,.18); }
+    .modal { width: min(700px, 100%); max-height: 90vh; overflow-y: auto; background: #fff; border-radius: 12px; padding: 20px 22px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+    .rev-item { border: 1px solid var(--ice-line); border-radius: 9px; padding: 12px 14px; margin-bottom: 10px; }
+    .rev-item.current { border-color: var(--ice-indigo); background: #f6f8ff; }
+
+    .login-screen { position: fixed; inset: 0; z-index: 95; background: linear-gradient(135deg, #18263d 0%, #24375a 100%); display: grid; place-items: center; padding: 20px; }
+    .login-card { width: min(420px, 100%); background: #fff; border-radius: 14px; padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
+    .quick-phones { display: grid; gap: 6px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ice-line); }
+    .quick-phone-btn { border: 1px solid var(--ice-line); background: #fafbfe; border-radius: 7px; padding: 7px 10px; text-align: left; font-size: 12px; display: flex; justify-content: space-between; }
+    .quick-phone-btn:hover { border-color: var(--ice-indigo); background: var(--ice-indigo-soft); }
+
+    .toast { position: fixed; bottom: 20px; right: 20px; z-index: 100; background: var(--ice-navy); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.22); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">i</span><span class="brand-text">ICE</span></div>
+      <nav class="nav-list" id="sidebarNav"></nav>
+      <div class="sidebar-foot" id="sidebarFoot"></div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb" id="breadcrumb"></div>
+        <div class="top-actions">
+          <label class="muted" for="roleSelect">切换手机号账号视角：</label>
+          <select id="roleSelect" class="role-select">
+            <option value="admin">13800000001 · 管理员/运营（全权限）</option>
+            <option value="buyer_mingxin">13800000002 · 采购负责人：明新</option>
+            <option value="buyer_dahu">13800000003 · 采购负责人：大胡</option>
+            <option value="finance">13800000004 · 财务（采购开票）</option>
+            <option value="warehouse">13800000005 · 广州昕兰仓（外协仓库）</option>
+          </select>
+          <button id="openPhoneLoginBtn" class="btn sm" type="button">预览手机号登录页</button>
+        </div>
+      </header>
+      <main class="main-pad" id="mainContent"></main>
+    </div>
+  </div>
+
+  <!-- 全新手机号登录页 -->
+  <div id="loginScreen" class="login-screen" hidden>
+    <div class="login-card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
+        <span class="brand-mark">i</span>
+        <div>
+          <div style="font-size:18px;font-weight:750;">ICEOS 手机号登录</div>
+          <div class="muted">独立手机号 + 密码认证（不再依赖飞书登录）</div>
+        </div>
+      </div>
+      <form id="phoneLoginForm" style="display:flex;flex-direction:column;gap:12px;">
+        <label class="field">手机号<input id="loginPhone" type="tel" value="13800000001" required /></label>
+        <label class="field">密码<input id="loginPwd" type="password" value="••••••••" required /></label>
+        <button class="btn primary" type="submit" style="justify-content:center;padding:9px;">登录 ICEOS</button>
+        <button class="btn" id="closeLoginBtn" type="button" style="justify-content:center;">返回 Demo 工作台</button>
+      </form>
+      <div class="quick-phones">
+        <div class="muted">快捷切换不同手机号角色：</div>
+        <button type="button" class="quick-phone-btn" data-role="admin" data-phone="13800000001"><strong>13800000001</strong><span>管理员 / 运营</span></button>
+        <button type="button" class="quick-phone-btn" data-role="buyer_mingxin" data-phone="13800000002"><strong>13800000002</strong><span>采购负责人 · 明新</span></button>
+        <button type="button" class="quick-phone-btn" data-role="buyer_dahu" data-phone="13800000003"><strong>13800000003</strong><span>采购负责人 · 大胡</span></button>
+        <button type="button" class="quick-phone-btn" data-role="finance" data-phone="13800000004"><strong>13800000004</strong><span>财务（采购开票）</span></button>
+        <button type="button" class="quick-phone-btn" data-role="warehouse" data-phone="13800000005"><strong>13800000005</strong><span>广州昕兰仓（外协）</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlayRoot"></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+    // ===== 唯一商品源：直接复用 ICEOS 商品库（catalog_item） =====
+    const ICEOS_CATALOG = [
+      { code: "LS101274", name: "ICE LERSKIN 7% 乙醇酸爽肤水", spec: "200ml/瓶", barcode: "6974674957332", pack: 80, boxL: 50.5, boxW: 41, boxH: 21.1, boxKg: 22.2, defaultPrice: 2.77 },
+      { code: "WM0094", name: "ICE LERSKIN 7% 乙醇酸爽肤水(泰国特供版)", spec: "200ml/瓶", barcode: "6974674957332", pack: 80, boxL: 50.5, boxW: 41, boxH: 21.1, boxKg: 22.2, defaultPrice: 2.11 },
+      { code: "WM0012", name: "ICE LERSKIN 冰川水精华洗面奶", spec: "120g/支", barcode: "6974674957349", pack: 100, boxL: 53, boxW: 27.5, boxH: 41, boxKg: 15.95, defaultPrice: 2.67 },
+      { code: "WM0076", name: "CHIC.PEAK双头唇膏+唇线笔 1.1g+0.25g-202", spec: "1.1g+0.25g", barcode: "757577407410", pack: 1104, boxL: 47.5, boxW: 34, boxH: 51.5, boxKg: 22.0, defaultPrice: 4.85 },
+      { code: "WM0077", name: "CHIC.PEAK双头唇膏+唇线笔 1.1g+0.25g-203", spec: "1.1g+0.25g", barcode: "757577407427", pack: 1104, boxL: 47.5, boxW: 34, boxH: 51.5, boxKg: 22.0, defaultPrice: 4.85 },
+      { code: "WM0114", name: "ICE LERSKIN VC水光唇精华-桃子（粉色） 12ml", spec: "12ml", barcode: "780103214107", pack: 720, boxL: 46, boxW: 40.5, boxH: 27, boxKg: 19.15, defaultPrice: 3.40 },
+      { code: "WM0123", name: "CHIC.PEAK 果冻定妆喷雾 58g", spec: "58g", barcode: "780103214381", pack: 176, boxL: 50.3, boxW: 38.5, boxH: 23, boxKg: 17.5, defaultPrice: 3.90 },
+      { code: "WM0134", name: "ICE LERSKIN 烟酰胺亮肤焕颜霜 50g", spec: "50g", barcode: "6974674957888", pack: 210, boxL: 47, boxW: 40, boxH: 38, boxKg: 35.5, defaultPrice: 5.20 }
+    ];
+
+    const COUNTRIES = ["越南", "菲律宾", "马来西亚", "泰国"];
+
+    // 对齐 order-workbench 真实货代路线目录（国家 -> 揽收商 / 报关 / 渠道 -> 入仓点 & 地址 & 文字箱唛规则）
+    const ROUTES = [
+      { id: "r1", country: "越南", carrier: "五月五", clearance: "双清", channel: "陆运", site: "厚街仓", overseasWh: "越南青林湾海外仓", inboundSys: "Bigseller", markMode: "text", markText: "AST31116-1212001\nICE A014", address: "厚街交货地址：东莞市厚街镇汀博街4号122室 ，许先生 13827278242" },
+      { id: "r2", country: "越南", carrier: "广州星越", clearance: "正报", channel: "陆运", site: "佛山南海仓", overseasWh: "越南青林湾海外仓", inboundSys: "Bigseller", markMode: "text", markText: "XY-SH-VN", address: "佛山市南海区狮山大榄工业管理区智博工业区01号厂区 小华：17620611261" },
+      { id: "r3", country: "菲律宾", carrier: "百世跨境", clearance: "正报", channel: "海运", site: "百世广州白云仓（BTQFW）", overseasWh: "陈总PH自建仓", inboundSys: "Bigseller", markMode: "best_serial", markCode: "PHS-BTQFW-XM", address: "广东省广州市白云区镜塘路382号基实空港产业园A1栋首层，百世跨境广州仓（BTQFW）" },
+      { id: "r4", country: "菲律宾", carrier: "百世跨境", clearance: "双清", channel: "海运", site: "百世广州双清仓（BZRPA）", overseasWh: "陈总PH自建仓", inboundSys: "Bigseller", markMode: "best_cargo", markCode: "PHS-BZRPA-XMBLJ", address: "广东省广州市白云区百世双清集货仓（BZRPA）" },
+      { id: "r5", country: "马来西亚", carrier: "喜运达物流", clearance: "正报", channel: "海运", site: "东莞华南集运仓", overseasWh: "喜运达MY巴生3仓", inboundSys: "喜运达", markMode: "text", markText: "", address: "仓库地址：广东省东莞市港口大道北316号鸿粤物流园A区1-4号门\n收货人：喜运达华南集运中心-东莞仓+4JNEC 18033469255" },
+      { id: "r6", country: "泰国", carrier: "百世跨境", clearance: "双清", channel: "陆运", site: "百世泰国陆运仓（THLRP）", overseasWh: "龙仔厝海外仓", inboundSys: "Bigseller", markMode: "best_cargo", markCode: "THL-THLRP-XMBLJ", address: "广东省广州市白云区百世泰国陆运集货仓（THLRP）" }
+    ];
+
+    const ROLE_META = {
+      admin: { name: "管理员", phone: "13800000001", tag: "管理员/运营", menus: ["overview", "catalog", "inventory", "procurement", "dispatch", "intransit", "operations", "sync", "integrations", "permissions"] },
+      buyer_mingxin: { name: "明新", phone: "13800000002", tag: "采购负责人", menus: ["overview", "catalog", "inventory", "procurement"] },
+      buyer_dahu: { name: "大胡", phone: "13800000003", tag: "采购负责人", menus: ["overview", "catalog", "inventory", "procurement"] },
+      finance: { name: "财务", phone: "13800000004", tag: "财务人员", menus: ["overview", "procurement"] },
+      warehouse: { name: "广州昕兰仓", phone: "13800000005", tag: "外协仓库", menus: ["dispatch"] }
+    };
+
+    const state = {
+      role: "admin",
+      nav: "dispatch", // overview | inventory | procurement | dispatch | ...
+      invTab: "domestic", // overseas | domestic | snapshots
+      selectedSnapId: "snap-1",
+      poFilter: "all",
+      dispatchTab: "new", // new | pending | warehouse | archived | routes
+      selectedTicketId: "disp-pending-1",
+
+      // 新建发货草稿（完全对齐 order-workbench 联动）
+      draft: {
+        country: "菲律宾",
+        date: "2026-12-14",
+        urgency: "正常",
+        carrier: "百世跨境",
+        clearance: "正报",
+        channel: "海运",
+        cargo: "普货",
+        note: "",
+        lines: [
+          { code: "WM0012", boxes: 150, pack: 100, label: "无", special_note: "无" }
+        ]
+      },
+
+      // 国内库存历史快照批次（每次导入聚水潭库存表自动新增一条！）
+      domesticSnapshots: [
+        {
+          id: "snap-1",
+          at: "2026-10-16 14:00",
+          fileName: "聚水潭国内库存_20261016.xlsx",
+          rows: [
+            { code: "LS101274", onHand: 14200, available: 14000 },
+            { code: "WM0012", onHand: 3600, available: 3600 },
+            { code: "WM0094", onHand: 20000, available: 19950 },
+            { code: "WM0134", onHand: 5040, available: 5040 }
+          ]
+        }
+      ],
+      homeAlerts: [], // 显示在「经营总览（首页）」的国内库存变动通知
+
+      // 采购单（下给明新 / 大胡，v1 不做出厂检验单）
+      purchaseOrders: [
+        { id: "PO-20261201-01", assignee: "明新", factoryName: "广州优美代工厂", orderDate: "2026-11-26", expectedDate: "2026-12-08", productCode: "LS101274", qty: 20000, receivedQty: 12000, unitPrice: 2.77, invoiceStatus: "need_invoice", status: "overdue" },
+        { id: "PO-20261204-02", assignee: "大胡", factoryName: "广州优美代工厂", orderDate: "2026-12-04", expectedDate: "2026-12-14", productCode: "WM0012", qty: 15000, receivedQty: 0, unitPrice: 2.67, invoiceStatus: "pending", status: "due_soon" },
+        { id: "PO-20261212-03", assignee: "明新", factoryName: "", orderDate: "2026-12-12", expectedDate: "", productCode: "WM0134", qty: 10000, receivedQty: 0, unitPrice: 0, invoiceStatus: "pending", status: "wait_buyer" },
+        { id: "PO-20261120-04", assignee: "大胡", factoryName: "佛山科兰化妆品厂", orderDate: "2026-11-20", expectedDate: "2026-12-02", productCode: "WM0094", qty: 20000, receivedQty: 20000, unitPrice: 2.11, invoiceStatus: "invoiced", status: "done" }
+      ],
+
+      // 国内发货单（完整对齐 order-workbench：待安排整票可编辑 + 真实文件上传 + 仓库处理中修改高亮与回档）
+      dispatches: [
+        {
+          id: "disp-pending-1",
+          ticketNo: "PH20261212-004",
+          stage: "pending",
+          planDate: "2026-12-14",
+          country: "菲律宾",
+          carrier: "百世跨境",
+          clearance: "正报",
+          channel: "海运",
+          cargo: "普货",
+          site: "百世广州白云仓（BTQFW）",
+          address: "广东省广州市白云区镜塘路382号基实空港产业园A1栋首层，百世跨境广州仓（BTQFW）",
+          overseasWh: "陈总PH自建仓",
+          inboundSys: "Bigseller",
+          purchaseInboundNo: "ICE20261212-008",
+          logisticsNo: "",
+          urgency: "正常",
+          note: "提前预约入仓",
+          headMarkText: "PHS-BTQFW-XM1212A1",
+          headMarkFiles: [],
+          overseasMarkText: "BLJ-66584",
+          overseasMarkFiles: [],
+          productLabelNote: "",
+          productLabelFiles: [],
+          extraMarkNote: "",
+          extraMarkFiles: [],
+          deliveryFiles: [],
+          plateNo: "",
+          pallets: "",
+          actualShipDate: "",
+          syncedToInTransit: false,
+          currentVersion: 1,
+          warehouseAckVersion: 1,
+          items: [
+            { code: "WM0012", boxes: 150, pack: 100, actualOverride: "", label: "无", note: "无" }
+          ],
+          revisions: [
+            { version: 1, at: "2026-12-12 16:40", actor: "运营 · 阿明", summary: "创建出货单（待安排）", diffs: [], snapshot: null }
+          ]
+        },
+        {
+          id: "disp-wh-1",
+          ticketNo: "VN20261207-003",
+          stage: "warehouse",
+          planDate: "2026-12-12",
+          country: "越南",
+          carrier: "五月五",
+          clearance: "双清",
+          channel: "陆运",
+          cargo: "普货",
+          site: "厚街仓",
+          address: "厚街交货地址：东莞市厚街镇汀博街4号122室 ，许先生 13827278242",
+          overseasWh: "越南青林湾海外仓",
+          inboundSys: "Bigseller",
+          purchaseInboundNo: "ICE20261212-003",
+          logisticsNo: "3111620261210001",
+          urgency: "加急",
+          note: "",
+          headMarkText: "AST31116-1209001\nICE A014",
+          headMarkFiles: [{ name: "VN20261207-003_头程箱唛.pdf", size: "128 KB" }],
+          overseasMarkText: "ICE A014",
+          overseasMarkFiles: [],
+          productLabelNote: "WM0134 需贴越南语合规标签",
+          productLabelFiles: [{ name: "越南语产品标_WM0134.pdf", size: "86 KB" }],
+          extraMarkNote: "含喷雾/液体类外箱贴易碎与向上标识",
+          extraMarkFiles: [{ name: "外箱危险品与易碎标识.png", size: "214 KB" }],
+          deliveryFiles: [],
+          plateNo: "",
+          pallets: "",
+          actualShipDate: "",
+          syncedToInTransit: false,
+          currentVersion: 2,
+          warehouseAckVersion: 1,
+          items: [
+            { code: "WM0076", boxes: 3, pack: 1104, actualOverride: "", label: "无", note: "按新箱唛贴外箱两面" },
+            { code: "WM0114", boxes: 4, pack: 720, actualOverride: "", label: "无", note: "无" },
+            { code: "WM0134", boxes: 24, pack: 210, actualOverride: "", label: "贴越南语标", note: "易碎品轻放" }
+          ],
+          revisions: [
+            {
+              version: 1, at: "2026-12-12 09:30", actor: "运营 · 阿明", summary: "下发给广州昕兰仓", diffs: [],
+              snapshot: {
+                urgency: "正常", country: "越南", carrier: "五月五", clearance: "双清", channel: "陆运", cargo: "普货", site: "厚街仓",
+                address: "厚街交货地址：东莞市厚街镇汀博街4号122室 ，许先生 13827278242",
+                headMarkText: "AST31116-1209001", headMarkFiles: [], overseasMarkText: "ICE A014", overseasMarkFiles: [],
+                productLabelNote: "", productLabelFiles: [], extraMarkNote: "", extraMarkFiles: [],
+                items: [
+                  { code: "WM0076", boxes: 3, pack: 1080, actualOverride: "", label: "无", note: "无" },
+                  { code: "WM0114", boxes: 4, pack: 720, actualOverride: "", label: "无", note: "无" },
+                  { code: "WM0134", boxes: 24, pack: 210, actualOverride: "", label: "无", note: "易碎品轻放" }
+                ]
+              }
+            },
+            {
+              version: 2, at: "2026-12-12 14:22", actor: "运营 · 阿明", summary: "修改 WM0076 每箱件数（1080→1104）、上传头程箱唛 PDF 及越南语产品标签",
+              diffs: [
+                { target: "紧急程度", oldVal: "正常", newVal: "加急" },
+                { target: "头程箱唛附件", oldVal: "无", newVal: "VN20261207-003_头程箱唛.pdf" },
+                { target: "产品标签附件", oldVal: "无", newVal: "越南语产品标_WM0134.pdf" },
+                { target: "WM0076 每箱件数", oldVal: "1,080（共 3,240 件）", newVal: "1,104（共 3,312 件）" }
+              ],
+              snapshot: {
+                urgency: "加急", country: "越南", carrier: "五月五", clearance: "双清", channel: "陆运", cargo: "普货", site: "厚街仓",
+                address: "厚街交货地址：东莞市厚街镇汀博街4号122室 ，许先生 13827278242",
+                headMarkText: "AST31116-1209001\nICE A014", headMarkFiles: [{ name: "VN20261207-003_头程箱唛.pdf", size: "128 KB" }], overseasMarkText: "ICE A014", overseasMarkFiles: [],
+                productLabelNote: "WM0134 需贴越南语合规标签", productLabelFiles: [{ name: "越南语产品标_WM0134.pdf", size: "86 KB" }],
+                extraMarkNote: "含喷雾/液体类外箱贴易碎与向上标识", extraMarkFiles: [{ name: "外箱危险品与易碎标识.png", size: "214 KB" }],
+                items: [
+                  { code: "WM0076", boxes: 3, pack: 1104, actualOverride: "", label: "无", note: "按新箱唛贴外箱两面" },
+                  { code: "WM0114", boxes: 4, pack: 720, actualOverride: "", label: "无", note: "无" },
+                  { code: "WM0134", boxes: 24, pack: 210, actualOverride: "", label: "贴越南语标", note: "易碎品轻放" }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          id: "disp-arch-1",
+          ticketNo: "MY20261208-006",
+          stage: "archived",
+          planDate: "2026-12-11",
+          country: "马来西亚",
+          carrier: "喜运达物流",
+          clearance: "正报",
+          channel: "海运",
+          cargo: "普货",
+          site: "东莞华南集运仓",
+          address: "仓库地址：广东省东莞市港口大道北316号鸿粤物流园A区1-4号门\n收货人：喜运达华南集运中心-东莞仓+4JNEC 18033469255",
+          overseasWh: "喜运达MY巴生3仓",
+          inboundSys: "喜运达",
+          purchaseInboundNo: "GLACZ-20261208014624",
+          logisticsNo: "GLLCZ26120801998MYE",
+          urgency: "正常",
+          note: "",
+          headMarkText: "",
+          headMarkFiles: [{ name: "ICE20261209-001头程箱唛.pdf", size: "210 KB" }],
+          overseasMarkText: "",
+          overseasMarkFiles: [{ name: "ICE20261209-001海外仓箱唛.pdf", size: "194 KB" }],
+          productLabelNote: "",
+          productLabelFiles: [],
+          extraMarkNote: "",
+          extraMarkFiles: [],
+          deliveryFiles: [{ name: "送货单_粤AHY802.jpg", size: "640 KB" }],
+          plateNo: "粤AHY802",
+          pallets: "9",
+          actualShipDate: "2026-12-11",
+          syncedToInTransit: true,
+          currentVersion: 1,
+          warehouseAckVersion: 1,
+          items: [
+            { code: "WM0094", boxes: 250, pack: 80, actualOverride: "", label: "无", note: "无" }
+          ],
+          revisions: [{ version: 1, at: "2026-12-08 16:10", actor: "运营 · 明新", summary: "创建出货单并完成出库归档", diffs: [], snapshot: null }]
+        }
+      ],
+
+      // 物流在途货票（国内发货确认出库归档后直接自动同步到这里！）
+      inTransitShipments: [
+        {
+          ticketNo: "MY20261208-006",
+          source: "国内发货自动同步",
+          country: "马来西亚",
+          carrier: "喜运达物流",
+          channel: "海运",
+          clearance: "正报",
+          shipDate: "2026-12-11",
+          logisticsNo: "GLLCZ26120801998MYE",
+          overseasWh: "喜运达MY巴生3仓",
+          status: "运输在途",
+          items: [{ code: "WM0094", qty: 20000 }],
+          isNew: false
+        },
+        {
+          ticketNo: "POKNZX027976",
+          source: "既有在途货票",
+          country: "越南",
+          carrier: "广州星越",
+          channel: "陆运",
+          clearance: "正报",
+          shipDate: "2026-12-08",
+          logisticsNo: "SG261209040",
+          overseasWh: "越南青林湾海外仓",
+          status: "运输在途",
+          items: [{ code: "LS101274", qty: 20000 }],
+          isNew: false
+        }
+      ]
+    };
+
+    // ===== 工具函数 =====
+    function getProd(code) { return ICEOS_CATALOG.find(p => p.code === code) || ICEOS_CATALOG[0]; }
+    function fmtNum(n) { return Number(n || 0).toLocaleString("zh-CN"); }
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.hidden = false;
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.hidden = true; }, 2800);
+    }
+    function matchRoutes({ country, carrier, clearance, channel }) {
+      return ROUTES.filter(r =>
+        (!country || r.country === country) &&
+        (!carrier || r.carrier === carrier) &&
+        (!clearance || r.clearance === clearance) &&
+        (!channel || r.channel === channel)
+      );
+    }
+    function autoComposeMark(obj) {
+      const m = matchRoutes({ country: obj.country, carrier: obj.carrier, clearance: obj.clearance, channel: obj.channel });
+      const r = m.find(x => !obj.site || x.site === obj.site) || m[0];
+      if (!r) return "";
+      if (r.markMode === "text") return r.markText || "";
+      if (r.markMode === "best_serial") return `${r.markCode}1212A1`;
+      if (r.markMode === "best_cargo") return `${r.markCode}1212${obj.cargo === "敏货" ? "特" : "普"}`;
+      return "";
+    }
+    function lineOrderedQty(it) { return (Number(it.boxes) || 0) * (Number(it.pack) || 0); }
+    function lineActualQty(it) {
+      return it.actualOverride !== "" && it.actualOverride != null ? Number(it.actualOverride) : lineOrderedQty(it);
+    }
+    function poStatusMeta(s) {
+      return { wait_buyer: ["待采购接单", "indigo"], overdue: ["已超期 · 防忘单", "danger"], due_soon: ["临期（≤3天）", "warn"], producing: ["工厂生产中", "indigo"], done: ["已全部入库", "green"] }[s] || ["—", "gray"];
+    }
+    function invMeta(s) {
+      return { pending: ["待财务确认", "warn"], need_invoice: ["需开票（未开）", "indigo"], invoiced: ["已开票", "green"], no_invoice: ["不开票", "gray"] }[s] || ["—", "gray"];
+    }
+
+    // ===== 渲染左侧 ICEOS 导航栏 =====
+    function renderSidebar() {
+      const rm = ROLE_META[state.role];
+      if (!rm.menus.includes(state.nav)) state.nav = rm.menus[0];
+
+      const unreadAlerts = state.homeAlerts.filter(a => !a.read).length;
+      const overdueCount = state.purchaseOrders.filter(p => p.status === "overdue").length;
+      const unackCount = state.dispatches.filter(d => d.stage === "warehouse" && d.currentVersion > d.warehouseAckVersion).length;
+      const newTransitCount = state.inTransitShipments.filter(s => s.isNew).length;
+
+      const items = [
+        { id: "overview", label: "经营总览", badge: unreadAlerts ? `<span class="nav-dot danger">${unreadAlerts} 变动</span>` : "" },
+        { id: "catalog", label: "ICE 商品库", existing: true },
+        { id: "inventory", label: "商品库存", badge: `<span class="nav-dot new">含导入</span>` },
+        { id: "procurement", label: "采购下单", badge: overdueCount ? `<span class="nav-dot danger">${overdueCount} 超期</span>` : `<span class="nav-dot new">新增</span>` },
+        { id: "dispatch", label: "国内发货", badge: unackCount ? `<span class="nav-dot warn">${unackCount} 修改</span>` : `<span class="nav-dot new">新增</span>` },
+        { id: "intransit", label: "物流在途", badge: newTransitCount ? `<span class="nav-dot new">+${newTransitCount} 同步</span>` : "" },
+        { id: "operations", label: "操作记录", existing: true },
+        { id: "sync", label: "数据同步", existing: true },
+        { id: "integrations", label: "接口管理", existing: true, dividerBefore: true },
+        { id: "permissions", label: "权限设置", existing: true }
+      ].filter(it => rm.menus.includes(it.id));
+
+      document.getElementById("sidebarNav").innerHTML = items.map(it => `
+        ${it.dividerBefore ? `<div class="nav-divider"></div>` : ""}
+        <button type="button" class="nav-item ${state.nav === it.id ? "active" : ""} ${it.existing ? "existing" : ""}" data-nav="${it.id}">
+          <span>${it.label}</span>${it.badge || ""}
+        </button>
+      `).join("");
+
+      document.querySelectorAll("#sidebarNav .nav-item").forEach(b => {
+        b.onclick = () => { state.nav = b.dataset.nav; renderAll(); };
+      });
+
+      document.getElementById("sidebarFoot").innerHTML = `
+        <div class="user-chip">
+          <div class="avatar">${rm.name.slice(0, 2)}</div>
+          <div><div style="color:#fff;font-weight:600;">${rm.name}</div><div style="font-size:11px;">${rm.phone} · ${rm.tag}</div></div>
+        </div>
+      `;
+
+      const titles = {
+        overview: "经营总览（首页 · 含国内库存变动通知）",
+        catalog: "ICE 商品库（唯一标准商品源）",
+        inventory: "商品库存 · 国内库存（聚水潭导入 + 历史快照）",
+        procurement: "采购下单（下给明新 / 大胡 · 搜索选品）",
+        dispatch: "国内发货（对齐 order-workbench · 替代飞书表）",
+        intransit: "物流在途（现有页面）", operations: "操作记录（现有页面）", sync: "数据同步（现有页面）",
+        integrations: "接口管理（现有页面）", permissions: "权限设置 · 手机号账号管理"
+      };
+      document.getElementById("breadcrumb").innerHTML = `<span>ICEOS</span><span>/</span><strong>${titles[state.nav] || state.nav}</strong>`;
+    }
+
+    function renderMain() {
+      const root = document.getElementById("mainContent");
+      if (state.nav === "overview") return renderOverview(root);
+      if (state.nav === "inventory") return renderInventory(root);
+      if (state.nav === "procurement") return renderProcurement(root);
+      if (state.nav === "dispatch") return renderDispatch(root);
+      if (state.nav === "intransit") return renderInTransit(root);
+
+      root.innerHTML = `
+        <div class="card">
+          <div class="card-head"><h2>现有 ICEOS 页面保持不变</h2></div>
+          <p class="muted" style="font-size:13px;">本页面沿用现有 ICEOS 实现（其中「ICE 商品库」作为采购下单与国内发货的唯一标准商品数据源）。请点击左侧「经营总览」「商品库存」「采购下单」「国内发货」体验本次新增与改造功能。</p>
+        </div>
+      `;
+    }
+
+    // ===== 1. 经营总览（首页：直接显示国内库存新增/减少通知） =====
+    function renderOverview(root) {
+      const latestSnap = state.domesticSnapshots[0];
+      const totalDom = latestSnap.rows.reduce((s, r) => s + r.onHand, 0);
+      const zeroCount = latestSnap.rows.filter(r => r.available === 0).length;
+      const canImport = state.role === "admin";
+
+      root.innerHTML = `
+        <div class="kpi-row">
+          <div class="kpi"><div class="kpi-label">海外仓总实物（BigSeller）</div><div class="kpi-val">1,070,924</div><div class="muted">¥3,113,036.47 · 现有数据</div></div>
+          <div class="kpi"><div class="kpi-label">物流在途剩余（飞书）</div><div class="kpi-val">466,684</div><div class="muted">7 票 · 现有数据</div></div>
+          <div class="kpi ${zeroCount ? "danger" : ""}"><div class="kpi-label">国内库存实物（聚水潭）</div><div class="kpi-val">${fmtNum(totalDom)}</div><div class="muted">快照 ${latestSnap.at} · 可用为零 ${zeroCount} 款</div></div>
+          <div class="kpi danger"><div class="kpi-label">采购单超期提醒</div><div class="kpi-val">${state.purchaseOrders.filter(p => p.status === "overdue").length}</div><div class="muted">待财务确认开票 ${state.purchaseOrders.filter(p => p.invoiceStatus === "pending").length} 单</div></div>
+        </div>
+
+        <div class="card" style="border-color:${state.homeAlerts.some(a => !a.read) ? "#aebbe9" : "var(--ice-line)"};">
+          <div class="card-head">
+            <div>
+              <h2>国内库存变动通知（聚水潭导入自动触发）</h2>
+              <div class="muted">每次在「商品库存 → 国内库存」导入新表后，新增入库与减少/归零变动直接推送到首页，并自动记入历史快照</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              ${state.homeAlerts.length ? `<button class="btn sm" id="homeMarkRead" type="button">全部标为已读</button>` : ""}
+              ${canImport ? `<button class="btn primary sm" id="homeQuickImport" type="button">去导入最新聚水潭库存表</button>` : ""}
+            </div>
+          </div>
+          ${!state.homeAlerts.length ? `
+            <div class="banner indigo" style="margin:0;">
+              <div>当前国内库存停留在 <strong>${latestSnap.at}</strong>，尚无新导入变动通知。点击右上角「去导入最新聚水潭库存表」导入一次即可在首页看到新增/减少通知。</div>
+            </div>
+          ` : `
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${state.homeAlerts.map((al, i) => `
+                <div class="banner ${al.diff > 0 ? "success" : "danger"}" style="margin:0;opacity:${al.read ? ".6" : "1"};">
+                  <div>
+                    <strong>${al.diff > 0 ? "▲ 新增入库" : "▼ 库存减少/归零"} · ${al.code}（${getProd(al.code).name}）</strong>
+                    <span style="margin-left:8px;">${fmtNum(al.from)} → <strong>${fmtNum(al.to)}</strong>（${al.diff > 0 ? "+" : ""}${fmtNum(al.diff)}）</span>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    ${al.matchedPoId && !al.reconciled && canImport ? `<button class="btn sm primary home-rec" data-code="${al.code}" type="button">核销至采购单 ${al.matchedPoId}</button>` : ""}
+                    ${al.reconciled ? `<span class="tag green">已核销 ${al.matchedPoId}</span>` : ""}
+                    ${!al.read ? `<button class="btn sm home-read-one" data-idx="${i}" type="button">标为已读</button>` : `<span class="muted">已读</span>`}
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          `}
+        </div>
+      `;
+
+      const goImp = root.querySelector("#homeQuickImport");
+      if (goImp) goImp.onclick = () => { state.nav = "inventory"; state.invTab = "domestic"; renderAll(); };
+      const mr = root.querySelector("#homeMarkRead");
+      if (mr) mr.onclick = () => { state.homeAlerts.forEach(a => a.read = true); renderAll(); };
+      root.querySelectorAll(".home-read-one").forEach(b => { b.onclick = () => { state.homeAlerts[Number(b.dataset.idx)].read = true; renderAll(); }; });
+      root.querySelectorAll(".home-rec").forEach(b => {
+        b.onclick = () => reconcileFromAlert(b.dataset.code);
+      });
+    }
+
+    function reconcileFromAlert(code) {
+      const al = state.homeAlerts.find(a => a.code === code);
+      if (!al || !al.matchedPoId) return;
+      const po = state.purchaseOrders.find(p => p.id === al.matchedPoId);
+      if (po) {
+        po.receivedQty = Math.min(po.qty, po.receivedQty + al.diff);
+        if (po.receivedQty >= po.qty) po.status = "done";
+        al.reconciled = true; al.read = true;
+        showToast(`已将 +${fmtNum(al.diff)} 核销到采购单 ${po.id}`);
+        renderAll();
+      }
+    }
+
+    // ===== 2. 商品库存（含聚水潭导入 + 历史快照批次记录与对比） =====
+    function renderInventory(root) {
+      const canImport = state.role === "admin";
+      const latestSnap = state.domesticSnapshots[0];
+      const prevSnap = state.domesticSnapshots[1] || null;
+      const viewedSnap = state.domesticSnapshots.find(s => s.id === state.selectedSnapId) || latestSnap;
+
+      root.innerHTML = `
+        <div class="section-tabs">
+          <button class="section-tab ${state.invTab === "overseas" ? "active" : ""}" data-t="overseas" type="button">海外仓库存（BigSeller · 现有）</button>
+          <button class="section-tab ${state.invTab === "domestic" ? "active" : ""}" data-t="domestic" type="button">国内库存（聚水潭）</button>
+          <button class="section-tab ${state.invTab === "snapshots" ? "active" : ""}" data-t="snapshots" type="button">
+            历史快照（含国内导入批次）<span class="tab-count">${state.domesticSnapshots.length}</span>
+          </button>
+        </div>
+
+        ${state.invTab === "overseas" ? `
+          <div class="card"><div class="card-head"><h2>海外仓库存（现有 ICEOS 页面保持不变）</h2></div><p class="muted">请切到「国内库存（聚水潭）」体验导入，或切到「历史快照」查看每次导入落库的批次记录与两次对比。</p></div>
+        ` : state.invTab === "domestic" ? `
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>国内库存（聚水潭）</h2>
+                <div class="muted">当前最新批次：<strong>${latestSnap.at}</strong>（${latestSnap.fileName}）· 每次导入自动保存历史快照，并将变动通知推送至「经营总览（首页）」</div>
+              </div>
+              ${canImport ? `
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <label class="file-pick">选择真实 Excel/CSV 导入<input type="file" id="realJstFile" accept=".xlsx,.xls,.csv" /></label>
+                  <button class="btn primary sm" id="simJstImport" type="button">一键模拟导入今日聚水潭表</button>
+                </div>
+              ` : ""}
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ICEOS 货号</th><th>商品名称</th><th>上一批实物</th><th>当前实物库存</th><th>当前可用库存</th><th>较上批变动</th></tr></thead>
+                <tbody>
+                  ${latestSnap.rows.map(r => {
+                    const pRow = prevSnap?.rows.find(x => x.code === r.code);
+                    const diff = pRow ? r.onHand - pRow.onHand : 0;
+                    return `
+                      <tr>
+                        <td class="mono"><strong>${r.code}</strong></td>
+                        <td>${getProd(r.code).name}</td>
+                        <td class="mono muted">${pRow ? fmtNum(pRow.onHand) : "—"}</td>
+                        <td class="mono"><strong>${fmtNum(r.onHand)}</strong></td>
+                        <td class="mono">${r.available === 0 ? `<span class="tag danger">0（可用为零）</span>` : fmtNum(r.available)}</td>
+                        <td class="mono">${!pRow ? `<span class="muted">基线批</span>` : diff > 0 ? `<span class="tag green">+${fmtNum(diff)}</span>` : diff < 0 ? `<span class="tag danger">${fmtNum(diff)}</span>` : `<span class="tag gray">0</span>`}</td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : `
+          <div class="split-layout">
+            <aside class="ticket-list">
+              <strong style="font-size:13px;">国内库存快照批次（共 ${state.domesticSnapshots.length} 批）</strong>
+              ${state.domesticSnapshots.map((s, idx) => `
+                <button type="button" class="ticket-item ${s.id === viewedSnap.id ? "active" : ""}" data-sid="${s.id}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong class="mono">${s.at}</strong>
+                    ${idx === 0 ? `<span class="tag indigo">最新</span>` : `<span class="tag gray">历史</span>`}
+                  </div>
+                  <div class="muted" style="margin-top:4px;">${s.fileName}</div>
+                  <div class="muted">合计实物：${fmtNum(s.rows.reduce((a, b) => a + b.onHand, 0))}</div>
+                </button>
+              `).join("")}
+            </aside>
+            <div class="card">
+              <div class="card-head">
+                <div><h2>批次明细 · ${viewedSnap.at}</h2><div class="muted">来源文件：${viewedSnap.fileName}（支持与相邻批次做两次对比）</div></div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>货号</th><th>商品名称</th><th>该批次实物</th><th>该批次可用</th></tr></thead>
+                  <tbody>
+                    ${viewedSnap.rows.map(r => `
+                      <tr>
+                        <td class="mono"><strong>${r.code}</strong></td>
+                        <td>${getProd(r.code).name}</td>
+                        <td class="mono">${fmtNum(r.onHand)}</td>
+                        <td class="mono">${fmtNum(r.available)}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `}
+      `;
+
+      root.querySelectorAll(".section-tab").forEach(b => { b.onclick = () => { state.invTab = b.dataset.t; renderInventory(root); }; });
+      root.querySelectorAll("[data-sid]").forEach(b => { b.onclick = () => { state.selectedSnapId = b.dataset.sid; renderInventory(root); }; });
+
+      const doImport = (fileName) => {
+        const prev = state.domesticSnapshots[0];
+        const nextRows = [
+          { code: "LS101274", onHand: 22200, available: 21800 },
+          { code: "WM0012", onHand: 8600, available: 8600 },
+          { code: "WM0094", onHand: 20000, available: 19950 },
+          { code: "WM0134", onHand: 0, available: 0 }
+        ];
+        const newSnap = {
+          id: `snap-${Date.now()}`,
+          at: new Date().toISOString().slice(0, 10) + " " + new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+          fileName: fileName || "聚水潭国内库存_20261212.xlsx",
+          rows: nextRows
+        };
+        state.domesticSnapshots.unshift(newSnap);
+        state.selectedSnapId = newSnap.id;
+
+        // 生成变动通知推送至「经营总览（首页）」
+        const poMap = { LS101274: "PO-20261201-01", WM0012: "PO-20261204-02" };
+        state.homeAlerts = [];
+        nextRows.forEach(nr => {
+          const pr = prev.rows.find(x => x.code === nr.code);
+          const diff = pr ? nr.onHand - pr.onHand : 0;
+          if (diff !== 0) {
+            state.homeAlerts.push({ code: nr.code, from: pr.onHand, to: nr.onHand, diff, matchedPoId: diff > 0 ? (poMap[nr.code] || null) : null, reconciled: false, read: false });
+          }
+        });
+        showToast(`已导入 ${newSnap.fileName}：已存入历史快照，并向「经营总览（首页）」推送 ${state.homeAlerts.length} 条变动通知`);
+        renderAll();
+      };
+
+      const simBtn = root.querySelector("#simJstImport");
+      if (simBtn) simBtn.onclick = () => doImport("聚水潭国内库存_20261212.xlsx");
+      const realFile = root.querySelector("#realJstFile");
+      if (realFile) realFile.onchange = () => { if (realFile.files?.[0]) doImport(realFile.files[0].name); };
+    }
+
+    // ===== 3. 采购下单（下给明新 / 大胡，搜索选品，v1 不做出厂检验单） =====
+    function renderProcurement(root) {
+      let list = state.purchaseOrders.slice();
+      if (state.role === "buyer_mingxin") list = list.filter(p => p.assignee === "明新");
+      if (state.role === "buyer_dahu") list = list.filter(p => p.assignee === "大胡");
+
+      const filtered = list.filter(p => {
+        if (state.poFilter === "all") return true;
+        if (state.poFilter === "pending_inv") return p.invoiceStatus === "pending";
+        return p.status === state.poFilter;
+      });
+
+      const canCreate = state.role === "admin";
+      const canFill = state.role === "admin" || state.role === "buyer_mingxin" || state.role === "buyer_dahu";
+      const canInv = state.role === "admin" || state.role === "finance";
+
+      root.innerHTML = `
+        <div class="kpi-row">
+          <button class="kpi clickable ${state.poFilter === "all" ? "active" : ""}" data-f="all"><div class="kpi-label">全部采购单</div><div class="kpi-val">${list.length}</div></button>
+          <button class="kpi clickable ${state.poFilter === "wait_buyer" ? "active" : ""}" data-f="wait_buyer"><div class="kpi-label">待明新/大胡对接工厂</div><div class="kpi-val">${list.filter(p => p.status === "wait_buyer").length}</div></button>
+          <button class="kpi clickable danger ${state.poFilter === "overdue" ? "active" : ""}" data-f="overdue"><div class="kpi-label">已超期未到齐</div><div class="kpi-val">${list.filter(p => p.status === "overdue").length}</div></button>
+          <button class="kpi clickable warn ${state.poFilter === "due_soon" ? "active" : ""}" data-f="due_soon"><div class="kpi-label">临期（≤3天）</div><div class="kpi-val">${list.filter(p => p.status === "due_soon").length}</div></button>
+          <button class="kpi clickable warn ${state.poFilter === "pending_inv" ? "active" : ""}" data-f="pending_inv"><div class="kpi-label">待财务定开票</div><div class="kpi-val">${list.filter(p => p.invoiceStatus === "pending").length}</div></button>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>采购下单（指派给明新 / 大胡）</h2>
+              <div class="muted">商品数据统一取自 ICEOS 商品库（支持搜索选品）；由采购负责人回填工厂与交期；财务就地定开票（出厂检验单留待后续工厂直出）</div>
+            </div>
+            ${canCreate ? `<button class="btn primary" id="openNewPoBtn" type="button">+ 下采购单给明新/大胡</button>` : ""}
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>采购单号</th><th>指派人</th><th>对接工厂</th><th>商品（来自 ICEOS 商品库）</th><th>数量 / 已入库</th><th>单价 / 总额</th><th>预计交期</th><th>状态</th><th>财务开票</th><th>操作</th></tr>
+              </thead>
+              <tbody>
+                ${filtered.map(po => {
+                  const p = getProd(po.productCode);
+                  const [stTxt, stCls] = poStatusMeta(po.status);
+                  const [invTxt, invCls] = invMeta(po.invoiceStatus);
+                  return `
+                    <tr>
+                      <td class="mono"><strong>${po.id}</strong><div class="muted">${po.orderDate}</div></td>
+                      <td><span class="tag indigo">${po.assignee}</span></td>
+                      <td>${po.factoryName ? `<strong>${po.factoryName}</strong>` : `<span class="tag warn">待${po.assignee}回填</span>`}</td>
+                      <td><strong>${p.code}</strong> · ${p.name}<div class="muted">${p.spec} · 条码 ${p.barcode}</div></td>
+                      <td class="mono"><div>${fmtNum(po.qty)}</div><div class="muted">已入：${fmtNum(po.receivedQty)}</div></td>
+                      <td class="mono">${po.unitPrice ? `<div>¥${po.unitPrice.toFixed(2)}</div><div class="muted">¥${fmtNum((po.qty * po.unitPrice).toFixed(2))}</div>` : `<span class="muted">待填</span>`}</td>
+                      <td class="mono">${po.expectedDate || `<span class="muted">待填</span>`}</td>
+                      <td><span class="tag ${stCls}">${stTxt}</span></td>
+                      <td>
+                        ${canInv ? `
+                          <select class="role-select po-inv-sel" data-id="${po.id}" style="padding:3px 6px;font-size:12px;">
+                            <option value="pending" ${po.invoiceStatus === "pending" ? "selected" : ""}>待财务确认</option>
+                            <option value="need_invoice" ${po.invoiceStatus === "need_invoice" ? "selected" : ""}>需开票（未开）</option>
+                            <option value="invoiced" ${po.invoiceStatus === "invoiced" ? "selected" : ""}>已开票</option>
+                            <option value="no_invoice" ${po.invoiceStatus === "no_invoice" ? "selected" : ""}>不开票</option>
+                          </select>
+                        ` : `<span class="tag ${invCls}">${invTxt}</span>`}
+                      </td>
+                      <td>${canFill ? `<button class="btn sm po-fill-btn" data-id="${po.id}" type="button">${po.factoryName ? "更新工厂/交期" : "回填工厂与交期"}</button>` : `<span class="muted">—</span>`}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      root.querySelectorAll(".kpi.clickable").forEach(k => { k.onclick = () => { state.poFilter = k.dataset.f; renderProcurement(root); }; });
+      const newBtn = root.querySelector("#openNewPoBtn");
+      if (newBtn) newBtn.onclick = openNewPoModal;
+      root.querySelectorAll(".po-inv-sel").forEach(s => {
+        s.onchange = () => { const po = state.purchaseOrders.find(x => x.id === s.dataset.id); po.invoiceStatus = s.value; showToast(`已更新 ${po.id} 开票状态`); renderAll(); };
+      });
+      root.querySelectorAll(".po-fill-btn").forEach(b => {
+        b.onclick = () => openFillFactoryModal(state.purchaseOrders.find(x => x.id === b.dataset.id));
+      });
+    }
+
+    function openNewPoModal() {
+      const overlay = document.getElementById("overlayRoot");
+      let pickedCode = ICEOS_CATALOG[0].code;
+      overlay.innerHTML = `
+        <div class="backdrop center">
+          <div class="modal" style="width:min(780px,100%);">
+            <div class="card-head"><h2>下采购单给明新 / 大胡</h2><button class="btn sm" id="cm" type="button">关闭</button></div>
+            <form id="poForm" class="grid-2" style="gap:16px;">
+              <label class="field">指派采购负责人
+                <select name="assignee"><option value="明新">明新</option><option value="大胡">大胡</option></select>
+              </label>
+              <label class="field">需求数量（瓶/支）<input name="qty" type="number" value="10000" min="1" required /></label>
+              <div class="field full combo-wrap">
+                搜索并选择商品（数据来源：ICEOS 商品库，支持搜货号 / 品名 / 69条码）
+                <input id="poProdSearch" type="search" style="padding:9px 12px;font-size:14px;" placeholder="输入如 WM0012 / 爽肤水 / 69746749..." value="${pickedCode} · ${getProd(pickedCode).name}" autocomplete="off" />
+                <div id="poProdResults" class="combo-results" style="max-height:300px;" hidden></div>
+              </div>
+              <label class="field">财务开票
+                <select name="invoiceStatus"><option value="pending">待财务确认</option><option value="need_invoice">需开票</option><option value="no_invoice">不开票</option></select>
+              </label>
+              <label class="field">备注（选填）
+                <input name="remark" type="text" placeholder="给明新/大胡的采购说明" />
+              </label>
+              <div class="field full" style="flex-direction:row;justify-content:flex-end;gap:10px;margin-top:10px;">
+                <button class="btn" id="cm2" type="button">取消</button>
+                <button class="btn primary" type="submit">下达给采购负责人</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+      const close = () => { overlay.innerHTML = ""; };
+      document.getElementById("cm").onclick = close;
+      document.getElementById("cm2").onclick = close;
+
+      const inp = document.getElementById("poProdSearch");
+      const res = document.getElementById("poProdResults");
+      const showResults = (q) => {
+        const t = q.trim().toLowerCase();
+        const hits = ICEOS_CATALOG.filter(p => !t || [p.code, p.name, p.barcode, p.spec].some(v => v.toLowerCase().includes(t)));
+        res.innerHTML = hits.map(p => `
+          <button type="button" class="combo-opt" data-code="${p.code}">
+            <div><strong>${p.code}</strong> · ${p.name}<div class="muted">${p.spec} · 条码 ${p.barcode}</div></div>
+            <span class="tag gray">${p.pack}/箱</span>
+          </button>
+        `).join("") || `<div style="padding:10px;" class="muted">未找到匹配商品</div>`;
+        res.hidden = false;
+        res.querySelectorAll(".combo-opt").forEach(b => {
+          b.onclick = () => { pickedCode = b.dataset.code; inp.value = `${pickedCode} · ${getProd(pickedCode).name}`; res.hidden = true; };
+        });
+      };
+      inp.onfocus = () => showResults("");
+      inp.oninput = () => showResults(inp.value);
+
+      document.getElementById("poForm").onsubmit = (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const id = `PO-20261212-0${state.purchaseOrders.length + 1}`;
+        state.purchaseOrders.unshift({
+          id, assignee: fd.get("assignee"), factoryName: "", orderDate: "2026-12-12", expectedDate: "",
+          productCode: pickedCode, qty: Number(fd.get("qty")), receivedQty: 0, unitPrice: 0,
+          invoiceStatus: fd.get("invoiceStatus"), status: "wait_buyer"
+        });
+        close();
+        showToast(`已下达 ${id} 给 ${fd.get("assignee")}`);
+        renderAll();
+      };
+    }
+
+    function openFillFactoryModal(po) {
+      const p = getProd(po.productCode);
+      const overlay = document.getElementById("overlayRoot");
+      overlay.innerHTML = `
+        <div class="backdrop center">
+          <div class="modal" style="max-width:480px;">
+            <div class="card-head"><h2>${po.assignee} 回填工厂与交期 · ${po.id}</h2><button class="btn sm" id="cf" type="button">关闭</button></div>
+            <form id="ff" class="grid-2">
+              <label class="field full">对接工厂名称<input name="factoryName" type="text" value="${po.factoryName || "广州优美代工厂"}" required /></label>
+              <label class="field">采购单价 RMB<input name="unitPrice" type="number" step="0.01" value="${po.unitPrice || p.defaultPrice}" required /></label>
+              <label class="field">工厂预计交期<input name="expectedDate" type="date" value="${po.expectedDate || "2026-12-24"}" required /></label>
+              <div class="field full" style="flex-direction:row;justify-content:flex-end;gap:8px;">
+                <button class="btn" id="cf2" type="button">取消</button>
+                <button class="btn primary" type="submit">保存</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+      const close = () => { overlay.innerHTML = ""; };
+      document.getElementById("cf").onclick = close;
+      document.getElementById("cf2").onclick = close;
+      document.getElementById("ff").onsubmit = (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        po.factoryName = fd.get("factoryName"); po.unitPrice = Number(fd.get("unitPrice")); po.expectedDate = fd.get("expectedDate");
+        if (po.status === "wait_buyer") po.status = "producing";
+        close(); showToast(`已保存 ${po.id} 工厂与交期`); renderAll();
+      };
+    }
+
+    // ===== 4. 国内发货（深度对齐 D:\try one\order-workbench） =====
+    function renderDispatch(root) {
+      const isWh = state.role === "warehouse";
+      const isAdmin = state.role === "admin";
+      const tabs = isWh
+        ? [{ id: "warehouse", label: "仓库处理中", cnt: state.dispatches.filter(d => d.stage === "warehouse").length }, { id: "archived", label: "历史订单", cnt: state.dispatches.filter(d => d.stage === "archived").length }]
+        : [
+            { id: "new", label: "下单" },
+            { id: "pending", label: "待安排", cnt: state.dispatches.filter(d => d.stage === "pending").length },
+            { id: "warehouse", label: "仓库处理中", cnt: state.dispatches.filter(d => d.stage === "warehouse").length },
+            { id: "archived", label: "历史订单", cnt: state.dispatches.filter(d => d.stage === "archived").length },
+            { id: "routes", label: "货代与路线", cnt: ROUTES.length }
+          ];
+      if (!tabs.some(t => t.id === state.dispatchTab)) state.dispatchTab = tabs[0].id;
+
+      let html = "";
+      if (state.dispatchTab === "new") html = buildOrderWorkbenchNewForm();
+      else if (state.dispatchTab === "routes") html = buildRoutesTable();
+      else html = buildTicketWorkspace(state.dispatchTab, isAdmin, isWh);
+
+      root.innerHTML = `
+        <div class="section-tabs">
+          ${tabs.map(t => `<button type="button" class="section-tab ${state.dispatchTab === t.id ? "active" : ""}" data-dt="${t.id}">${t.label}${t.cnt !== undefined ? `<span class="tab-count">${t.cnt}</span>` : ""}</button>`).join("")}
+        </div>
+        ${html}
+      `;
+      root.querySelectorAll(".section-tab").forEach(b => { b.onclick = () => { state.dispatchTab = b.dataset.dt; renderDispatch(root); }; });
+      bindDispatchEvents(root);
+    }
+
+    // 4A. 下单页（完全还原 order-workbench：先国家 -> 揽收商/报关 -> 联动渠道 -> 货物类型 -> 实时箱唛预览 + 可搜索多选商品 + 自由改箱数×每箱件数）
+    function buildOrderWorkbenchNewForm() {
+      const d = state.draft;
+      const carriers = [...new Set(matchRoutes({ country: d.country }).map(r => r.carrier))];
+      const channels = [...new Set(matchRoutes({ country: d.country, carrier: d.carrier, clearance: d.clearance }).map(r => r.channel))];
+      const validChannels = channels.length ? channels : ["海运", "陆运", "空运"];
+      if (d.channel && !validChannels.includes(d.channel)) d.channel = validChannels[0] || "";
+      const matchedRoutes = matchRoutes({ country: d.country, carrier: d.carrier, clearance: d.clearance, channel: d.channel });
+      const previewMark = autoComposeMark(d);
+
+      const totBoxes = d.lines.reduce((s, l) => s + (Number(l.boxes) || 0), 0);
+      const totQty = d.lines.reduce((s, l) => s + lineOrderedQty(l), 0);
+
+      return `
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>发货要求</h2>
+              <div class="muted">先选目的国家，再按需选择揽收商、报关方式与渠道</div>
+            </div>
+          </div>
+          <div class="grid-3">
+            <label class="field">目的国家（必选）
+              <select id="d-country">
+                <option value="">请选择国家</option>
+                ${COUNTRIES.map(c => `<option value="${c}" ${d.country === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </label>
+            <label class="field">要求出库日期<input id="d-date" type="date" value="${d.date}" /></label>
+            <label class="field">紧急程度
+              <select id="d-urgency">${["正常", "加急", "可延后"].map(u => `<option value="${u}" ${d.urgency === u ? "selected" : ""}>${u}</option>`).join("")}</select>
+            </label>
+            <label class="field">头程揽收商
+              <select id="d-carrier" ${!d.country ? "disabled" : ""}>
+                <option value="">由物流安排 / 请选择</option>
+                ${carriers.map(c => `<option value="${c}" ${d.carrier === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </label>
+            <label class="field">报关方式
+              <select id="d-clearance">
+                <option value="">由物流安排</option>
+                ${["双清", "正报"].map(c => `<option value="${c}" ${d.clearance === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </label>
+            <label class="field">头程渠道
+              <select id="d-channel">
+                <option value="">选择头程渠道</option>
+                ${validChannels.map(c => `<option value="${c}" ${d.channel === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </label>
+            <label class="field">货物类型
+              <select id="d-cargo">${["普货", "敏货"].map(c => `<option value="${c}" ${d.cargo === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>商品明细（来自 ICEOS 商品库）</h2>
+              <div class="muted">默认带出商品库每箱件数，遇临时换箱可直接修改</div>
+            </div>
+            <button class="btn primary sm" id="openProductPickerBtn" type="button">＋ 搜索并选择商品</button>
+          </div>
+          ${!d.lines.length ? `<div class="muted" style="padding:20px;text-align:center;">请点击右上角「＋ 搜索并选择商品」添加本票商品</div>` : `
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>商品（ICEOS 货号 & 条码）</th><th>箱数 × 每箱件数（可改）</th><th>下单总件数</th><th>贴标说明</th><th>备注</th><th></th></tr></thead>
+                <tbody>
+                  ${d.lines.map((l, i) => {
+                    const p = getProd(l.code);
+                    return `
+                      <tr>
+                        <td><strong>${p.code}</strong> · ${p.name}<div class="muted">${p.spec} · 条码 ${p.barcode}</div></td>
+                        <td>
+                          <div class="pack-pair">
+                            <input type="number" min="1" class="draft-line-inp" data-idx="${i}" data-k="boxes" value="${l.boxes}" title="箱数" />
+                            <span>×</span>
+                            <input type="number" min="1" class="draft-line-inp" data-idx="${i}" data-k="pack" value="${l.pack}" title="每箱件数（可改）" />
+                          </div>
+                        </td>
+                        <td class="mono"><strong>${fmtNum(lineOrderedQty(l))} 件</strong></td>
+                        <td><input class="inline-text draft-line-inp" data-idx="${i}" data-k="label" value="${l.label}" /></td>
+                        <td><input class="inline-text draft-line-inp" data-idx="${i}" data-k="special_note" value="${l.special_note}" /></td>
+                        <td><button class="btn sm danger draft-del-line" data-idx="${i}" type="button">移除</button></td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          `}
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--ice-line);">
+            <div><strong class="mono">${d.lines.length} 款商品 · ${fmtNum(totBoxes)} 箱 · ${fmtNum(totQty)} 件</strong><div class="muted">提交后进入「待安排」，可继续补传箱唛、产品标签、额外箱唛或编辑任意字段</div></div>
+            <button class="btn primary" id="submitDraftOrderBtn" type="button">提交订单（进入待安排）</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 4B. 待安排 / 仓库处理中 / 历史订单（整票全部可编辑 + 真实文件上传 + 票内搜索加款/删款 + 修改标注与回档）
+    function buildTicketWorkspace(stage, isAdmin, isWh) {
+      const list = state.dispatches.filter(d => d.stage === stage);
+      if (!list.length) return `<div class="card"><div class="muted" style="padding:20px;text-align:center;">当前阶段暂无出货单</div></div>`;
+      const ticket = list.find(d => d.id === state.selectedTicketId) || list[0];
+      state.selectedTicketId = ticket.id;
+
+      const editable = isAdmin && stage !== "archived";
+      const whEditable = (isWh || isAdmin) && stage === "warehouse";
+      const hasUnack = stage === "warehouse" && ticket.currentVersion > ticket.warehouseAckVersion;
+      const latestRev = ticket.revisions[ticket.revisions.length - 1];
+
+      const carriers = [...new Set([...matchRoutes({ country: ticket.country }).map(r => r.carrier), ticket.carrier].filter(Boolean))];
+      const channels = [...new Set([...matchRoutes({ country: ticket.country, carrier: ticket.carrier, clearance: ticket.clearance }).map(r => r.channel), ticket.channel, "海运", "陆运", "空运"].filter(Boolean))];
+      const sites = [...new Set([...matchRoutes({ country: ticket.country, carrier: ticket.carrier, clearance: ticket.clearance, channel: ticket.channel }).map(r => r.site), ticket.site].filter(Boolean))];
+
+      let totBoxes = 0, totQty = 0, totCbm = 0, totKg = 0;
+      ticket.items.forEach(it => {
+        const p = getProd(it.code);
+        const vol = (p.boxL * p.boxW * p.boxH) / 1e6;
+        totBoxes += Number(it.boxes) || 0;
+        totQty += lineOrderedQty(it);
+        totCbm += (Number(it.boxes) || 0) * vol;
+        totKg += (Number(it.boxes) || 0) * p.boxKg;
+      });
+
+      return `
+        <div class="split-layout">
+          <aside class="ticket-list">
+            ${list.map(d => {
+              const chg = d.stage === "warehouse" && d.currentVersion > d.warehouseAckVersion;
+              return `
+                <button type="button" class="ticket-item ${d.id === ticket.id ? "active" : ""}" data-tid="${d.id}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong class="mono">${d.ticketNo}</strong>
+                    <span class="tag gray">v${d.currentVersion}</span>
+                  </div>
+                  <div class="muted" style="margin-top:4px;">${d.country} · ${d.clearance || "—"} · ${d.channel} · ${d.carrier}</div>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
+                    ${d.urgency === "加急" ? `<span class="tag danger">加急</span>` : ""}
+                    ${chg ? `<span class="tag warn">有修改未确认</span>` : ""}
+                    <span class="muted">${d.items.length} 款 · ${d.planDate}</span>
+                  </div>
+                </button>
+              `;
+            }).join("")}
+          </aside>
+
+          <div>
+            ${hasUnack ? `
+              <div class="banner warn">
+                <div>
+                  <strong>修改提醒：本票自仓库上次确认（v${ticket.warehouseAckVersion}）后已更新至 v${ticket.currentVersion}</strong>
+                  <div class="muted" style="color:var(--ice-warn);margin-top:2px;">${latestRev.actor} 于 ${latestRev.at}：${latestRev.summary}</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;">
+                    ${latestRev.diffs.map(df => `<span class="diff-chip"><strong>${df.target}：</strong><span class="diff-old">${df.oldVal}</span> → <span class="diff-new">${df.newVal}</span></span>`).join("")}
+                  </div>
+                </div>
+                <button class="btn primary sm" id="ackBtn" type="button">仓库确认：已知悉本次修改</button>
+              </div>
+            ` : ""}
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="mono" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    ${ticket.ticketNo}
+                    <span class="tag gray">v${ticket.currentVersion}</span>
+                    ${ticket.urgency === "加急" ? `<span class="tag danger">加急</span>` : ""}
+                    <span class="tag indigo">${stage === "pending" ? "待安排（全字段可编辑）" : stage === "warehouse" ? "仓库处理中" : "历史已归档"}</span>
+                  </h2>
+                  <div class="muted">合计：${ticket.items.length} 款 · ${fmtNum(totBoxes)} 箱 · ${fmtNum(totQty)} 件 · ${totCbm.toFixed(2)} m³ · ${fmtNum(totKg.toFixed(1))} kg</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  ${editable ? `<button class="btn primary sm" id="saveTicketEditsBtn" type="button">保存全部修改${stage === "warehouse" ? "（生成新版提醒仓库）" : ""}</button>` : ""}
+                  ${isAdmin && stage === "pending" ? `<button class="btn sm" id="sendToWhBtn" type="button">下发给昕兰仓 →</button>` : ""}
+                  ${isAdmin && stage === "warehouse" ? `<button class="btn sm" id="retPendingBtn" type="button">退回待安排</button>` : ""}
+                  <button class="btn sm warn" id="histBtn" type="button">历史版本 / 一键回档（${ticket.revisions.length}）</button>
+                </div>
+              </div>
+
+              <!-- 1. 路线与交仓安排（待安排/处理中均可直接编辑，按国家→报关/渠道→入仓点联动） -->
+              <div class="info-box" style="margin-bottom:14px;">
+                <h3>物流安排与交仓地址（${editable ? "可直接修改并联动路线" : "只读"}）</h3>
+                <div class="grid-4">
+                  <label class="field">目的国家
+                    <select id="t-country" ${!editable ? "disabled" : ""}>${COUNTRIES.map(c => `<option value="${c}" ${ticket.country === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+                  </label>
+                  <label class="field">要求出库日期<input id="t-date" type="date" value="${ticket.planDate}" ${!editable ? "disabled" : ""} /></label>
+                  <label class="field">紧急程度
+                    <select id="t-urgency" ${!editable ? "disabled" : ""}>${["正常", "加急", "可延后"].map(u => `<option value="${u}" ${ticket.urgency === u ? "selected" : ""}>${u}</option>`).join("")}</select>
+                  </label>
+                  <label class="field">货物类型
+                    <select id="t-cargo" ${!editable ? "disabled" : ""}>${["普货", "敏货"].map(u => `<option value="${u}" ${ticket.cargo === u ? "selected" : ""}>${u}</option>`).join("")}</select>
+                  </label>
+                  <label class="field">头程揽收商
+                    <select id="t-carrier" ${!editable ? "disabled" : ""}>${carriers.map(c => `<option value="${c}" ${ticket.carrier === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+                  </label>
+                  <label class="field">报关方式
+                    <select id="t-clearance" ${!editable ? "disabled" : ""}>${["双清", "正报"].map(c => `<option value="${c}" ${ticket.clearance === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+                  </label>
+                  <label class="field">头程渠道
+                    <select id="t-channel" ${!editable ? "disabled" : ""}>${channels.map(c => `<option value="${c}" ${ticket.channel === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+                  </label>
+                  <label class="field">入仓点（自动联动）
+                    <select id="t-site" ${!editable ? "disabled" : ""}>${sites.map(s => `<option value="${s}" ${ticket.site === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+                  </label>
+                  <label class="field" style="grid-column:span 3;">完整入仓地址<textarea id="t-address" rows="2" ${!editable ? "disabled" : ""}>${ticket.address}</textarea></label>
+                  <label class="field">海外仓服务商<input id="t-overseasWh" type="text" value="${ticket.overseasWh}" ${!editable ? "disabled" : ""} /></label>
+                </div>
+              </div>
+
+              <!-- 2. 箱唛与标识区（2×2：头程箱唛 / 海外仓箱唛 / 产品标签 / 额外箱唛） -->
+              <div class="grid-2" style="margin-bottom:14px;">
+                <div class="mark-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong style="color:var(--ice-indigo-dark);">头程物流箱唛（文字 + 文件）</strong>
+                    <div style="display:flex;gap:6px;">
+                      ${editable ? `<button class="btn sm" id="genHeadMarkBtn" type="button">按路线生成</button>` : ""}
+                      ${editable ? `<label class="file-pick">＋ 上传文件<input type="file" id="uploadHeadMark" multiple accept=".pdf,image/*" /></label>` : ""}
+                    </div>
+                  </div>
+                  <textarea id="t-headMarkText" rows="2" style="border:1px solid var(--ice-line-strong);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:13px;" ${!editable ? "disabled" : ""} placeholder="输入或按路线生成文字箱唛">${ticket.headMarkText}</textarea>
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    ${ticket.headMarkFiles.map((f, i) => `
+                      <div class="file-row">
+                        <span>📄 <strong>${f.name}</strong> <span class="muted">${f.size || ""}</span></span>
+                        <div style="display:flex;gap:5px;">
+                          <button class="btn sm primary prev-mark" data-title="头程物流箱唛" data-file="${f.name}" data-text="${ticket.headMarkText}" type="button">下载/打印</button>
+                          ${editable ? `<button class="btn sm danger rm-mark-file" data-grp="headMarkFiles" data-i="${i}" type="button">移除</button>` : ""}
+                        </div>
+                      </div>
+                    `).join("") || `<div class="muted">暂无头程箱唛附件（支持 PDF / 图片）</div>`}
+                  </div>
+                  ${ticket.headMarkText ? `<div><button class="btn sm copy-mark" data-text="${ticket.headMarkText}" type="button">复制文字</button> <button class="btn sm prev-mark" data-title="头程文字箱唛" data-file="" data-text="${ticket.headMarkText}" type="button">打印文字唛头</button></div>` : ""}
+                </div>
+
+                <div class="mark-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong style="color:var(--ice-indigo-dark);">海外仓箱唛（文字 + 文件）</strong>
+                    ${editable ? `<label class="file-pick">＋ 上传文件<input type="file" id="uploadOvMark" multiple accept=".pdf,image/*" /></label>` : ""}
+                  </div>
+                  <textarea id="t-ovMarkText" rows="2" style="border:1px solid var(--ice-line-strong);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:13px;" ${!editable ? "disabled" : ""} placeholder="输入海外仓文字箱唛">${ticket.overseasMarkText}</textarea>
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    ${ticket.overseasMarkFiles.map((f, i) => `
+                      <div class="file-row">
+                        <span>📄 <strong>${f.name}</strong> <span class="muted">${f.size || ""}</span></span>
+                        <div style="display:flex;gap:5px;">
+                          <button class="btn sm primary prev-mark" data-title="海外仓箱唛" data-file="${f.name}" data-text="${ticket.overseasMarkText}" type="button">下载/打印</button>
+                          ${editable ? `<button class="btn sm danger rm-mark-file" data-grp="overseasMarkFiles" data-i="${i}" type="button">移除</button>` : ""}
+                        </div>
+                      </div>
+                    `).join("") || `<div class="muted">暂无海外仓箱唛附件（支持 PDF / 图片）</div>`}
+                  </div>
+                  ${ticket.overseasMarkText ? `<div><button class="btn sm copy-mark" data-text="${ticket.overseasMarkText}" type="button">复制文字</button> <button class="btn sm prev-mark" data-title="海外仓文字箱唛" data-file="" data-text="${ticket.overseasMarkText}" type="button">打印文字唛头</button></div>` : ""}
+                </div>
+
+                <div class="mark-card" style="background:#f6fbf8;border-color:#98cfb4;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong style="color:var(--ice-success);">产品标签（各市场额外贴标）</strong>
+                    ${editable ? `<label class="file-pick">＋ 上传产品标签<input type="file" id="uploadProdLabel" multiple accept=".pdf,image/*" /></label>` : ""}
+                  </div>
+                  <input id="t-prodLabelNote" type="text" class="inline-text" value="${ticket.productLabelNote || ""}" ${!editable ? "disabled" : ""} placeholder="如：越南市场需贴越语合规标 / 泰国标" />
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    ${(ticket.productLabelFiles || []).map((f, i) => `
+                      <div class="file-row">
+                        <span>🏷 <strong>${f.name}</strong> <span class="muted">${f.size || ""}</span></span>
+                        <div style="display:flex;gap:5px;">
+                          <button class="btn sm primary prev-mark" data-title="产品标签" data-file="${f.name}" data-text="${ticket.productLabelNote || ""}" type="button">下载/打印</button>
+                          ${editable ? `<button class="btn sm danger rm-mark-file" data-grp="productLabelFiles" data-i="${i}" type="button">移除</button>` : ""}
+                        </div>
+                      </div>
+                    `).join("") || `<div class="muted">暂无额外产品标签文件</div>`}
+                  </div>
+                </div>
+
+                <div class="mark-card" style="background:#fffaf2;border-color:#ebbf78;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong style="color:var(--ice-warn);">额外箱唛（危险品标识 / 易碎标等）</strong>
+                    ${editable ? `<label class="file-pick">＋ 上传额外箱唛<input type="file" id="uploadExtraMark" multiple accept=".pdf,image/*" /></label>` : ""}
+                  </div>
+                  <input id="t-extraMarkNote" type="text" class="inline-text" value="${ticket.extraMarkNote || ""}" ${!editable ? "disabled" : ""} placeholder="如：外箱四面贴危险品标识 / 向上防潮标" />
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    ${(ticket.extraMarkFiles || []).map((f, i) => `
+                      <div class="file-row">
+                        <span>⚠️ <strong>${f.name}</strong> <span class="muted">${f.size || ""}</span></span>
+                        <div style="display:flex;gap:5px;">
+                          <button class="btn sm primary prev-mark" data-title="额外箱唛 / 警示标识" data-file="${f.name}" data-text="${ticket.extraMarkNote || ""}" type="button">下载/打印</button>
+                          ${editable ? `<button class="btn sm danger rm-mark-file" data-grp="extraMarkFiles" data-i="${i}" type="button">移除</button>` : ""}
+                        </div>
+                      </div>
+                    `).join("") || `<div class="muted">暂无额外箱唛文件（危险品标识等可在此上传）</div>`}
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3. 商品明细（可当场改箱数、改每箱件数、手填尾箱实发、增删款） -->
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+                <strong>商品明细（每箱件数可临时手改；支持票内搜索加款 / 删款）</strong>
+                ${editable ? `
+                  <div class="combo-wrap" style="width:300px;">
+                    <input id="ticketAddSearch" type="search" class="inline-text" placeholder="＋ 搜索货号/品名/条码再加一款到本票..." autocomplete="off" />
+                    <div id="ticketAddResults" class="combo-results" hidden></div>
+                  </div>
+                ` : ""}
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>货号 & 条码 & 品名</th>
+                      <th>箱数 × 每箱件数（可改）</th>
+                      <th>要求件数</th>
+                      <th>贴标 / 备注</th>
+                      <th>尾箱手填实发（选填）</th>
+                      <th>实发 / 差异</th>
+                      ${editable ? `<th></th>` : ""}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${ticket.items.map((it, idx) => {
+                      const p = getProd(it.code);
+                      const req = lineOrderedQty(it);
+                      const act = lineActualQty(it);
+                      const diff = act - req;
+                      const vol = ((p.boxL * p.boxW * p.boxH) / 1e6 * (Number(it.boxes) || 0)).toFixed(2);
+                      return `
+                        <tr>
+                          <td>
+                            <strong>${p.code}</strong> · ${p.name}
+                            <div class="muted">${p.spec} · 条码 ${p.barcode} · ${vol} m³</div>
+                          </td>
+                          <td>
+                            <div class="pack-pair">
+                              <input type="number" min="0" class="t-line-inp" data-idx="${idx}" data-k="boxes" value="${it.boxes}" ${!(editable || whEditable) ? "disabled" : ""} />
+                              <span>×</span>
+                              <input type="number" min="1" class="t-line-inp" data-idx="${idx}" data-k="pack" value="${it.pack}" ${!(editable || whEditable) ? "disabled" : ""} />
+                            </div>
+                          </td>
+                          <td class="mono"><strong>${fmtNum(req)}</strong></td>
+                          <td>
+                            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                              <input class="inline-text t-line-inp" style="width:96px;" data-idx="${idx}" data-k="label" value="${it.label}" placeholder="贴标" ${!editable ? "disabled" : ""} />
+                              <input class="inline-text t-line-inp" style="width:120px;" data-idx="${idx}" data-k="note" value="${it.note || ""}" placeholder="备注" ${!editable ? "disabled" : ""} />
+                            </div>
+                          </td>
+                          <td><input type="number" min="0" class="inline-input t-line-inp" data-idx="${idx}" data-k="actualOverride" value="${it.actualOverride}" placeholder="整箱留空" ${!whEditable ? "disabled" : ""} /></td>
+                          <td class="mono">
+                            <div>${fmtNum(act)}</div>
+                            ${diff === 0 ? `<span class="tag green">差 0</span>` : `<span class="tag danger">${diff > 0 ? "+" : ""}${diff}</span>`}
+                          </td>
+                          ${editable ? `<td><button class="btn sm danger t-del-line" data-idx="${idx}" type="button">删除</button></td>` : ""}
+                        </tr>
+                      `;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- 4. 运单与仓库回填区 -->
+              ${stage !== "pending" ? `
+                <div class="info-box" style="margin-top:14px;background:#f5f7ff;border-color:#ccd5f7;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <h3 style="margin:0;">运单信息与仓库出库回填（昕兰仓）</h3>
+                    ${whEditable ? `<label class="file-pick">＋ 上传送货单图片<input type="file" id="uploadDeliveryFile" accept="image/*" multiple /></label>` : ""}
+                  </div>
+                  <div class="grid-4" style="align-items:end;">
+                    <label class="field">车牌号<input id="t-plate" type="text" value="${ticket.plateNo}" placeholder="粤ACU0688" ${!whEditable ? "disabled" : ""} /></label>
+                    <label class="field">板数<input id="t-pallets" type="text" value="${ticket.pallets}" placeholder="5" ${!whEditable ? "disabled" : ""} /></label>
+                    <label class="field">采购入库单号<input id="t-poIn" type="text" value="${ticket.purchaseInboundNo}" ${!whEditable ? "disabled" : ""} /></label>
+                    <label class="field">物流单号<input id="t-logNo" type="text" value="${ticket.logisticsNo}" ${!whEditable ? "disabled" : ""} /></label>
+                    <label class="field">实际出库日期<input id="t-shipDate" type="date" value="${ticket.actualShipDate || "2026-12-12"}" ${!whEditable ? "disabled" : ""} /></label>
+                    <div class="field" style="grid-column:span 2;">
+                      送货单附件
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:4px;">
+                        ${ticket.deliveryFiles.map(f => `<span class="tag indigo">🖼 ${f.name}</span>`).join("") || `<span class="muted">暂无送货单图片</span>`}
+                      </div>
+                    </div>
+                    <div>
+                      ${stage === "archived"
+                        ? `<span class="tag green" style="padding:7px 12px;">已归档 · 已同步物流在途</span>`
+                        : `<button class="btn primary" id="archiveShipBtn" type="button" style="width:100%;justify-content:center;">确认出库并同步至物流在途</button>`}
+                    </div>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildRoutesTable() {
+      return `
+        <div class="card">
+          <div class="card-head"><div><h2>货代与路线目录（对齐 order-workbench）</h2><div class="muted">配置国家、头程揽收商、报关方式、渠道、入仓点、入仓地址及文字箱唛规则</div></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>目的国家</th><th>头程揽收商</th><th>报关 / 渠道</th><th>入仓点 / 地址</th><th>文字箱唛规则</th></tr></thead>
+              <tbody>
+                ${ROUTES.map(r => `
+                  <tr>
+                    <td><strong>${r.country}</strong></td>
+                    <td><strong>${r.carrier}</strong></td>
+                    <td>${r.clearance} · ${r.channel}</td>
+                    <td><strong>${r.site}</strong><div class="muted" style="white-space:pre-wrap;max-width:340px;">${r.address}</div></td>
+                    <td class="mono">${r.markMode === "best_serial" ? `百世正报规则 (${r.markCode}...)` : r.markMode === "best_cargo" ? `百世双清特/普规则 (${r.markCode}...)` : r.markText ? r.markText : `<span class="muted">上传 PDF 箱唛</span>`}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindDispatchEvents(root) {
+      // === 下单页事件 ===
+      if (state.dispatchTab === "new") {
+        const d = state.draft;
+        const bindSel = (id, key, resetKids) => {
+          const el = root.querySelector("#" + id);
+          if (!el) return;
+          el.onchange = () => {
+            d[key] = el.value;
+            if (resetKids) {
+              const cs = [...new Set(matchRoutes({ country: d.country }).map(r => r.carrier))];
+              if (!cs.includes(d.carrier)) d.carrier = cs[0] || "";
+            }
+            renderDispatch(root);
+          };
+        };
+        bindSel("d-country", "country", true);
+        bindSel("d-date", "date");
+        bindSel("d-urgency", "urgency");
+        bindSel("d-carrier", "carrier");
+        bindSel("d-clearance", "clearance");
+        bindSel("d-channel", "channel");
+        bindSel("d-cargo", "cargo");
+        const noteEl = root.querySelector("#d-note");
+        if (noteEl) noteEl.oninput = () => { d.note = noteEl.value; };
+
+        root.querySelectorAll(".draft-line-inp").forEach(inp => {
+          inp.onchange = () => {
+            const idx = Number(inp.dataset.idx), k = inp.dataset.k;
+            d.lines[idx][k] = (k === "boxes" || k === "pack") ? Math.max(1, Number(inp.value) || 1) : inp.value;
+            renderDispatch(root);
+          };
+        });
+        root.querySelectorAll(".draft-del-line").forEach(b => {
+          b.onclick = () => { d.lines.splice(Number(b.dataset.idx), 1); renderDispatch(root); };
+        });
+
+        root.querySelector("#openProductPickerBtn").onclick = () => openMultiProductPicker(d.lines, () => renderDispatch(root));
+
+        root.querySelector("#submitDraftOrderBtn").onclick = () => {
+          if (!d.country) return showToast("请先选择目的国家");
+          if (!d.lines.length) return showToast("请至少选择一款商品");
+          const matched = matchRoutes({ country: d.country, carrier: d.carrier, clearance: d.clearance, channel: d.channel })[0] || {};
+          const id = `disp-${Date.now()}`;
+          const prefix = { 越南: "VN", 菲律宾: "PH", 马来西亚: "MY", 泰国: "TH" }[d.country] || "ICE";
+          const tNo = `${prefix}20261212-00${state.dispatches.length + 1}`;
+          const items = d.lines.map(l => ({ code: l.code, boxes: l.boxes, pack: l.pack, actualOverride: "", label: l.label || "无", note: l.special_note || "无" }));
+          const mark = autoComposeMark(d);
+          state.dispatches.unshift({
+            id, ticketNo: tNo, stage: "pending", planDate: d.date,
+            country: d.country, carrier: d.carrier || matched.carrier || "待物流安排",
+            clearance: d.clearance || matched.clearance || "双清", channel: d.channel || matched.channel || "海运",
+            cargo: d.cargo, site: matched.site || "", address: matched.address || "",
+            overseasWh: matched.overseasWh || "", inboundSys: matched.inboundSys || "Bigseller",
+            purchaseInboundNo: "", logisticsNo: "", urgency: d.urgency,
+            headMarkText: mark, headMarkFiles: [], overseasMarkText: "", overseasMarkFiles: [],
+            productLabelNote: "", productLabelFiles: [], extraMarkNote: "", extraMarkFiles: [],
+            deliveryFiles: [],
+            plateNo: "", pallets: "", actualShipDate: "", syncedToInTransit: false, currentVersion: 1, warehouseAckVersion: 1, items,
+            revisions: [{ version: 1, at: "刚刚", actor: "运营 · 管理员", summary: "创建出货单（进入待安排）", diffs: [], snapshot: null }]
+          });
+          state.selectedTicketId = id;
+          state.dispatchTab = "pending";
+          showToast(`已创建出货单 ${tNo}（进入待安排），可继续补传箱唛 PDF 或调整任意字段`);
+          renderAll();
+        };
+        return;
+      }
+
+      // === 待安排 / 仓库处理中 / 历史订单事件 ===
+      const ticket = state.dispatches.find(d => d.id === state.selectedTicketId);
+      if (!ticket) return;
+
+      root.querySelectorAll(".ticket-item").forEach(b => { b.onclick = () => { state.selectedTicketId = b.dataset.tid; renderDispatch(root); }; });
+
+      const ackBtn = root.querySelector("#ackBtn");
+      if (ackBtn) ackBtn.onclick = () => { ticket.warehouseAckVersion = ticket.currentVersion; showToast(`仓库已确认 v${ticket.currentVersion} 修改`); renderAll(); };
+
+      const sendWh = root.querySelector("#sendToWhBtn");
+      if (sendWh) sendWh.onclick = () => {
+        ticket.stage = "warehouse";
+        ticket.revisions[ticket.revisions.length - 1].snapshot = snapshotOf(ticket);
+        state.dispatchTab = "warehouse";
+        showToast(`${ticket.ticketNo} 已下发给广州昕兰仓`);
+        renderAll();
+      };
+      const retP = root.querySelector("#retPendingBtn");
+      if (retP) retP.onclick = () => { ticket.stage = "pending"; state.dispatchTab = "pending"; showToast(`${ticket.ticketNo} 已退回待安排`); renderAll(); };
+
+      // 实时联动路线与入仓点/地址
+      const syncRouteSelects = (changedField) => {
+        const c = root.querySelector("#t-country")?.value;
+        const cr = root.querySelector("#t-carrier")?.value;
+        const cl = root.querySelector("#t-clearance")?.value;
+        const ch = root.querySelector("#t-channel")?.value;
+        const si = root.querySelector("#t-site")?.value;
+        ticket.country = c; ticket.carrier = cr; ticket.clearance = cl; ticket.channel = ch; ticket.site = si;
+        const m = matchRoutes({ country: c, carrier: cr, clearance: cl, channel: ch });
+        const picked = (changedField === "site" ? m.find(x => x.site === si) : m[0]) || matchRoutes({ country: c })[0];
+        if (picked && changedField !== "keep") {
+          if (changedField === "country") { ticket.carrier = picked.carrier; ticket.clearance = picked.clearance; ticket.channel = picked.channel; }
+          ticket.site = picked.site; ticket.address = picked.address; ticket.overseasWh = picked.overseasWh;
+        }
+        renderDispatch(root);
+      };
+      ["country", "carrier", "clearance", "channel", "site"].forEach(k => {
+        const el = root.querySelector("#t-" + k);
+        if (el) el.onchange = () => syncRouteSelects(k);
+      });
+
+      const genMark = root.querySelector("#genHeadMarkBtn");
+      if (genMark) genMark.onclick = () => {
+        const m = autoComposeMark(ticket);
+        if (!m) return showToast("当前路线未配置自动文字箱唛规则，请直接上传 PDF 或手填");
+        ticket.headMarkText = m;
+        renderDispatch(root);
+        showToast(`已按路线生成文字箱唛：${m}`);
+      };
+
+      // 真实文件上传：头程箱唛、海外仓箱唛、送货单
+      const bindFileUpload = (id, targetKey, label) => {
+        const el = root.querySelector("#" + id);
+        if (!el) return;
+        el.onchange = () => {
+          Array.from(el.files || []).forEach(f => {
+            ticket[targetKey].push({ name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB` });
+          });
+          el.value = "";
+          showToast(`已添加${label}附件`);
+          renderDispatch(root);
+        };
+      };
+      bindFileUpload("uploadHeadMark", "headMarkFiles", "头程箱唛");
+      bindFileUpload("uploadOvMark", "overseasMarkFiles", "海外仓箱唛");
+      bindFileUpload("uploadProdLabel", "productLabelFiles", "产品标签");
+      bindFileUpload("uploadExtraMark", "extraMarkFiles", "额外箱唛");
+      bindFileUpload("uploadDeliveryFile", "deliveryFiles", "送货单");
+
+      root.querySelectorAll(".rm-mark-file").forEach(b => {
+        b.onclick = () => { ticket[b.dataset.grp].splice(Number(b.dataset.i), 1); renderDispatch(root); };
+      });
+
+      // 票内明细修改（箱数、每箱件数、尾箱手填实发、贴标、装袋、备注）
+      root.querySelectorAll(".t-line-inp").forEach(inp => {
+        inp.onchange = () => {
+          const it = ticket.items[Number(inp.dataset.idx)], k = inp.dataset.k;
+          if (k === "boxes" || k === "pack") it[k] = Math.max(0, Number(inp.value) || 0);
+          else it[k] = inp.value;
+          renderDispatch(root);
+        };
+      });
+      root.querySelectorAll(".t-del-line").forEach(b => {
+        b.onclick = () => {
+          if (ticket.items.length <= 1) return showToast("至少保留一款商品");
+          ticket.items.splice(Number(b.dataset.idx), 1); renderDispatch(root);
+        };
+      });
+
+      // 票内实时搜索「再加一款」
+      const addInp = root.querySelector("#ticketAddSearch");
+      const addRes = root.querySelector("#ticketAddResults");
+      if (addInp && addRes) {
+        const showAdd = (q) => {
+          const t = q.trim().toLowerCase();
+          const avail = ICEOS_CATALOG.filter(p => !ticket.items.some(it => it.code === p.code) && (!t || [p.code, p.name, p.barcode, p.spec].some(v => v.toLowerCase().includes(t))));
+          addRes.innerHTML = avail.map(p => `
+            <button type="button" class="combo-opt" data-code="${p.code}">
+              <div><strong>${p.code}</strong> · ${p.name}<div class="muted">${p.spec} · ${p.pack}/箱</div></div>
+              <span class="tag indigo">＋ 加入</span>
+            </button>
+          `).join("") || `<div style="padding:10px;" class="muted">无更多可加商品</div>`;
+          addRes.hidden = false;
+          addRes.querySelectorAll(".combo-opt").forEach(b => {
+            b.onclick = () => {
+              const p = getProd(b.dataset.code);
+              ticket.items.push({ code: p.code, boxes: 1, pack: p.pack, actualOverride: "", label: "无", note: "无" });
+              addRes.hidden = true;
+              showToast(`已将 ${p.code} 加入本票`);
+              renderDispatch(root);
+            };
+          });
+        };
+        addInp.onfocus = () => showAdd("");
+        addInp.oninput = () => showAdd(addInp.value);
+      }
+
+      // 保存全部修改（待安排直接存；仓库处理中生成新版并触发修改高亮标注！）
+      const saveBtn = root.querySelector("#saveTicketEditsBtn");
+      if (saveBtn) saveBtn.onclick = () => {
+        ticket.planDate = root.querySelector("#t-date").value;
+        ticket.urgency = root.querySelector("#t-urgency").value;
+        ticket.cargo = root.querySelector("#t-cargo").value;
+        ticket.address = root.querySelector("#t-address").value;
+        ticket.overseasWh = root.querySelector("#t-overseasWh").value;
+        ticket.headMarkText = root.querySelector("#t-headMarkText").value;
+        ticket.overseasMarkText = root.querySelector("#t-ovMarkText").value;
+        ticket.productLabelNote = root.querySelector("#t-prodLabelNote").value;
+        ticket.extraMarkNote = root.querySelector("#t-extraMarkNote").value;
+
+        if (ticket.stage === "warehouse") {
+          ticket.currentVersion += 1;
+          ticket.revisions.push({
+            version: ticket.currentVersion,
+            at: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+            actor: "运营 · 管理员",
+            summary: "更新本票出货明细/路线/箱唛与标签",
+            diffs: [{ target: "整票更新", oldVal: `v${ticket.currentVersion - 1}`, newVal: `v${ticket.currentVersion}（含最新明细、箱唛与标签）` }],
+            snapshot: snapshotOf(ticket)
+          });
+          showToast(`已保存为 v${ticket.currentVersion}，仓库端将高亮收到修改提醒`);
+        } else {
+          showToast(`已保存待安排票据 ${ticket.ticketNo} 的全部修改`);
+        }
+        renderAll();
+      };
+
+      // 确认出库归档 -> 直接同步到「物流在途」
+      const archBtn = root.querySelector("#archiveShipBtn");
+      if (archBtn) archBtn.onclick = () => {
+        ticket.plateNo = root.querySelector("#t-plate").value.trim() || "粤A88888";
+        ticket.pallets = root.querySelector("#t-pallets").value.trim() || "5";
+        ticket.purchaseInboundNo = root.querySelector("#t-poIn").value.trim();
+        ticket.logisticsNo = root.querySelector("#t-logNo").value.trim() || `LOG${Date.now().toString().slice(-8)}`;
+        ticket.actualShipDate = root.querySelector("#t-shipDate").value || "2026-12-12";
+        ticket.stage = "archived";
+        ticket.syncedToInTransit = true;
+        ticket.warehouseAckVersion = ticket.currentVersion;
+        if (!state.inTransitShipments.some(s => s.ticketNo === ticket.ticketNo)) {
+          state.inTransitShipments.unshift({
+            ticketNo: ticket.ticketNo,
+            source: "国内发货自动同步",
+            country: ticket.country,
+            carrier: ticket.carrier,
+            channel: ticket.channel,
+            clearance: ticket.clearance,
+            shipDate: ticket.actualShipDate,
+            logisticsNo: ticket.logisticsNo,
+            overseasWh: ticket.overseasWh,
+            status: "运输在途",
+            items: ticket.items.map(it => ({ code: it.code, qty: lineActualQty(it) })),
+            isNew: true
+          });
+        }
+        state.dispatchTab = "archived";
+        showToast(`${ticket.ticketNo} 已出库归档，并自动同步至「物流在途」！`);
+        renderAll();
+      };
+
+      root.querySelectorAll(".copy-mark").forEach(b => { b.onclick = () => { navigator.clipboard?.writeText(b.dataset.text).catch(() => {}); showToast("已复制文字箱唛"); }; });
+      root.querySelectorAll(".prev-mark").forEach(b => { b.onclick = () => openPrintMarkModal(b.dataset.title, b.dataset.file, b.dataset.text, ticket.ticketNo); });
+      const histBtn = root.querySelector("#histBtn");
+      if (histBtn) histBtn.onclick = () => openHistoryDrawer(ticket);
+    }
+
+    function snapshotOf(t) {
+      return JSON.parse(JSON.stringify({
+        urgency: t.urgency, country: t.country, carrier: t.carrier, clearance: t.clearance, channel: t.channel, cargo: t.cargo,
+        site: t.site, address: t.address, headMarkText: t.headMarkText, headMarkFiles: t.headMarkFiles,
+        overseasMarkText: t.overseasMarkText, overseasMarkFiles: t.overseasMarkFiles,
+        productLabelNote: t.productLabelNote, productLabelFiles: t.productLabelFiles,
+        extraMarkNote: t.extraMarkNote, extraMarkFiles: t.extraMarkFiles, items: t.items
+      }));
+    }
+
+    // ===== 5. 物流在途（自动承接国内发货已出库归档的货票） =====
+    function renderInTransit(root) {
+      state.inTransitShipments.forEach(s => s.isNew = false);
+      root.innerHTML = `
+        <div class="banner indigo">
+          <div>
+            <strong>全链路打通：</strong>「国内发货」在仓库点「确认出库并同步至物流在途」后，货票与明细会直接进入本页，后续海外仓收货上架即进入 BigSeller 海外仓库存。
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2>物流在途货票（共 ${state.inTransitShipments.length} 票）</h2><div class="muted">含国内发货出库后自动同步的在途货票</div></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>票号 / 物流单号</th><th>来源</th><th>目的市场 & 渠道</th><th>发出日期</th><th>目的海外仓</th><th>商品与在途数量</th><th>状态</th></tr></thead>
+              <tbody>
+                ${state.inTransitShipments.map(s => `
+                  <tr>
+                    <td class="mono"><strong>${s.ticketNo}</strong><div class="muted">${s.logisticsNo || "—"}</div></td>
+                    <td><span class="tag ${s.source === "国内发货自动同步" ? "indigo" : "gray"}">${s.source}</span></td>
+                    <td><strong>${s.country}</strong> · ${s.carrier}<div class="muted">${s.clearance} · ${s.channel}</div></td>
+                    <td class="mono">${s.shipDate}</td>
+                    <td>${s.overseasWh}</td>
+                    <td>${s.items.map(it => `<div><strong class="mono">${it.code}</strong> ${getProd(it.code).name} × <strong class="mono">${fmtNum(it.qty)}</strong></div>`).join("")}</td>
+                    <td><span class="tag green">${s.status}</span></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // 可搜索多选商品弹窗（下单用，数据来源 ICEOS 商品库）
+    function openMultiProductPicker(targetLines, onDone) {
+      const overlay = document.getElementById("overlayRoot");
+      const chosen = new Set(targetLines.map(l => l.code));
+      const renderPicker = (q = "") => {
+        const t = q.trim().toLowerCase();
+        const hits = ICEOS_CATALOG.filter(p => !t || [p.code, p.name, p.barcode, p.spec].some(v => v.toLowerCase().includes(t)));
+        overlay.innerHTML = `
+          <div class="backdrop center">
+            <div class="modal">
+              <div class="card-head">
+                <div><h2>搜索并选择商品（数据来源：ICEOS 商品库）</h2><div class="muted">支持按货号、品名、规格或 69 条码搜索，可多选</div></div>
+                <button class="btn sm" id="cpk" type="button">关闭</button>
+              </div>
+              <input id="pkSearch" type="search" class="inline-text" style="padding:8px 10px;margin-bottom:12px;" placeholder="输入货号（如 WM0094）、品名（如 爽肤水）或 69 条码..." value="${q}" autofocus />
+              <div style="max-height:340px;overflow-y:auto;border:1px solid var(--ice-line);border-radius:8px;">
+                ${hits.map(p => `
+                  <label style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #eef0f4;cursor:pointer;">
+                    <input type="checkbox" class="pk-cb" value="${p.code}" ${chosen.has(p.code) ? "checked" : ""} />
+                    <div style="flex:1;"><strong>${p.code}</strong> · ${p.name}<div class="muted">${p.spec} · 条码 ${p.barcode} · 默认 ${p.pack} 件/箱</div></div>
+                  </label>
+                `).join("") || `<div style="padding:16px;text-align:center;" class="muted">未找到匹配商品</div>`}
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+                <button class="btn" id="cpk2" type="button">取消</button>
+                <button class="btn primary" id="pkConfirm" type="button">确认加入已选商品（${chosen.size} 款）</button>
+              </div>
+            </div>
+          </div>
+        `;
+        const close = () => { overlay.innerHTML = ""; };
+        document.getElementById("cpk").onclick = close;
+        document.getElementById("cpk2").onclick = close;
+        const sInp = document.getElementById("pkSearch");
+        sInp.focus(); sInp.setSelectionRange(sInp.value.length, sInp.value.length);
+        sInp.oninput = () => renderPicker(sInp.value);
+        overlay.querySelectorAll(".pk-cb").forEach(cb => {
+          cb.onchange = () => { if (cb.checked) chosen.add(cb.value); else chosen.delete(cb.value); document.getElementById("pkConfirm").textContent = `确认加入已选商品（${chosen.size} 款）`; };
+        });
+        document.getElementById("pkConfirm").onclick = () => {
+          const existingMap = new Map(targetLines.map(l => [l.code, l]));
+          targetLines.length = 0;
+          chosen.forEach(code => {
+            if (existingMap.has(code)) targetLines.push(existingMap.get(code));
+            else { const p = getProd(code); targetLines.push({ code, boxes: 1, pack: p.pack, label: "无", special_note: "无" }); }
+          });
+          close(); onDone();
+        };
+      };
+      renderPicker("");
+    }
+
+    function openHistoryDrawer(ticket) {
+      const canRb = state.role === "admin";
+      const overlay = document.getElementById("overlayRoot");
+      overlay.innerHTML = `
+        <div class="backdrop" id="hb">
+          <div class="drawer">
+            <div class="card-head">
+              <div><h2>版本历史与一键回档 · ${ticket.ticketNo}</h2><div class="muted">防止误删或改错，可一键恢复到任意历史快照</div></div>
+              <button class="btn sm" id="ch" type="button">关闭</button>
+            </div>
+            ${ticket.revisions.slice().reverse().map(rev => {
+              const isCur = rev.version === ticket.currentVersion;
+              return `
+                <div class="rev-item ${isCur ? "current" : ""}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong>v${rev.version} ${isCur ? `<span class="tag indigo">当前版本</span>` : ""}</strong>
+                    <span class="muted">${rev.at} · ${rev.actor}</span>
+                  </div>
+                  <div style="margin-top:5px;">${rev.summary}</div>
+                  ${rev.diffs.map(df => `<div class="diff-chip"><strong>${df.target}：</strong><span class="diff-old">${df.oldVal}</span> → <span class="diff-new">${df.newVal}</span></div>`).join("")}
+                  ${!isCur && canRb && rev.snapshot ? `<div style="margin-top:9px;"><button class="btn sm danger rb-btn" data-ver="${rev.version}" type="button">一键回档到 v${rev.version}</button></div>` : ""}
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+      const close = () => { overlay.innerHTML = ""; };
+      document.getElementById("ch").onclick = close;
+      document.getElementById("hb").onclick = (e) => { if (e.target.id === "hb") close(); };
+      overlay.querySelectorAll(".rb-btn").forEach(b => {
+        b.onclick = () => {
+          const tv = Number(b.dataset.ver);
+          const tr = ticket.revisions.find(r => r.version === tv);
+          Object.assign(ticket, JSON.parse(JSON.stringify(tr.snapshot)));
+          ticket.currentVersion += 1;
+          ticket.revisions.push({
+            version: ticket.currentVersion, at: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+            actor: "管理员 · 一键回档", summary: `已回档至 v${tv}`,
+            diffs: [{ target: "整票回档", oldVal: `v${ticket.currentVersion - 1}`, newVal: `恢复为 v${tv}` }], snapshot: snapshotOf(ticket)
+          });
+          close(); showToast(`已回档至 v${tv}`); renderAll();
+        };
+      });
+    }
+
+    function openPrintMarkModal(title, file, text, ticketNo) {
+      const overlay = document.getElementById("overlayRoot");
+      overlay.innerHTML = `
+        <div class="backdrop center">
+          <div class="modal" style="max-width:440px;">
+            <div class="card-head"><h2>${title}</h2><button class="btn sm" id="cp" type="button">关闭</button></div>
+            <div style="border:2px solid #18263d;border-radius:8px;padding:22px;text-align:center;">
+              <div class="muted">票号：${ticketNo}</div>
+              <div style="font:800 24px/1.35 var(--mono);white-space:pre-wrap;margin:10px 0;">${text || file}</div>
+              ${file ? `<div class="tag indigo">原件：${file}</div>` : ""}
+              <div class="muted" style="margin-top:12px;">下载/打印后贴外箱</div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+              <button class="btn" id="cp2" type="button">关闭</button>
+              <button class="btn primary" id="dp" type="button">下载 / 打印</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const close = () => { overlay.innerHTML = ""; };
+      document.getElementById("cp").onclick = close;
+      document.getElementById("cp2").onclick = close;
+      document.getElementById("dp").onclick = () => { showToast(file ? `已下载 ${file}` : "已打开打印预览"); close(); };
+    }
+
+    function renderAll() { renderSidebar(); renderMain(); }
+
+    document.getElementById("roleSelect").onchange = (e) => { state.role = e.target.value; renderAll(); };
+    document.getElementById("openPhoneLoginBtn").onclick = () => { document.getElementById("loginScreen").hidden = false; };
+    document.getElementById("closeLoginBtn").onclick = () => { document.getElementById("loginScreen").hidden = true; };
+    document.querySelectorAll(".quick-phone-btn").forEach(btn => {
+      btn.onclick = () => {
+        state.role = btn.dataset.role; document.getElementById("roleSelect").value = state.role;
+        document.getElementById("loginPhone").value = btn.dataset.phone;
+        document.getElementById("loginScreen").hidden = true;
+        showToast(`已通过手机号 ${btn.dataset.phone} 登录（${ROLE_META[state.role].name}）`);
+        renderAll();
+      };
+    });
+    document.getElementById("phoneLoginForm").onsubmit = (e) => {
+      e.preventDefault(); document.getElementById("loginScreen").hidden = true;
+      showToast(`已通过手机号 ${document.getElementById("loginPhone").value} 登录`); renderAll();
+    };
+
+    renderAll();
+  </script>
+</body>
+</html>

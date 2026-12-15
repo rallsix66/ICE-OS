@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 
 import { callAppRpc, type DbIdentity } from '@/lib/database/app-db';
 import { requireActiveAdmin } from '@/lib/auth';
@@ -63,6 +64,30 @@ import { normalizeAssociationResult, normalizeDuplicateSignatures, normalizeGrou
 
 const IN_TRANSIT_PATH = '/dashboard/in-transit';
 const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+const shipmentDetailText = z.string().trim().max(1000);
+const domesticShipmentDetails = z.object({
+  shipmentId: z.uuid(), purchaseOrder: shipmentDetailText, waybills: shipmentDetailText,
+  vessel: shipmentDetailText, transport: shipmentDetailText, arrival: z.literal('').or(z.iso.date()),
+});
+
+export async function saveDomesticShipmentDetails(value: unknown) {
+  const identity = await requireShipmentAdmin();
+  const input = domesticShipmentDetails.safeParse(value);
+  if (!input.success) return { error: '请检查物流资料，每项最多 1000 字。' };
+  const { shipmentId, ...fields } = input.data;
+  try {
+    await callAppRpc<void>(identity, 'catalog.save_domestic_shipment_details', [shipmentId, fields]);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === '42501') {
+      return { error: '此货票无法编辑物流资料。' };
+    }
+    throw error;
+  }
+  revalidatePath(IN_TRANSIT_PATH);
+  revalidatePath('/dashboard/domestic-dispatch');
+  return { saved: true };
+}
 
 function emptyRefreshResult(readAt: string): ShipmentRefreshResultDto {
   return {

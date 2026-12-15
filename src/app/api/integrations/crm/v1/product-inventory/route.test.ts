@@ -15,7 +15,7 @@ const access: MyInventoryAccessDto = {
   canViewInventory: true, canViewAmount: false,
   canViewDomesticInventory: true, canViewDomesticInventoryValue: false,
   canViewShipment: true, canViewShipmentValue: false, canSuggestInventoryMapping: false,
-  canViewOperations: false, canViewSync: false,
+  canViewOperations: false, canViewSync: false, canViewProcurement: false, canViewDomesticDispatch: false,
   warehouses: [], warehouseCount: 0, scopeEmpty: true, shipmentMarkets: [],
 };
 const page = { page: 1, pageSize: 50, total: 0, products: [] };

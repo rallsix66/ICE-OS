@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import type { ReactNode } from 'react';
 import { Package, Search, ArrowUpRight } from 'lucide-react';
 import { MARKETS, MAPPING_LABELS } from './fixtures';
@@ -50,7 +51,7 @@ export function EmptyState({ onReset, text = '没有符合条件的记录' }: { 
 }
 
 export function ProductFilters({ filters, onChange, onReset, showAmounts, markets }: { markets?: Market[]; filters: DemoFilters; onChange: (filters: DemoFilters) => void; onReset: () => void; showAmounts: boolean }) {
-  return <div className={styles.filters}><label className={styles.searchInput}><Search size={16} /><input aria-label="搜索商品" placeholder="搜索货号 / 69编码 / 外部 SKU / 商品名称" value={filters.query} onChange={(event) => onChange({ ...filters, query: event.target.value })} /></label><select aria-label="筛选市场" value={filters.market} onChange={(event) => onChange({ ...filters, market: event.target.value as DemoFilters['market'] })}><option value="all">全部市场</option>{MARKETS.filter((market) => !markets || markets.includes(market.id)).map((market) => <option key={market.id} value={market.id}>{market.name}</option>)}</select><select aria-label="筛选异常" value={filters.exception} onChange={(event) => onChange({ ...filters, exception: event.target.value as DemoFilters['exception'] })}><option value="all">全部状态</option><option value="low">低可售量</option><option value="mapping">映射待处理</option><option value="stale">快照陈旧</option>{showAmounts && <option value="cost">缺少成本</option>}</select><button type="button" className={styles.secondaryButton} onClick={onReset}>清空</button></div>;
+  return <div className={styles.filters}><label className={styles.searchInput}><Search size={16} /><input aria-label="搜索商品" placeholder="搜索货号 / 69编码 / 外部 SKU / 商品名称" value={filters.query} onChange={(event) => onChange({ ...filters, query: event.target.value })} /></label><ChoiceField aria-label="筛选市场" value={filters.market} onValueChange={(choice) => onChange({ ...filters, market: choice as DemoFilters['market'] })}><option value="all">全部市场</option>{MARKETS.filter((market) => !markets || markets.includes(market.id)).map((market) => <option key={market.id} value={market.id}>{market.name}</option>)}</ChoiceField><ChoiceField aria-label="筛选异常" value={filters.exception} onValueChange={(choice) => onChange({ ...filters, exception: choice as DemoFilters['exception'] })}><option value="all">全部状态</option><option value="low">低可售量</option><option value="mapping">映射待处理</option><option value="stale">快照陈旧</option>{showAmounts && <option value="cost">缺少成本</option>}</ChoiceField><button type="button" className={styles.secondaryButton} onClick={onReset}>清空</button></div>;
 }
 
 export function Coverage({ value }: { value: Valuation }) {

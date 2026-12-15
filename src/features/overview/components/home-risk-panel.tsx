@@ -35,7 +35,7 @@ export function HomeRiskPanel({ domestic, children }: { domestic: DomesticMonito
       <header className={`${styles.panelHead} ${interactions.riskHead}`}>
         <h2 id="home-risk-title">{both ? '库存风险监测' : domestic ? '国内库存监测' : '海外库存风险监测'}</h2>
         {both ? (
-          <div role="group" className={interactions.riskScopes} aria-label="库存监测范围">
+          <div role="group" className={interactions.riskScopes} data-segments="" aria-label="库存监测范围">
             <button type="button" id="overseas-inventory-risk" aria-pressed={!showDomestic} onClick={() => selectScope('overseas-inventory-risk')}>海外库存</button>
             <button type="button" id={domesticAnchor} aria-pressed={showDomestic} onClick={() => selectScope(domesticAnchor)}>国内库存</button>
           </div>
@@ -78,9 +78,9 @@ function DomesticInventoryRisks({ monitor }: { monitor: DomesticMonitor }) {
             <tbody>
               {rows.slice(page * pageSize, (page + 1) * pageSize).map((row) => (
                 <tr key={row.itemId}>
-                  <td>{row.iceCode ?? '—'}</td><th scope="row" className={styles.rowName}>{row.productName}</th>
-                  <td className={styles.num}>{formatHomeQuantity(row.onHand)}</td>
-                  <td className={`${styles.num} ${styles.shortDays}`}>{formatHomeQuantity(row.available)}</td>
+                  <td>{row.iceCode ?? <span data-unknown="true">未提供</span>}</td><th scope="row" className={styles.rowName}>{row.productName}</th>
+                  <td data-label="国内实物" className={styles.num}>{row.onHand === null ? <span data-unknown="true">未提供</span> : formatHomeQuantity(row.onHand)}</td>
+                  <td data-label="国内可用" className={`${styles.num} ${styles.shortDays}`}>{formatHomeQuantity(row.available)}</td>
                   {fileDates.length > 1 ? <td>{row.fileDates.join('、') || '—'}</td> : null}
                   <td><ActionLink href={`/dashboard/inventory?source=domestic&view=product&item=${row.itemId}`} prefetch={false} aria-label={`查看 ${row.productName} 国内库存明细`}>明细</ActionLink></td>
                 </tr>

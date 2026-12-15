@@ -4,7 +4,7 @@ import styles from './operations.module.css';
 
 export function OperationsSections({ current }: { current: 'business' | 'calls' }) {
   return (
-    <nav className={styles.tabs} aria-label="操作记录分类">
+    <nav className={styles.tabs} data-segments="" aria-label="操作记录分类">
       <Link
         className={current === 'business' ? `${styles.tab} ${styles.tabActive}` : styles.tab}
         href="/dashboard/operations"

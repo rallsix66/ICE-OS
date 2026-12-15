@@ -441,3 +441,17 @@ label.permissionRow:has(input:enabled) {
     border-inline-start: 0;
   }
 }
+
+.workspace.workspace { border-radius: 0; background: var(--sheet-surface); }
+.workspace .sidebar { padding: 8px; background: var(--header-tint); }
+.workspace .role { border-radius: var(--r-control); min-height: 30px; padding: 4px 8px; }
+.workspace .role[aria-current=true] { background: var(--sheet-surface); border-color: var(--rule-frame); }
+.workspace .role[aria-current=true] .roleName { color: var(--ink-primary); font-weight: 600; }
+.editor .editorHeader, .editor .editorFooter, .editor .tabContent { padding: 8px; gap: 8px; }
+.editor .permissionGroup { border-radius: 0; background: var(--sheet-surface); }
+.editor .permissionRow { padding: 4px 8px; min-height: 30px; }
+.editor .error { color: var(--signal-danger); background: var(--signal-danger-bg); }
+@media(max-width:900px) {
+  .workspace .role, .editor .permissionRow, .editor button { min-height: 44px; }
+  .editor .editorFooter { flex-wrap: wrap; position: sticky; bottom: 0; background: var(--sheet-surface); }
+}

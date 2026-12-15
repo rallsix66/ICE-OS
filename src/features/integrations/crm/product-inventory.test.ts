@@ -18,7 +18,7 @@ const access: MyInventoryAccessDto = {
   signedIn: true, isAdmin: false, roleName: 'CRM', warehouseCount: 1, scopeEmpty: false, warehouses: [],
   canViewInventory: true, canViewAmount: true, canViewDomesticInventory: true, canViewDomesticInventoryValue: true,
   canSuggestInventoryMapping: false, canViewShipment: true, canViewShipmentValue: true, shipmentMarkets: ['越南'],
-  canViewCatalog: true, canViewOperations: false, canViewSync: false,
+  canViewCatalog: true, canViewOperations: false, canViewSync: false, canViewProcurement: false, canViewDomesticDispatch: false,
 };
 const products = [
   { itemId: 'p1', iceCode: 'P01', nameCn: '商品一' },

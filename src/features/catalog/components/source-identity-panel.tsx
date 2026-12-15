@@ -1,5 +1,7 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
@@ -304,9 +306,9 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
             if (result.status === 'success') { setPreview({ fixtureId, previewId: result.data.previewId }); setMessage('本地样本预览已准备；核对通过，尚未导入。'); }
             else setMessage(previewFailureMessage(result.code));
           })}><fieldset disabled={locked || !workspace.permissions.manage} className={styles.fieldRow}>
-            <label className={styles.field}>取样样本文件<select name="fixtureId" aria-label="取样样本文件">
+            <label className={styles.field}>取样样本文件<ChoiceField name="fixtureId" aria-label="取样样本文件">
               {view.fixtures.filter((fixture) => fixture.scopeId === workspace.scope.scopeId).map((fixture, index) => <option key={fixture.fixtureId} value={fixture.fixtureId}>本地样本 · 第 {index + 1} 份</option>)}
-            </select></label><Button type="submit">准备来源观测预览</Button>
+            </ChoiceField></label><Button type="submit">准备来源观测预览</Button>
           </fieldset></form>
           {preview && <div data-testid="identity-preview" className={styles.subsection}><p className={styles.summaryLine}>样本观测预览已准备 · 尚未导入</p>
             <div className={styles.actionRow}><Button disabled={locked || !workspace.permissions.manage} onClick={() => transition(() => submitOriginal({ kind: 'capture', input: { ...preview, requestId: crypto.randomUUID() } }))}>原子导入来源观测</Button></div></div>}
@@ -342,10 +344,10 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
                   observationId: observation.observationId, contractId: text(data, 'contractId'), proofId: text(data, 'proofId'),
                   expectedMatch: expectedRecord ? { kind: 'record', recordId: expectedRecord.recordId, revision: expectedRecord.revision } : { kind: 'none' }, reason: text(data, 'reason') } });
               })}><fieldset disabled={locked || !workspace.permissions.manage} className={styles.fieldRow}>
-                <label className={styles.field}>身份核对规则<select name="contractId" aria-label="身份核对规则">{workspace.contracts.map((contract) => <option key={contract.contractId} value={contract.contractId}>{strategyLabel(contract.strategy)} 第{contract.revision}版</option>)}</select></label>
-                <label className={styles.field}>核实证明<select name="proofId" aria-label="核实证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</select></label>
-                <label className={styles.field}>预期来源<select name="expectedRecord" aria-label="预期来源"><option value="">尚无已核实记录</option>{options.map((record, index) => <option key={record.recordId} value={record.recordId}>已核来源 {index + 1} · 第 {record.revision} 版</option>)}</select></label>
-                <label className={styles.field}>登记理由<Input required name="reason" maxLength={1000} /></label><Button type="submit">核实来源身份</Button>
+                <label className={styles.field}>身份核对规则<ChoiceField name="contractId" aria-label="身份核对规则">{workspace.contracts.map((contract) => <option key={contract.contractId} value={contract.contractId}>{strategyLabel(contract.strategy)} 第{contract.revision}版</option>)}</ChoiceField></label>
+                <label className={styles.field}>核实证明<ChoiceField name="proofId" aria-label="核实证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</ChoiceField></label>
+                <label className={styles.field}>预期来源<ChoiceField name="expectedRecord" aria-label="预期来源"><option value="">尚无已核实记录</option>{options.map((record, index) => <option key={record.recordId} value={record.recordId}>已核来源 {index + 1} · 第 {record.revision} 版</option>)}</ChoiceField></label>
+                <label className={styles.field}><span className="required-label">登记理由</span><Input required name="reason" maxLength={1000} /></label><Button type="submit">核实来源身份</Button>
               </fieldset></form>
               <p className={styles.muted}>该条来源观测保留原记录与上下文；日常界面只展示业务摘要，不展示记录编码或完整字段。</p>
             </li>)}
@@ -394,16 +396,16 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
                     expectedRecordRevision: record.revision, command, proofId: text(data, 'proofId'), reason: text(data, 'reason'),
                     ...(command === 'reverify' ? { contractId: text(data, 'contractId'), observationId: text(data, 'observationId'), expectedClaimId: record.activeClaimId } : {}) } });
                 })}><fieldset disabled={locked || !workspace.permissions.manage} className={styles.fieldRow}>
-                  <label className={styles.field}>身份操作<select name="command" aria-label="身份操作"><option value="open_review">提出重核</option><option value="suspend">暂停身份</option><option value="revoke">撤销身份</option><option value="reverify">新证明显式复核</option></select></label>
-                  <label className={styles.field}>新证明<select name="proofId" aria-label="新证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</select></label>
-                  <label className={styles.field}>复核规则<select name="contractId" aria-label="复核规则">{workspace.contracts.map((contract) => <option key={contract.contractId} value={contract.contractId}>{strategyLabel(contract.strategy)} 第{contract.revision}版</option>)}</select></label>
-                  <label className={styles.field}>复核观测<select name="observationId" aria-label="复核观测">{workspace.observations.map((observation, index) => <option key={observation.observationId} value={observation.observationId}>观测 {index + 1} · {fieldValue(observation.fields.sku)}</option>)}</select></label>
-                  <label className={styles.field}>复核理由<Input required name="reason" maxLength={1000} /></label><Button type="submit">保存身份状态</Button>
+                  <label className={styles.field}>身份操作<ChoiceField name="command" aria-label="身份操作"><option value="open_review">提出重核</option><option value="suspend">暂停身份</option><option value="revoke">撤销身份</option><option value="reverify">新证明显式复核</option></ChoiceField></label>
+                  <label className={styles.field}>新证明<ChoiceField name="proofId" aria-label="新证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</ChoiceField></label>
+                  <label className={styles.field}>复核规则<ChoiceField name="contractId" aria-label="复核规则">{workspace.contracts.map((contract) => <option key={contract.contractId} value={contract.contractId}>{strategyLabel(contract.strategy)} 第{contract.revision}版</option>)}</ChoiceField></label>
+                  <label className={styles.field}>复核观测<ChoiceField name="observationId" aria-label="复核观测">{workspace.observations.map((observation, index) => <option key={observation.observationId} value={observation.observationId}>观测 {index + 1} · {fieldValue(observation.fields.sku)}</option>)}</ChoiceField></label>
+                  <label className={styles.field}><span className="required-label">复核理由</span><Input required name="reason" maxLength={1000} /></label><Button type="submit">保存身份状态</Button>
                 </fieldset></form>
                 <p className={styles.muted}>该来源记录只读保留；日常界面不展示内部编号或完整记录。</p>
               </li>; })}
           </ul>
-          <details className={styles.details}><summary>查看范围内身份历史</summary><p className={styles.recordMeta}>系统时间与来源业务时间分开保存，未观察到不会补造。以下为历史记录，只读。</p>
+          <details className={styles.details}><summary>查看范围内身份历史<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary><p className={styles.recordMeta}>系统时间与来源业务时间分开保存，未观察到不会补造。以下为历史记录，只读。</p>
             <ul className={styles.recordList}>{workspace.history.map((entry) => <li key={entry.requestId} data-testid="identity-history-entry" className={styles.record}>
               <p className={styles.recordTitle}>{ACTION_LABELS[entry.action] ?? '身份/关联操作'} · {entry.recordId ? '来源记录变更' : '观测/关联操作'} · 版本 {entry.revision ?? '不改变记录本身'}</p>
               <p className={styles.recordMeta}>{entry.reason} · 操作者已记录 · 系统时间 <time dateTime={entry.recordedAt}>{entry.recordedAt}</time></p>
@@ -434,19 +436,19 @@ export function SourceIdentityWorkspace({ view, fromHref, focusRecordId, itemId 
               ...(previousRecord && previousRecord.recordId !== record.recordId ? { expectedPreviousRecordRevision: previousRecord.revision } : {}),
               proofId: text(data, 'proofId'), reason: text(data, 'reason') } });
           })}><fieldset disabled={locked || !workspace.permissions.manage || !options.length} className={styles.fieldRow}>
-            <label className={styles.field}>观测<select name="origin" aria-label="观测">{workspace.observations.map((observation, index) => <option key={observation.observationId} value={`identity:${observation.observationId}`}>本地样本观测 {index + 1}</option>)}
-              {workspace.frozenHumanChoice.map((choice, index) => <option key={choice.decisionId} value={`frozen:${choice.observationId}`}>原人工选择 {index + 1}</option>)}</select></label>
-            <label className={styles.field}>已核来源<select name="recordId" aria-label="已核来源">{options.map((record, index) => <option key={record.recordId} value={record.recordId}>已核来源 {index + 1} · 第 {record.revision} 版</option>)}</select></label>
-            <label className={styles.field}>关联操作<select name="operation" aria-label="关联操作"><option value="link">关联观测</option><option value="revoke">撤销观测关联</option></select></label>
-            <label className={styles.field}>关联证明<select name="proofId" aria-label="关联证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</select></label>
-            <label className={styles.field}>关联理由<Input required name="reason" maxLength={1000} /></label><Button type="submit">保存观测关联</Button>
+            <label className={styles.field}>观测<ChoiceField name="origin" aria-label="观测">{workspace.observations.map((observation, index) => <option key={observation.observationId} value={`identity:${observation.observationId}`}>本地样本观测 {index + 1}</option>)}
+              {workspace.frozenHumanChoice.map((choice, index) => <option key={choice.decisionId} value={`frozen:${choice.observationId}`}>原人工选择 {index + 1}</option>)}</ChoiceField></label>
+            <label className={styles.field}>已核来源<ChoiceField name="recordId" aria-label="已核来源">{options.map((record, index) => <option key={record.recordId} value={record.recordId}>已核来源 {index + 1} · 第 {record.revision} 版</option>)}</ChoiceField></label>
+            <label className={styles.field}>关联操作<ChoiceField name="operation" aria-label="关联操作"><option value="link">关联观测</option><option value="revoke">撤销观测关联</option></ChoiceField></label>
+            <label className={styles.field}>关联证明<ChoiceField name="proofId" aria-label="关联证明">{proofOptions.map((proof, index) => <option key={proof.evidenceId} value={proof.evidenceId}>来源证据 {index + 1} · 采集 {proof.collectedAt.slice(0, 10)}</option>)}</ChoiceField></label>
+            <label className={styles.field}><span className="required-label">关联理由</span><Input required name="reason" maxLength={1000} /></label><Button type="submit">保存观测关联</Button>
           </fieldset></form>
           <ul className={styles.recordList}>{[...currentLinks.values()].map((link) => <li key={link.observationKey} data-testid="identity-link" className={styles.record}>
             <p className={styles.recordTitle}>{linkStatusLabel(link.status)} · {link.originKind === 'frozen' ? '冻结原观测' : '本地样本观测'} · 关联版本 {link.linkRevision}</p>
             <p className={styles.recordMeta}>系统时间 <time dateTime={link.recordedAt}>{link.recordedAt}</time></p>
             <p className={styles.muted}>关联版本与当时依据只读保留；日常界面不展示内部编号。</p>
           </li>)}</ul>
-          <details className={styles.details}><summary>查看全部观测关联版本</summary>
+          <details className={styles.details}><summary>查看全部观测关联版本<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
             <ul className={styles.recordList}>{workspace.links.map((link) => <li key={`${link.observationKey}:${link.linkRevision}`} data-testid="identity-link-history" className={styles.record}>
               <p className={styles.recordTitle}>{linkStatusLabel(link.status)} · 关联版本 {link.linkRevision}</p>
               <p className={styles.recordMeta}>{link.reason} · 系统时间 <time dateTime={link.recordedAt}>{link.recordedAt}</time></p>

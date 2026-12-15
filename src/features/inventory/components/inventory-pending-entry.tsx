@@ -1,13 +1,20 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { PendingEntry } from '@/ui/ice-v4/pending-entry';
 import { WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import type { LocalViewerIdentity } from '../client-pending';
 import { getInventoryPendingBindingCountAction } from '../server/actions';
-import { PendingBindingsPanel, type PendingBindingsCache } from './pending-bindings-panel';
+import type { PendingBindingsCache } from './pending-bindings-panel';
 import { InventorySuggestionReview } from './inventory-suggestion-review';
+
+const PendingBindingsPanel = dynamic(
+  () => import('./pending-bindings-panel').then((mod) => mod.PendingBindingsPanel),
+  { ssr: false },
+);
 
 /**
  * 商品库存工具栏「待处理」入口（客户端）：

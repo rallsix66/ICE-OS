@@ -52,15 +52,21 @@ export async function MemberSyncView({ sources }: { sources: MemberSyncSource[] 
     },
   ];
 
+  return <SyncStatusTable rows={rows} />;
+}
+
+export function SyncStatusTable({ rows }: { rows: readonly {
+  title: string; status: { label: string; tone: Tone }; date: string;
+}[] }) {
   return (
-    <div data-testid="member-sync-page">
+    <div data-ledger="" data-testid="member-sync-page">
       <PageHeading title="数据同步" meta="来源读取状态 · 北京时间" />
       <MemberMenuTable label="来源读取状态" headings={['数据来源', '最近状态', '数据时间']}>
         {rows.map((row) => (
-          <tr key={row.title}>
-            <td>{row.title}</td>
-            <td><StatusDot tone={row.status.tone}>{row.status.label}</StatusDot></td>
-            <td>{row.date || '—'}</td>
+          <tr key={row.title} data-pending={row.status.tone === 'amber'}>
+            <td data-label="数据来源">{row.title}</td>
+            <td data-label="最近状态"><StatusDot tone={row.status.tone}>{row.status.label}</StatusDot></td>
+            <td data-label="数据时间">{row.date || <span data-unknown="true">未提供</span>}</td>
           </tr>
         ))}
       </MemberMenuTable>

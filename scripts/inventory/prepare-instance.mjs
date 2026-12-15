@@ -198,6 +198,11 @@ async function ensureSchema(owner, evidence) {
   const integrationCallsFile = 'db/catalog/066_integration_calls.sql';
   const inventoryItemOptionalHistoryFile = 'db/catalog/067_inventory_item_optional_history.sql';
   const inventoryWorkspaceReadsFile = 'db/catalog/068_inventory_workspace_reads.sql';
+  const phoneAuthAndScmRolesFile = 'db/catalog/069_phone_auth_and_scm_roles.sql';
+  const procurementFile = 'db/catalog/070_procurement_v1.sql';
+  const domesticImportFile = 'db/catalog/071_domestic_jst_import_alerts.sql';
+  const domesticDispatchFile = 'db/catalog/072_domestic_dispatch_v1.sql';
+  const bigSellerUploadFile = 'db/catalog/073_bigseller_manual_excel_import.sql';
   const applied = [];
   let sqlState;
   const version = Number(before.row?.version ?? 0);
@@ -280,6 +285,18 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, integrationCallsFile));
   applied.push(await applySql(owner, inventoryItemOptionalHistoryFile));
   applied.push(await applySql(owner, inventoryWorkspaceReadsFile));
+  applied.push(await applySql(owner, phoneAuthAndScmRolesFile));
+  applied.push(await applySql(owner, procurementFile));
+  applied.push(await applySql(owner, domesticImportFile));
+  applied.push(await applySql(owner, domesticDispatchFile));
+  applied.push(await applySql(owner, bigSellerUploadFile));
+  applied.push(await applySql(owner, 'db/catalog/074_domestic_dispatch_ticket.sql'));
+  applied.push(await applySql(owner, 'db/catalog/075_domestic_dispatch_feedback.sql'));
+  applied.push(await applySql(owner, 'db/catalog/076_domestic_dispatch_warehouse_choice.sql'));
+  applied.push(await applySql(owner, 'db/catalog/077_domestic_dispatch_waybill_and_options.sql'));
+  applied.push(await applySql(owner, 'db/catalog/078_domestic_dispatch_shipment_link.sql'));
+  applied.push(await applySql(owner, 'db/catalog/079_domestic_shipment_details.sql'));
+  applied.push(await applySql(owner, 'db/catalog/080_performance_v2_indexes_and_reads.sql'));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

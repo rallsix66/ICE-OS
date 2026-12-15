@@ -385,17 +385,6 @@ export function ShipmentAssociationEditor({
           {saving ? <Loader2 className={styles.spinning} size={14} strokeWidth={2} aria-hidden /> : null}
           保存关联
         </button>
-        {item.product ? (
-          <button
-            type="button"
-            className={`${surface.button} ${surface.buttonSmall}`}
-            onClick={() => void save(null, '手动清除', false)}
-            disabled={saving}
-            data-testid="shipment-assoc-clear"
-          >
-            清除关联
-          </button>
-        ) : null}
         <button
           type="button"
           className={`${surface.button} ${surface.buttonSmall}`}

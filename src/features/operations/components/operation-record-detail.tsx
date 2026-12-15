@@ -180,8 +180,8 @@ function ChangeTable({
           {changes.map((change, index) => (
             <tr key={`${change.field}:${index}`} data-change-kind={change.kind}>
               <th scope="row">{change.field}</th>
-              <td className={styles.beforeCell}>{change.before}</td>
-              <td className={change.kind === 'removed' ? styles.removedCell : undefined}>{change.after}</td>
+              <td data-label={beforeLabel} className={styles.beforeCell}>{change.before}</td>
+              <td data-label={afterLabel} className={change.kind === 'removed' ? styles.removedCell : undefined}>{change.after}</td>
             </tr>
           ))}
         </tbody>

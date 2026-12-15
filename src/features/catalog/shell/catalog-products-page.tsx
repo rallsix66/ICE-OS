@@ -257,7 +257,7 @@ export function CatalogProductsPage({
   ];
 
   return (
-    <div className={styles.page}>
+    <div data-ledger="" className={styles.page}>
       <PageHeading
         title="商品库"
         actions={dataTime && <span className={styles.dataTime} data-testid="catalog-sample-date">数据时间 {dataTime}</span>}
@@ -401,6 +401,7 @@ export function CatalogProductsPage({
                         <tr
                           key={row.itemId}
                           className={styles.row}
+                          data-pending={row.inventory?.hasPendingTotal}
                           data-testid={row.iceCode ? `catalog-row-${row.iceCode}` : undefined}
                         >
                           {table.isVisible('identity') && (

@@ -222,6 +222,7 @@ export function InventorySuggestionEntry() {
                                 />
                               </label>
                             </div>
+                            <label><span className="required-label">建议理由</span>
                             <textarea
                               value={reason}
                               onChange={(event) => setReason(event.target.value)}
@@ -230,7 +231,7 @@ export function InventorySuggestionEntry() {
                               maxLength={300}
                               data-testid="inventory-suggestion-reason"
                               style={{ minHeight: 56, borderRadius: 6, padding: 8, fontSize: 12 }}
-                            />
+                            /></label>
                             <div>
                               <button
                                 type="button"

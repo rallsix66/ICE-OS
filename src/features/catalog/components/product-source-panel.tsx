@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -591,7 +592,7 @@ export function ProductSourcePanel({
         <ManualDecisions dto={dto} />
 
         <details className={styles.history} data-testid="product-source-history">
-          <summary className={styles.historySummary}>查看批次历史（共 {dto.batchHistory.length} 批）</summary>
+          <summary className={styles.historySummary}>查看批次历史（共 {dto.batchHistory.length} 批）<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
           {dto.batchHistory.length === 0 ? (
             <p className={styles.subtleNote}>暂无批次历史。</p>
           ) : (
@@ -878,7 +879,7 @@ function FieldDecisionBlock({ issue }: { issue: ProductSourceIssueDto }) {
           </div>
           <div className={styles.resolveRow}>
             <label className={styles.resolveField}>
-              人工口径数值
+              <span className="required-label">人工口径数值</span>
               <input
                 value={overrideValue}
                 maxLength={200}
@@ -975,7 +976,7 @@ function PendingCodeBlock({ issue }: { issue: ProductSourceIssueDto }) {
               <div className={styles.resolveRow}>
                 {!candidate && (
                   <label className={styles.resolveField}>
-                    正式货号
+                    <span className="required-label">正式货号</span>
                     <input
                       value={typedCode}
                       maxLength={50}
@@ -1081,7 +1082,7 @@ function RelationConfirmBlock({
       <div className={styles.resolveRow}>
         {!hasSourceCode && (
           <label className={styles.resolveField}>
-            正式货号
+            <span className="required-label">正式货号</span>
             <input
               value={code}
               maxLength={50}

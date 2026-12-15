@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react';
 import { PendingItem } from '@/ui/ice-v4/pending-entry';
@@ -212,7 +213,7 @@ function FormulaErrorDetails({
 }) {
   return (
     <details className={styles.formulaDetails} data-testid="catalog-pending-formula-details">
-        <summary className={styles.formulaSummary}>查看受影响商品</summary>
+        <summary className={styles.formulaSummary}>查看受影响商品<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
         <div className={styles.formulaTableWrap}>
           <table className={styles.formulaTable}>
             <caption>读取时间 {group.capturedAtDisplay}</caption>

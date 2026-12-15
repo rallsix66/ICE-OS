@@ -19,11 +19,12 @@ export const ACTION_COLUMN: TableColumn = {
   resizable: false,
 };
 
-export function warehouseTableColumns(showValue: boolean, showForecast: boolean): TableColumn[] {
+export function warehouseTableColumns(showValue: boolean, showForecast: boolean, domesticOnly: boolean): TableColumn[] {
   return [
     { key: 'name', label: '商品', hideable: false, width: showForecast ? '23%' : '28%' },
     { key: 'warehouse', label: '仓库', width: showForecast ? '15%' : '22%' },
-    { key: 'available', label: '可售', numeric: true, width: showForecast ? 84 : '11%' },
+    ...(domesticOnly ? [{ key: 'actual', label: '实物库存', numeric: true, sortable: false, width: '11%' }] : []),
+    { key: 'available', label: domesticOnly ? '可用库存' : '可售', numeric: true, width: showForecast ? 84 : '11%' },
     ...(showForecast ? [
       { key: 'forecastDailySales', label: '预测日销量', numeric: true, width: 145 },
       { key: 'estimatedSellableDays', label: '预计可售天数', numeric: true, width: 158 },

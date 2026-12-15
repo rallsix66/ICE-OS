@@ -1,5 +1,6 @@
 'use client';
 
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import type { ReactNode } from 'react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
@@ -405,11 +406,11 @@ export function CatalogAdminPanel({ overview }: { overview: Overview }) {
         <div className={styles.evidenceEntry}>
           <div className={styles.fieldRow}>
             <label className={styles.field}>选择商品（按货号或名称）
-              <select
+              <ChoiceField
                 name="evidenceItem"
                 aria-label="选择商品"
                 value={evidenceTarget ?? ''}
-                onChange={(event) => setEvidenceQuery(event.target.value)}
+                onValueChange={(choice) => setEvidenceQuery(choice)}
               >
                 <option value="">请选择商品</option>
                 {itemOptions.map((entry) => (
@@ -417,7 +418,7 @@ export function CatalogAdminPanel({ overview }: { overview: Overview }) {
                     {entry.code ?? '待补货号'} · {entry.name}
                   </option>
                 ))}
-              </select>
+              </ChoiceField>
             </label>
             {evidenceTarget
               ? <ActionLink href={evidenceHrefFor(evidenceTarget)} data-testid="admin-evidence-open">打开数据来源</ActionLink>

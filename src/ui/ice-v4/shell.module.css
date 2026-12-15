@@ -1,362 +1,119 @@
-/* 工作台外壳。基础导航布局与旧演示共用。 */
-
-div.workspaceShell {
-  font-family: var(--ice-ui-font);
-  font-size: var(--ice-ui-body-size);
-  line-height: 1.55;
+.workspaceShell {
+  --ice-text: var(--ink-primary);
+  --ice-muted: var(--ink-secondary);
+  --ice-line: var(--rule-frame);
+  --ice-indigo: var(--action-cobalt);
+  --ice-navy: var(--tab-ink);
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--canvas-ground);
+  color: var(--ink-primary);
+  font: var(--ice-ui-body-size)/1.45 var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
-
-.brand {
+.sidebar, .drawer[data-side] {
   display: flex;
-  min-height: 38px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 8px;
+  background: var(--canvas-ground);
+  border-right: 1px solid var(--rule-frame);
+  box-shadow: none;
+}
+.sidebar { position: sticky; top: 0; height: 100dvh; }
+.brand, .sidebarUtilities, .utilityButton, .nav a, .topbar, .search, .search button {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding-inline: 7px;
-  color: #f5f7ff;
 }
-
-.brandMark {
-  display: block;
-  width: 34px;
-  height: 34px;
-  flex: none;
-}
-
-.brandText {
-  font-size: 25px;
-  font-weight: 700;
-  letter-spacing: 0.055em;
-  line-height: 1;
-}
-
-.workspaceShell .nav > a {
+.brand { min-height: var(--ice-ui-topbar-height); font-size: var(--ice-ui-title-size); font-weight: 700; letter-spacing: 1px; padding-inline: 6px; }
+.brand b { width: 22px; text-align: center; background: var(--tab-ink); color: var(--on-solid); }
+.nav { flex: 1; overflow-y: auto; }
+.nav section + section { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--rule-frame); }
+.nav h2 { padding: 4px 8px; color: var(--ink-secondary); font-size: 12px; }
+.nav a, .utilityButton {
   position: relative;
-  font-size: var(--ice-ui-label-size);
-  white-space: nowrap;
-  transition: color 170ms var(--ice-ui-ease-out), background-color 170ms var(--ice-ui-ease-out),
-    border-color 170ms var(--ice-ui-ease-out);
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  font: 500 var(--ice-ui-label-size)/1.35 var(--font-ui);
+  color: var(--ink-secondary);
 }
-
-.sidebarUtilities {
-  display: none;
+.nav a:hover, .utilityButton:hover { background: var(--row-hover); }
+.nav a[aria-current] { border-color: var(--rule-frame); background: var(--sheet-surface); color: var(--ink-primary); font-weight: 600; }
+.navStatus { order: -1; width: 6px; height: 6px; }
+.nav a[aria-current] .navStatus { background: var(--tab-crimson); }
+.sidebarUtilities { justify-content: space-between; border-top: 1px solid var(--rule-frame); padding-top: 8px; }
+.utilityButton, .search button { justify-content: center; cursor: pointer; }
+.darkIcon, :global(.dark) .lightIcon, .mobile { display: none; }
+:global(.dark) .darkIcon { display: block; }
+.appearanceMenu { box-shadow: var(--overlay-shadow); background: var(--sheet-surface); border: 1px solid var(--rule-frame); border-radius: var(--r-overlay); }
+.appearanceOption { min-height: var(--ice-ui-control); font-size: 12px; }
+.workspaceShell[data-sidebar-collapsed] { grid-template-columns: 56px minmax(0, 1fr); }
+.workspaceShell[data-sidebar-collapsed] .sidebar {
+  & .navText, & h2, & .brand span, & .appearanceTrigger span, & .appearanceChevron { display: none; }
+  & .sidebarUtilities { flex-direction: column; }
+  & .utilityButton, & .nav a { width: 34px; padding: 0; }
+  & .navStatus { position: absolute; top: 3px; right: 3px; }
+  & .nav a { justify-content: center; }
 }
-
-.utilityButton {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font-size: var(--ice-ui-label-size);
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color 150ms var(--ice-ui-ease-out), color 150ms var(--ice-ui-ease-out);
-}
-
-.utilityButton:hover,
-.utilityButton[data-popup-open] {
-  background: color-mix(in srgb, currentColor 11%, transparent);
-}
-
-.utilityButton > svg {
-  flex: 0 0 auto;
-}
-
-.darkIcon,
-:global(.dark) .lightIcon {
-  display: none;
-}
-
-:global(.dark) .darkIcon {
-  display: block;
-}
-
-.appearanceMenu {
-  width: 156px;
-  padding: 4px;
-  border: 1px solid var(--ice-ui-line);
-  border-radius: 11px;
-  background: var(--ice-ui-surface);
-  color: var(--ice-ui-text);
-  box-shadow: 0 10px 28px light-dark(#202a431a, #0007);
-}
-
-.appearanceMenu .appearanceOption {
-  min-height: 34px;
-  gap: 9px;
-  padding-left: 8px;
-  font-size: var(--ice-ui-label-size);
-  cursor: pointer;
-}
-
-.appearanceOption[data-checked] {
-  color: var(--ice-ui-accent-strong);
-  font-weight: 600;
-}
-
-.topbarUtilities {
-  display: flex;
-  color: var(--ice-ui-muted);
-}
-
+.workspace { min-width: 0; background: var(--canvas-ground); }
 @media (width > 900px) {
-  .topbarUtilities {
-    display: none;
-  }
-
-  .workspaceShell {
-    --ice-sidebar-width: 208px;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] {
-    --ice-sidebar-width: 68px;
-  }
-
-  .workspaceShell .sidebar {
-    width: var(--ice-sidebar-width);
-    padding-bottom: 36px;
-    transition: width 190ms var(--ice-ui-ease-out);
-  }
-
-  .workspaceShell .workspace {
-    width: calc(100% - var(--ice-sidebar-width));
-    margin-left: var(--ice-sidebar-width);
-    transition: width 190ms var(--ice-ui-ease-out), margin-left 190ms var(--ice-ui-ease-out);
-  }
-
-  .sidebarUtilities {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 7px;
-    margin-block-start: auto;
-    padding-block-start: 9px;
-    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-    color: light-dark(#b7c5d8, #aebbd2);
-  }
-
-  .sidebarUtilities .utilityButton:hover,
-  .sidebarUtilities .utilityButton[data-popup-open] {
-    color: #f1f4fd;
-  }
-
-  .appearanceTrigger {
-    width: auto;
-    gap: 8px;
-    padding-inline: 9px;
-    white-space: nowrap;
-  }
-
-  .appearanceChevron {
-    opacity: 0.65;
-  }
-
-  .nav > a > svg {
-    flex: none;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] .sidebar {
-    padding-inline: 10px;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] :is(.brand, .nav > a) {
-    justify-content: center;
-    padding-inline: 0;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] :is(.brandText, .navText, .appearanceTrigger > span, .appearanceChevron) {
-    display: none;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] .sidebarUtilities {
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] .appearanceTrigger {
-    width: 36px;
-    padding-inline: 0;
-  }
-
-  .workspaceShell[data-sidebar-collapsed] .navStatus {
-    position: absolute;
-    inset: 6px 6px auto auto;
-    width: 4px;
-    height: 4px;
-  }
+  .workspaceShell { overflow-x: clip; }
+  .sidebar { border-right: 0; }
+  .workspace { position: relative; }
+  .workspace::before { content: ""; position: absolute; inset: 0 auto 0 -1px; border-left: 1px solid var(--rule-frame); }
+  .sidebar .nav { overflow-x: clip; }
 }
-
-.navStatus {
-  width: 6px;
-  height: 6px;
-  margin-inline-start: auto;
-  flex: none;
-  border-radius: 50%;
-  background: light-dark(#a6b9ff, var(--ice-ui-accent));
-  opacity: 0;
-  transition: opacity 160ms var(--ice-ui-ease-out);
+@media (width > 900px) and (prefers-reduced-motion: no-preference) {
+  .sidebar .navText, .sidebar h2, .brand span { animation: revealLabel 180ms var(--ice-ui-ease-out); }
 }
-
-.nav > a[aria-current='page'] .navStatus {
-  opacity: 1;
+@keyframes revealLabel {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
 }
-
-.workspaceShell .topbar {
-  min-height: var(--ice-ui-topbar-height);
-  padding-inline: var(--ice-ui-page-inline);
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--ice-ui-topbar-height);
+  padding: 0 8px;
+  background: var(--sheet-surface);
+  border-bottom: 1px solid var(--rule-frame);
 }
-
-.navigationProgress {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 40;
-  height: 2px;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.workspaceShell:is([data-navigation-waiting], :has(.navStatus[data-pending])) .navigationProgress {
-  visibility: visible;
-  transition: visibility 0s 120ms;
-}
-
-.navigationProgress::before {
-  content: '';
-  display: block;
-  height: 100%;
-  width: 36%;
-  background: var(--ice-ui-accent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .workspaceShell:is([data-navigation-waiting], :has(.navStatus[data-pending])) .navigationProgress::before {
-    animation: workspaceNavigation 1s ease-in-out 120ms infinite;
-  }
-}
-
-@keyframes workspaceNavigation {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(278%); }
-}
-
+.topbar h1 { margin-right: auto; font: 600 var(--ice-ui-title-size)/1.25 var(--font-ui); }
+.search { gap: 0; min-width: 0; background: var(--inset-control); border: 1px solid var(--rule-frame); border-radius: var(--r-control); font-size: 12px; }
+.search :is(input, select, button) { height: calc(var(--ice-ui-control) - 2px); padding-inline: 8px; }
+.search input { width: 152px; min-width: 0; flex: 1; }
+.search [data-slot="select-trigger"] { border: 0; border-radius: 0; border-right: 1px solid var(--rule-frame); }
+.search:focus-within { border-color: var(--action-cobalt); }
+.accountStatic, .logoutGroup button { color: var(--ink-secondary); font-size: 12px; }
+.logoutError { position: absolute; top: 100%; right: 8px; background: var(--signal-danger-bg); color: var(--signal-danger); padding: 8px; }
+.navigationProgress { position: absolute; inset: auto 0 0; height: 2px; }
+.workspaceShell:is([data-navigation-waiting], :has(.navStatus[data-pending])) .navigationProgress { background: var(--action-cobalt); }
+.main { padding: var(--ice-ui-page-top) var(--ice-ui-page-inline); min-width: 0; }
 @media (max-width: 900px) {
-  .brand {
-    min-height: 28px;
-    gap: 7px;
-    padding-inline: 0;
-  }
-
-  .brandMark {
-    width: 28px;
-    height: 28px;
-  }
-
-  .brandText {
-    font-size: 21px;
-  }
-
-  .navStatus {
-    position: absolute;
-    inset-inline-end: 4px;
-    inset-block-start: 5px;
-    width: 4px;
-    height: 4px;
-  }
+  .workspaceShell, .workspaceShell[data-sidebar-collapsed] { display: block; }
+  .sidebar, .topbar > .search, .accountStatic { display: none; }
+  .mobile { display: grid; place-items: center; }
+  .mobile, .mobile button, .logoutGroup button, .drawer button, .drawer .nav a, .drawer .brand,
+  .drawer .search :is(input, select) { min-width: 44px; min-height: 44px; }
+  .drawer[data-side] { width: min(340px, 94vw); padding-inline: 12px; }
+  .drawer [data-slot="sheet-close"] { top: 0; right: 4px; }
+  .drawer .nav a { font-size: 14px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .workspaceShell .nav > a,
-  .workspaceShell .sidebar,
-  .workspaceShell .workspace,
-  .utilityButton,
-  .navStatus {
-    transition: none;
-  }
-
-  .appearanceMenu {
-    animation: none;
-  }
+  .drawer[data-side] { transition: none; }
 }
 
-.workspaceShell .breadcrumb {
-  font-size: var(--ice-ui-meta-size);
+.context:empty { display: none; }
+.context { flex: 1; min-width: 0; }
+.topbar:has(.context:not(:empty)) .accountStatic { display: none; }
+@media (max-width: 900px) {
+  .context { display: none; }
 }
 
-.workspaceShell .main {
-  max-width: none;
-  padding: var(--ice-ui-page-top) var(--ice-ui-page-inline) 0;
-}
-
-.main :global([data-slot='button']),
-.main :global([data-slot='input']) {
-  height: var(--ice-ui-control);
-  border-radius: var(--ice-ui-radius-sm);
-  font-size: var(--ice-ui-label-size);
-}
-
-/* ── 账户身份：姓名 + 中文角色直接可见，不再挂下拉菜单 ───────── */
-
-.accountStatic {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 9px;
-  padding: 4px 6px;
-}
-
-.accountIdentity {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.accountName {
-  max-width: 168px;
-  overflow: hidden;
-  color: light-dark(#3b475c, var(--ice-ui-accent));
-  font-size: var(--ice-ui-label-size);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.accountRole {
-  color: light-dark(#6d7b91, var(--ice-ui-accent));
-  font-size: var(--ice-ui-meta-size);
-  white-space: nowrap;
-}
-
-/* ── 退出登录：可访问名称由按钮 aria-label 提供，失败必须可见 ── */
-
-.logoutGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.logoutError {
-  max-width: 220px;
-  color: light-dark(#9a4b33, var(--ice-ui-danger));
-  font-size: var(--ice-ui-meta-size);
-  line-height: 1.6;
-}
-
-@media (max-width: 700px) {
-  .accountName {
-    max-width: 96px;
-  }
-
-  .logoutError {
-    max-width: 180px;
-  }
-}
+.sidebarAccount { display: none; padding-inline: 8px; font-size: 12px; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.workspaceShell:not([data-sidebar-collapsed]):has(.context:not(:empty)) .sidebarAccount { display: block; }

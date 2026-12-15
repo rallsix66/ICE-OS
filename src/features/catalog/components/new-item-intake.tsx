@@ -1,5 +1,6 @@
 'use client';
 
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { useRouter } from 'next/navigation';
@@ -160,16 +161,16 @@ export function NewItemIntake({ data, returnHref, focusObservationId, itemId }: 
       </header>
       <div className={styles.panelBody}>
         <div className={styles.fieldRow}>
-          <label className={styles.field}>来源范围<select aria-label="来源范围" value={data.scopeId ?? ''} disabled={locked}
-            onChange={(event) => {
-              const params = new URLSearchParams({ scope: event.target.value });
+          <label className={styles.field}>来源范围<ChoiceField aria-label="来源范围" value={data.scopeId ?? ''} disabled={locked}
+            onValueChange={(choice) => {
+              const params = new URLSearchParams({ scope: choice });
               if (itemId) params.set('item', itemId);
               if (returnHref) params.set('from', returnHref);
               if (focusObservationId) params.set('observation', focusObservationId);
               router.push(`/dashboard/catalog/intake?${params.toString()}`);
-            }}>{data.scopes.map((scope) => <option key={scope.scopeId} value={scope.scopeId}>{scope.displayName}</option>)}</select></label>
-          <label className={styles.field}>取样商品资料<select aria-label="取样商品资料" value={fixtureId} disabled={locked} onChange={(event) => { setFixtureId(event.target.value); setCapturePreview(null); }}>
-            {scopeFixtures.map((fixture, index) => <option key={fixture.approvedFixtureId} value={fixture.approvedFixtureId}>样本 · 第 {index + 1} 份</option>)}</select></label>
+            }}>{data.scopes.map((scope) => <option key={scope.scopeId} value={scope.scopeId}>{scope.displayName}</option>)}</ChoiceField></label>
+          <label className={styles.field}>取样商品资料<ChoiceField aria-label="取样商品资料" value={fixtureId} disabled={locked} onValueChange={(choice) => { setFixtureId(choice); setCapturePreview(null); }}>
+            {scopeFixtures.map((fixture, index) => <option key={fixture.approvedFixtureId} value={fixture.approvedFixtureId}>样本 · 第 {index + 1} 份</option>)}</ChoiceField></label>
           <Button disabled={locked || !workspace.permissions.manage || !fixtureId} onClick={() => startTransition(async () => {
             const result = await prepareProductCaptureAction({ approvedFixtureId: fixtureId });
             if (result.success) { setCapturePreview(result.data); setMessage('商品观测预览已固定，尚未导入。'); } else setMessage(result.error ?? '预览未完成。');
@@ -299,12 +300,12 @@ function ObservationEditor({ observation, scopeId, locked, canManage, canPublish
           privateReason: text(form, 'privateReason') } });
       }}><fieldset disabled={blocked || !canManage} className={styles.formFieldset}><legend>四类分流</legend>
         <div className={styles.fieldRow}>
-          <label className={styles.field}>分类<select name="classification" aria-label="分类" defaultValue="new_item"><option value="new_item">新品候选</option><option value="item_update">已有资料修订建议</option><option value="external_sku">外部新增SKU</option><option value="suspected_version">疑似版本或换款</option></select></label>
-          <label className={styles.field}>复核状态<select name="reviewState" defaultValue="proposed"><option value="proposed">建议</option><option value="needs_review">待核</option></select></label>
+          <label className={styles.field}>分类<ChoiceField name="classification" aria-label="分类" defaultValue="new_item"><option value="new_item">新品候选</option><option value="item_update">已有资料修订建议</option><option value="external_sku">外部新增SKU</option><option value="suspected_version">疑似版本或换款</option></ChoiceField></label>
+          <label className={styles.field}>复核状态<ChoiceField name="reviewState" defaultValue="proposed"><option value="proposed">建议</option><option value="needs_review">待核</option></ChoiceField></label>
           <label className={styles.field}>建议目标商品编号（修订建议必填）<Input name="targetItemId" /></label>
           <label className={styles.field}>目标资料版本<Input name="targetRevision" type="number" min={1} /></label>
         </div>
-        <label className={styles.field}>分类理由<Input name="privateReason" required defaultValue="本地虚构资料分类核对" maxLength={1000} /></label>
+        <label className={styles.field}><span className="required-label">分类理由</span><Input name="privateReason" required defaultValue="本地虚构资料分类核对" maxLength={1000} /></label>
         <div className={styles.actionRow}><Button type="submit">保存分类</Button></div>
       </fieldset></form>
 
@@ -314,7 +315,7 @@ function ObservationEditor({ observation, scopeId, locked, canManage, canPublish
           <p>仅勾选本次确认为真实值的字段；未勾选字段不写入。人工货号可留空，不自动编号。</p>
           <div className={styles.checkRow}>{ADOPTABLE_FIELD_KEYS.map((field) => <label key={field} className={styles.checkLabel}><input name="adoptedFieldKeys" type="checkbox" value={field} defaultChecked={field === 'nameCn'} /> {fieldLabel(field)}</label>)}</div>
           <label className={styles.field}>人工首次货号（可空，不自动编号）<Input name="initialCode" maxLength={50} /></label>
-          <label className={styles.field}>新品确认理由<Input name="privateReason" required defaultValue="明确确认本次虚构新品" maxLength={1000} /></label>
+          <label className={styles.field}><span className="required-label">新品确认理由</span><Input name="privateReason" required defaultValue="明确确认本次虚构新品" maxLength={1000} /></label>
           <div className={styles.actionRow}><Button type="button" onClick={() => startPreparing(async () => {
             if (!confirmForm.current) return; const values = new FormData(confirmForm.current);
             const result = await prepareNewItemConfirmationAction({ scopeId, observationId: observation.observationId,
@@ -330,7 +331,7 @@ function ObservationEditor({ observation, scopeId, locked, canManage, canPublish
         expectedSourceDisposition: slot.sourceDispositionSha256, privateReason: text(form, 'privateReason'), basis: { kind: 'source_slot' } } }); }}>
         <fieldset disabled={blocked || !canPublish} className={styles.formFieldset}><legend>同可靠来源沿用</legend>
           <p>该来源已有永久创建出处时，由服务器固定原商品；不需要重新选择，也不额外编造同商品证明。</p>
-          <label className={styles.field}>复用理由<Input name="privateReason" required defaultValue="同可靠来源新批观测明确复用" /></label>
+          <label className={styles.field}><span className="required-label">复用理由</span><Input name="privateReason" required defaultValue="同可靠来源新批观测明确复用" /></label>
           <div className={styles.actionRow}><Button type="button" onClick={() => startPreparing(async () => { const result = await prepareSourceSlotAssociationAction({ scopeId, observationId: observation.observationId });
             if (result.success) { setSlot(result.data ?? null); report('已核同源复用预览，原目标由服务器固定。'); } else report(result.error ?? '同源复用仍需核对。'); })}>准备同源复用</Button>
           {slot && <><p data-testid="source-slot-preview" className={styles.summaryLine}>原商品已由服务器固定 · 资料版本 {slot.itemRevision}</p><Button type="submit">确认沿用原商品</Button></>}</div>
@@ -342,8 +343,8 @@ function ObservationEditor({ observation, scopeId, locked, canManage, canPublish
         <fieldset disabled={blocked || !canPublish || !proofOptions.length} className={styles.formFieldset}><legend>有证据的跨批关联</legend>
           <p>只在存在已批准的双端证据时，才能把这条观测关联到已有商品。</p>
           <div className={styles.fieldRow}>
-            <label className={styles.field}>同商品批准证据<select name="proofIndex" aria-label="同商品批准证据">{proofOptions.map((option, index) => <option key={option.basis.associationProofRef.proofKey} value={index}>{option.label}</option>)}</select></label>
-            <label className={styles.field}>关联理由<Input name="privateReason" required defaultValue="依据批准双端证据关联" /></label>
+            <label className={styles.field}>同商品批准证据<ChoiceField name="proofIndex" aria-label="同商品批准证据">{proofOptions.map((option, index) => <option key={option.basis.associationProofRef.proofKey} value={index}>{option.label}</option>)}</ChoiceField></label>
+            <label className={styles.field}><span className="required-label">关联理由</span><Input name="privateReason" required defaultValue="依据批准双端证据关联" /></label>
           </div>
           <div className={styles.actionRow}><Button type="button" onClick={(event) => { const values = new FormData(event.currentTarget.form!); const option = proofOptions[Number(values.get('proofIndex'))]; if (!option) return;
             startPreparing(async () => { const result = await prepareCatalogProofAssociationAction({ scopeId, observationId: observation.observationId, associationProofRef: option.basis.associationProofRef });
@@ -357,8 +358,8 @@ function ObservationEditor({ observation, scopeId, locked, canManage, canPublish
         <fieldset disabled={blocked || !canPublish || !attachOptions.length} className={styles.formFieldset}><legend>沿原商品后补来源身份</legend>
           <p>已有商品沿用原商品编号，只追加本次来源出处；不创建新商品。</p>
           <div className={styles.fieldRow}>
-            <label className={styles.field}>同来源批准证据<select name="attachIndex" aria-label="同来源批准证据">{attachOptions.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
-            <label className={styles.field}>后补依据<Input name="privateReason" required defaultValue="依据批准同来源证据追加出处" /></label>
+            <label className={styles.field}>同来源批准证据<ChoiceField name="attachIndex" aria-label="同来源批准证据">{attachOptions.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</ChoiceField></label>
+            <label className={styles.field}><span className="required-label">后补依据</span><Input name="privateReason" required defaultValue="依据批准同来源证据追加出处" /></label>
           </div>
           <div className={styles.actionRow}><Button type="button" onClick={(event) => { const values = new FormData(event.currentTarget.form!); const option = attachOptions[Number(values.get('attachIndex'))]; if (!option?.associationProofRef) return;
             startPreparing(async () => { const result = await prepareAttachSourceIdentityAction({ scopeId, observationId: observation.observationId, associationProofRef: option.associationProofRef! });

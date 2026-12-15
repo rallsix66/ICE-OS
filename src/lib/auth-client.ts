@@ -8,18 +8,15 @@ type AuthError = { message: string };
 export function createClient() {
   return {
     auth: {
-      async signInWithFeishu(signal: AbortSignal) {
-        const response = await fetch('/api/auth/sign-in/social', {
+      async signInWithPhone(phoneNumber: string, password: string, signal: AbortSignal) {
+        const response = await fetch('/api/auth/sign-in/phone-number', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
           signal,
-          body: JSON.stringify({ provider: 'feishu', callbackURL: '/dashboard', disableRedirect: true }),
+          body: JSON.stringify({ phoneNumber, password }),
         });
-        if (!response.ok) throw new Error('飞书登录请求失败');
-        const body: { url?: unknown } = await response.json();
-        if (typeof body.url !== 'string') throw new Error('飞书登录地址缺失');
-        return body.url;
+        return response.status;
       },
       async signOut() {
         // Better Auth 的 sign-out 需要 JSON 请求体，空 POST 会返回 415。

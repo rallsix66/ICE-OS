@@ -1,28 +1,58 @@
-import { describe, expect, it } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
+import { betterAuth } from 'better-auth';
+import { memoryAdapter } from 'better-auth/adapters/memory';
+import { phoneNumber } from 'better-auth/plugins/phone-number';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-const loginForm = fs.readFileSync(path.resolve(process.cwd(), 'src/app/auth/login/login-form.tsx'), 'utf-8');
-const authClient = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/auth-client.ts'), 'utf-8');
+import { phonePasswordOptions } from '@/lib/phone-number';
 
-describe('登录页', () => {
-  it('只提供飞书登录，未配置时提示联系管理员', () => {
-    expect(loginForm).toContain('飞书登录');
-    expect(loginForm).toContain('飞书登录尚未配置，请联系管理员。');
-    expect(loginForm).not.toMatch(/<Input|type="password"|signInWithPassword/);
+const auth = betterAuth({
+  baseURL: 'http://localhost:3000',
+  secret: 'iceos-test-only-phone-password-auth-secret',
+  database: memoryAdapter({ user: [], account: [], session: [], verification: [] }),
+  emailAndPassword: { enabled: true },
+  plugins: [phoneNumber(phonePasswordOptions)],
+  rateLimit: { enabled: false },
+});
+
+const accounts = [
+  ['管理员', '13800000001'],
+  ['明新', '13800000002'],
+  ['大胡', '13800000003'],
+  ['财务', '13800000004'],
+  ['广州昕兰仓', '13800000005'],
+];
+const password = 'UnitTest-Phone-Password';
+
+beforeAll(async () => {
+  const { adapter } = await auth.$context;
+  for (const [name, phone] of accounts) {
+    const { user } = await auth.api.signUpEmail({ body: { name, email: phone + '@example.test', password } });
+    await adapter.update({
+      model: 'user',
+      where: [{ field: 'id', value: user.id }],
+      update: { phoneNumber: phone },
+    });
+  }
+});
+
+describe('手机号登录', () => {
+  it.each(accounts)('%s 使用手机号和既有密码建立会话', async (_name, phone) => {
+    const response = await auth.api.signInPhoneNumber({
+      body: { phoneNumber: phone, password }, asResponse: true,
+    });
+    expect(response.status).toBe(200);
+    const cookie = response.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
+    const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(session?.user.name).toBe(_name);
   });
 
-  it('为飞书登录请求设置可取消的 15 秒超时', () => {
-    expect(loginForm).toContain('const LOGIN_TIMEOUT_MS = 15_000');
-    expect(loginForm).toContain('signInWithFeishu(AbortSignal.timeout(LOGIN_TIMEOUT_MS))');
-    expect(authClient).toMatch(/signInWithFeishu\(signal: AbortSignal\)[\s\S]*?signal,/);
-  });
-
-  it('请求失败时提示原因并恢复按钮', () => {
-    const catchBlock = loginForm.match(/catch \(loginError\) \{[\s\S]*?\n    \}/)?.[0];
-    expect(catchBlock).toContain('登录请求超时，请检查网络后重试。');
-    expect(catchBlock).toContain('无法打开飞书登录，请稍后重试。');
-    expect(catchBlock).toContain('setLoading(false)');
-    expect(catchBlock).not.toContain('loginError.message');
+  it('拒绝无效手机号和错误密码', async () => {
+    for (const [phone, secret] of [['12345678901', password], ['13800000001', 'IncorrectPassword']]) {
+      const response = await auth.api.signInPhoneNumber({
+        body: { phoneNumber: phone, password: secret }, asResponse: true,
+      });
+      expect(response.ok).toBe(false);
+      expect(response.headers.has('set-cookie')).toBe(false);
+    }
   });
 });
