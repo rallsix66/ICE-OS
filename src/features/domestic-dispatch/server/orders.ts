@@ -1,0 +1,71 @@
+import { z } from 'zod';
+
+export const attachmentKind = z.enum(['head_mark','overseas_mark','product_label','extra_mark','delivery_slip']);
+export type AttachmentKind = z.infer<typeof attachmentKind>;
+
+const text = z.string().trim().max(1000);
+const required = text.min(1);
+const quantity = z.number().int().min(0).max(2147483647);
+const line = z.object({
+  id: z.uuid(), line_no: quantity, product_item_id: z.uuid(),
+  boxes: quantity.min(1), pack: quantity.min(1), label: text, note: text,
+}).refine((item) => item.boxes * item.pack <= 2147483647);
+
+const ticket = {
+  route_id: z.uuid().nullable(), plan_date: z.iso.date(),
+  urgency: z.enum(['正常', '加急', '可延后']), cargo: required, address: text,
+  overseas_warehouse: required.nullable().optional(),
+  head_mark_text: text.nullable(), overseas_mark_text: text.nullable(),
+  product_label_note: text.nullable(), extra_mark_note: text.nullable(),
+  items: z.array(line).min(1),
+};
+
+const dispatch = {
+  plate_no: text, pallets: quantity.nullable(), purchase_inbound_no: text,
+  logistics_no: text,
+  items: z.array(z.object({ id: z.uuid(), actual_override: quantity.nullable() })),
+};
+
+const order = { id: z.uuid() };
+export const dispatchInput = z.discriminatedUnion('intent', [
+  z.object({ intent: z.literal('create'), ...ticket, route_id: z.uuid() }),
+  z.object({ intent: z.enum(['save','send']), ...order, ...ticket }),
+  z.object({ intent: z.enum(['return','ack']), ...order }),
+  z.object({ intent: z.literal('restore'), ...order, version: quantity.min(1) }),
+  z.object({ intent: z.literal('warehouse'), ...order, ...dispatch }),
+  z.object({ intent: z.literal('archive'), ...order, ...dispatch }),
+  z.object({ intent: z.literal('waybill'), ...order, logistics_no: required }),
+]);
+
+export const routeInput = z.object({
+  id: z.uuid().optional(), country: required, carrier: required, clearance: z.enum(['双清','正报']),
+  channel: required, site: required, address: required, overseas_warehouse: text.nullable(),
+  inbound_system: text.nullable(), enabled: z.boolean(), mark_rule_json: z.object({ text }),
+});
+
+export type Route = z.infer<typeof routeInput> & { id: string };
+export const routeOptionInput = z.object({
+  field: z.enum(['country', 'carrier', 'channel']), value: required, enabled: z.boolean(),
+});
+export type RouteOptionSetting = z.infer<typeof routeOptionInput>;
+export type Product = {
+  product_item_id: string; ice_code: string | null; name: string;
+  carton_weight: number | null; carton_volume: number | null;
+  specification: string | null; barcode: string | null; pack: number | null;
+};
+export type OrderLine = Omit<z.infer<typeof line>, 'pack' | 'boxes'> & Pick<Product, 'name' | 'ice_code' | 'carton_weight' | 'carton_volume'> & {
+  pack: number | null; boxes: number | null; actual_override: number | null;
+};
+type DifferenceValue = string | number | null | { id: string; name: string }[];
+export type Difference = { target: string; field: string; old: DifferenceValue; new: DifferenceValue };
+export type Revision = { version: number; summary: string; actor: string; created_at: string; diffs_json: Difference[] };
+export type Attachment = { id: string; kind: AttachmentKind; file_name: string; size_bytes: number };
+export type DispatchOrder = Omit<z.infer<z.ZodObject<typeof ticket>>, 'items' | 'route_id'>
+  & Omit<z.infer<z.ZodObject<typeof dispatch>>, 'items'> & {
+  id: string; ticket_no: string; actual_ship_date: string | null; stage: 'pending' | 'warehouse' | 'archived';
+  country: string; carrier: string; clearance: string; channel: string; site: string;
+  overseas_warehouse: string | null; inbound_system: string | null;
+  current_version: number; warehouse_ack_version: number | null; synced_shipment_id: string | null;
+  items: OrderLine[]; revisions: Revision[]; attachments: Attachment[];
+};
+export type DispatchData = { warehouse: string | null; isAdmin: boolean; overseasWarehouses: { country: string; name: string }[]; routes: Route[]; orders: DispatchOrder[]; routeOptions?: RouteOptionSetting[] };

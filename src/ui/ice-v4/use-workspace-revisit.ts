@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { verifyWorkspaceReadScope, WORKSPACE_READ_INVALIDATED, type WorkspaceReadModule } from './workspace-read-view';
 
-const REUSE_MS = 30_000;
+const REUSE_MS = 300_000;
 const SCROLL_REGIONS = '[data-workspace-scroll], [data-testid="inventory-table-scroll"], [data-testid="inventory-snapshot-table-scroll"], [data-testid="shipment-table-scroll"]';
 
 type Position = { x: number; y: number; regions: Array<{ top: number; left: number }>; openDetails: string[] };
@@ -46,7 +46,7 @@ export function useWorkspaceRevisit(scope: string | null) {
   const router = useRouter();
   const pathname = usePathname();
   const saved = useRef(new Map<string, SavedView>());
-  const check = useRef<AbortController | null>(null);
+  const check = useRef<{ moduleHref: string; controller: AbortController; result: Promise<boolean>; warming: boolean } | null>(null);
   const restore = useRef<{ href: string; position?: Position } | null>(null);
   const [preview, showPreview] = useState<SavedView | null>(null);
   const [revalidating, startRevalidation] = useTransition();
@@ -63,13 +63,15 @@ export function useWorkspaceRevisit(scope: string | null) {
   // pushState updates the address before the router commits the new server tree.
   const visiblePreview = revalidating && preview && currentHref() === preview.href ? preview : null;
   const cancelPendingCheck = () => {
-    check.current?.abort();
+    check.current?.controller.abort();
+    check.current = null;
     setChecking(false);
   };
 
   const clear = useCallback(() => {
     saved.current.clear();
-    check.current?.abort();
+    check.current?.controller.abort();
+    check.current = null;
     restore.current = null;
     showPreview(null);
     setChecking(false);
@@ -81,7 +83,8 @@ export function useWorkspaceRevisit(scope: string | null) {
   // The shell is keyed by authorization scope at its server entry.
   useEffect(() => {
     const cancelPreview = () => {
-      check.current?.abort();
+      check.current?.controller.abort();
+      check.current = null;
       restore.current = null;
       showPreview(null);
       setChecking(false);
@@ -102,7 +105,8 @@ export function useWorkspaceRevisit(scope: string | null) {
     return () => {
       window.removeEventListener('popstate', cancelPreview);
       window.removeEventListener(WORKSPACE_READ_INVALIDATED, invalidate);
-      check.current?.abort();
+      check.current?.controller.abort();
+      check.current = null;
     };
   }, []);
 
@@ -138,8 +142,28 @@ export function useWorkspaceRevisit(scope: string | null) {
     }
   }, [showSync]);
 
-  function navigate(moduleHref: string, event: { preventDefault(): void }) {
+  function startCheck(scope: string) {
+    const controller = new AbortController();
+    const result = verifyWorkspaceReadScope(scope, controller.signal);
+    return { controller, result };
+  }
+
+  function warm(moduleHref: string) {
     cancelPendingCheck();
+    const target = saved.current.get(moduleHref);
+    if (!scope || !target || matchesModule(window.location.pathname, moduleHref)) return;
+    if (Date.now() - target.readAt <= REUSE_MS || (moduleHref === '/dashboard/sync' && syncView)) {
+      check.current = { moduleHref, ...startCheck(scope), warming: true };
+    }
+  }
+
+  function cancelWarmup() {
+    if (check.current?.warming) cancelPendingCheck();
+  }
+
+  function navigate(moduleHref: string, event: { preventDefault(): void }) {
+    const warmed = check.current?.warming && check.current.moduleHref === moduleHref ? check.current : null;
+    if (!warmed) cancelPendingCheck();
     const current = [...saved.current.values()].find(({ moduleHref }) => matchesModule(window.location.pathname, moduleHref));
     const successfulView = document.querySelector('[data-workspace-read-module]')?.getAttribute('data-workspace-read-module');
     if (current && (successfulView === current.moduleHref || visiblePreview?.moduleHref === current.moduleHref || showSync)) {
@@ -159,17 +183,19 @@ export function useWorkspaceRevisit(scope: string | null) {
     restore.current = { href: target.href, position: target.position };
     const syncRevisit = moduleHref === '/dashboard/sync' && syncView !== null;
     if (!syncRevisit && Date.now() - target.readAt > REUSE_MS) {
+      cancelWarmup();
       startNavigation(() => router.push(target.href, { scroll: false }));
       return;
     }
 
-    const pending = new AbortController();
-    check.current = pending;
+    const pending = warmed ?? startCheck(scope);
+    check.current = { moduleHref, ...pending, warming: false };
     const leavingHref = currentHref();
     setChecking(true);
-    void verifyWorkspaceReadScope(scope, pending.signal)
+    void pending.result
       .then((canReuse) => {
-        if (pending.signal.aborted) return;
+        if (pending.controller.signal.aborted) return;
+        check.current = null;
         setChecking(false);
         if (currentHref() !== leavingHref) return;
         if (canReuse && (syncRevisit || Date.now() - target.readAt <= REUSE_MS)) {
@@ -194,5 +220,5 @@ export function useWorkspaceRevisit(scope: string | null) {
       });
   }
 
-  return { register, preview: visiblePreview, syncView, showSync, waiting: checking || navigationPending, navigate, cancelPendingCheck, clear };
+  return { register, warm, cancelWarmup, preview: visiblePreview, syncView, showSync, waiting: checking || navigationPending, navigate, cancelPendingCheck, clear };
 }

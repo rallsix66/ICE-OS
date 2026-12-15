@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { ArrowRightLeft, Loader2 } from 'lucide-react';
-import { EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
+import { LoadingRows, EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { marketLabel } from '@/features/overview/markets';
 import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
@@ -28,10 +28,10 @@ function quantity(value: number | null): string {
   return value === null ? '未提供' : value.toLocaleString('zh-CN');
 }
 
-function diffText(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  if (value === 0) return '0';
-  return value > 0 ? `+${value.toLocaleString('zh-CN')}` : `−${Math.abs(value).toLocaleString('zh-CN')}`;
+function diffText(value: number | null | undefined) {
+  if (value == null) return <span data-unknown="true">未提供</span>;
+  return <span data-delta={Math.sign(value)}>{value === 0 ? '0' :
+    value > 0 ? `+${value.toLocaleString('zh-CN')}` : `−${Math.abs(value).toLocaleString('zh-CN')}`}</span>;
 }
 
 function skuText(side: InventorySnapshotCompareSideDto): string {
@@ -93,6 +93,7 @@ export function InventorySnapshotCompare({
   const [batchB, setBatchB] = useState<InventorySnapshotBatchDto | null>(null);
   const [result, setResult] = useState<InventorySnapshotCompareDto | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [batchRetry, setBatchRetry] = useState(0);
   const [loading, startLoading] = useTransition();
   const [comparing, startCompare] = useTransition();
 
@@ -123,6 +124,8 @@ export function InventorySnapshotCompare({
       const response = await listSnapshotCompareBatchesAction({ warehouseId, page });
       if (cancelled) return;
       if (!response.ok) {
+        setBatchPage(null);
+        setResult(null);
         setMessage(response.message);
         return;
       }
@@ -136,7 +139,7 @@ export function InventorySnapshotCompare({
       cancelled = true;
       controller.abort();
     };
-  }, [cache, confirmed, initialWarehouseId, page, scope, warehouseId]);
+  }, [batchRetry, cache, confirmed, initialWarehouseId, page, scope, warehouseId]);
 
   const warehouseOptions = confirmed.map((warehouse) => ({
     value: warehouse.id,
@@ -216,6 +219,7 @@ export function InventorySnapshotCompare({
       </div>
 
       <div className={styles.compareForm}>
+        <div className="required-control"><span className="required-label">仓库</span>
         <SelectMenu
           value={warehouseId}
           onChange={selectWarehouse}
@@ -224,6 +228,8 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-warehouse"
           disabled={warehouseOptions.length === 0 || comparing}
         />
+        </div>
+        <div className="required-control"><span className="required-label">ICE 货号</span>
         <SearchField
           value={code}
           onChange={setCode}
@@ -232,6 +238,8 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-code"
           pending={comparing}
         />
+        </div>
+        <div className="required-control"><span className="required-label">第一次观测批次</span>
         <SelectMenu
           value={batchA?.batchId ?? ''}
           onChange={(id) => selectBatch(id, setBatchA)}
@@ -240,6 +248,8 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-batch-a"
           disabled={batchOptions.length === 0 || loading || comparing}
         />
+        </div>
+        <div className="required-control"><span className="required-label">第二次观测批次</span>
         <SelectMenu
           value={batchB?.batchId ?? ''}
           onChange={(id) => selectBatch(id, setBatchB)}
@@ -248,6 +258,7 @@ export function InventorySnapshotCompare({
           testId="inventory-compare-batch-b"
           disabled={batchOptions.length === 0 || loading || comparing}
         />
+        </div>
         <button
           type="button"
           className={`${surface.button} ${surface.buttonPrimary}`}
@@ -289,11 +300,17 @@ export function InventorySnapshotCompare({
       ) : null}
 
       {message ? (
-        <p className={styles.inlineError} data-testid="inventory-compare-message">{message}</p>
+        <p className={styles.inlineError} role="alert" data-testid="inventory-compare-message">
+          {message}
+          {!result && <button type="button" onClick={() => {
+            if (batchPage) submit();
+            else setBatchRetry(count => count + 1);
+          }}>重试</button>}
+        </p>
       ) : null}
 
-      {loading ? (
-        <p className={styles.pageStatus}>正在读取该仓已发布批次…</p>
+      {loading || comparing ? (
+        <LoadingRows />
       ) : result?.ok && result.a && result.b ? (
         <div className={styles.compareResult} data-testid="inventory-compare-result">
           <div className={styles.compareSummary}>
@@ -316,41 +333,41 @@ export function InventorySnapshotCompare({
               <thead>
                 <tr>
                   <th>项目</th>
-                  <th>第一次观测（A）</th>
-                  <th>第二次观测（B）</th>
+                  <th>基准批次（A）</th>
+                  <th>对比批次（B）</th>
                   <th>差额（B − A）</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">观测时间</th>
-                  <td data-testid="inventory-compare-a-time">{formatTimestamp(result.a.observationAt) || '未提供'}</td>
-                  <td data-testid="inventory-compare-b-time">{formatTimestamp(result.b.observationAt) || '未提供'}</td>
-                  <td>—</td>
+                  <td data-label="基准批次" data-testid="inventory-compare-a-time">{formatTimestamp(result.a.observationAt) || '未提供'}</td>
+                  <td data-label="对比批次" data-testid="inventory-compare-b-time">{formatTimestamp(result.b.observationAt) || '未提供'}</td>
+                  <td data-label="差额">—</td>
                 </tr>
                 <tr>
                   <th scope="row">来源 SKU</th>
-                  <td data-testid="inventory-compare-a-sku">{skuText(result.a)}</td>
-                  <td data-testid="inventory-compare-b-sku">{skuText(result.b)}</td>
-                  <td>—</td>
+                  <td data-label="基准批次" data-testid="inventory-compare-a-sku">{skuText(result.a)}</td>
+                  <td data-label="对比批次" data-testid="inventory-compare-b-sku">{skuText(result.b)}</td>
+                  <td data-label="差额">—</td>
                 </tr>
                 <tr>
                   <th scope="row">实物库存</th>
-                  <td data-testid="inventory-compare-a-onhand">{unitTotals(result.a, 'onHand')}</td>
-                  <td data-testid="inventory-compare-b-onhand">{unitTotals(result.b, 'onHand')}</td>
-                  <td data-testid="inventory-compare-diff-onhand">{diffText(result.diff?.onHand)}</td>
+                  <td data-label="基准批次" data-testid="inventory-compare-a-onhand">{unitTotals(result.a, 'onHand')}</td>
+                  <td data-label="对比批次" data-testid="inventory-compare-b-onhand">{unitTotals(result.b, 'onHand')}</td>
+                  <td data-label="差额" data-testid="inventory-compare-diff-onhand">{diffText(result.diff?.onHand)}</td>
                 </tr>
                 <tr>
                   <th scope="row">可售库存</th>
-                  <td data-testid="inventory-compare-a-available">{unitTotals(result.a, 'available')}</td>
-                  <td data-testid="inventory-compare-b-available">{unitTotals(result.b, 'available')}</td>
-                  <td data-testid="inventory-compare-diff-available">{diffText(result.diff?.available)}</td>
+                  <td data-label="基准批次" data-testid="inventory-compare-a-available">{unitTotals(result.a, 'available')}</td>
+                  <td data-label="对比批次" data-testid="inventory-compare-b-available">{unitTotals(result.b, 'available')}</td>
+                  <td data-label="差额" data-testid="inventory-compare-diff-available">{diffText(result.diff?.available)}</td>
                 </tr>
                 <tr>
                   <th scope="row">单位</th>
-                  <td>{result.a.seen ? (result.a.units.map((unit) => unit.unit ?? '未提供').join(' / ') || '未提供') : '—'}</td>
-                  <td>{result.b.seen ? (result.b.units.map((unit) => unit.unit ?? '未提供').join(' / ') || '未提供') : '—'}</td>
-                  <td>{result.unit ?? '不可相减'}</td>
+                  <td data-label="基准批次">{result.a.seen ? (result.a.units.map((unit) => unit.unit ?? '未提供').join(' / ') || '未提供') : '—'}</td>
+                  <td data-label="对比批次">{result.b.seen ? (result.b.units.map((unit) => unit.unit ?? '未提供').join(' / ') || '未提供') : '—'}</td>
+                  <td data-label="差额">{result.unit ?? '不可相减'}</td>
                 </tr>
               </tbody>
             </table>
@@ -390,12 +407,12 @@ export function InventorySnapshotCompare({
                 <tbody>
                   {[result.a, result.b].flatMap((side, sideIndex) => side.rows.map((row) => (
                     <tr key={`${sideIndex}-${row.externalSku}`}>
-                      <td>{sideIndex === 0 ? 'A' : 'B'}</td>
-                      <td><strong className={styles.rowTitle}>{row.externalSku}</strong></td>
-                      <td>{row.unit ?? '未提供'}</td>
-                      <td>{quantity(row.onHand)}</td>
-                      <td>{quantity(row.warehouseAvailable)}</td>
-                      <td>{row.excelRow ?? '未提供'}</td>
+                      <td data-label="批次">{sideIndex === 0 ? 'A' : 'B'}</td>
+                      <td data-label="来源SKU"><strong className={styles.rowTitle}>{row.externalSku}</strong></td>
+                      <td data-label="单位">{row.unit ?? '未提供'}</td>
+                      <td data-label="实物">{quantity(row.onHand)}</td>
+                      <td data-label="可售">{quantity(row.warehouseAvailable)}</td>
+                      <td data-label="原表行">{row.excelRow ?? '未提供'}</td>
                     </tr>
                   )))}
                 </tbody>

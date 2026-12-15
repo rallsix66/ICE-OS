@@ -237,15 +237,7 @@
   display: none;
 }
 
-.cardDetail > summary::before {
-  content: '▸';
-  color: var(--ice-ui-faint);
-  font-size: var(--ice-ui-meta-size);
-}
 
-.cardDetail[open] > summary::before {
-  content: '▾';
-}
 
 .cardDetailBody {
   padding-top: 8px;
@@ -827,19 +819,7 @@
   display: none;
 }
 
-.collapsible > summary::before,
-.belowPanel > summary::before {
-  content: '▸';
-  display: inline-block;
-  width: 1em;
-  color: var(--ice-ui-faint);
-  font-size: var(--ice-ui-meta-size);
-}
 
-.collapsible[open] > summary::before,
-.belowPanel[open] > summary::before {
-  content: '▾';
-}
 
 .collapsible > summary:hover,
 .belowPanel > summary:hover {
@@ -903,7 +883,7 @@
 
 /* ---------- 窄屏：卡片一列；抽屉在移动端全宽 ---------- */
 
-@media (max-width: 980px) {
+@media (max-width: 900px) {
   .sourceGrid {
     display: flex;
     flex-direction: column;
@@ -965,4 +945,24 @@
   .drawerBackdrop {
     animation: none;
   }
+}
+
+.syncRoot .sourceGrid { gap: 8px; }
+.sourceGrid .sourceCard, .page .detailSection, .drawerPanel.drawerPanel {
+  border: 1px solid var(--rule-frame); border-radius: 0; box-shadow: none; background: var(--sheet-surface);
+  padding: 8px; gap: 8px;
+}
+.sourceCard .cardHead { align-items: center; margin: -8px -8px 0; padding-right: 8px; background: var(--header-tint); border-bottom: 1px solid var(--rule-frame); gap: 8px; }
+.cardHead .cardIcon { display: none; }
+.cardHead .cardIdentity { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cardHead .cardIdentity h2 { font: 600 11px/25px var(--font-ui); color: var(--on-solid); padding: 0 10px; background: var(--tab-ink); }
+.sourceCard .cardFacts { gap: 8px; font-variant-numeric: tabular-nums; }
+.sourceCard .cardActions { padding-top: 4px; gap: 4px; }
+.sourceCard :is(.primaryButton,.secondaryButton,.sourceLink), .panelActions button { padding: 0 8px; border-radius: var(--r-control); min-height: var(--ice-ui-control); font-size: 12px; }
+.primaryButton.primaryButton:enabled { color: var(--on-solid); font-weight: 600; opacity: 1; background: var(--tab-crimson); border-color: var(--tab-crimson); }
+.page .inlineError, .page .rowSubAlert { color: var(--signal-danger); background: var(--signal-danger-bg); }
+@media(max-width:900px) {
+  .syncRoot .sourceGrid, .drawerPanel .formGrid { grid-template-columns: minmax(0,1fr); }
+  .sourceCard .cardHead { flex-wrap: wrap; }
+  .drawerPanel .warehouseOption { min-height: 44px; }
 }

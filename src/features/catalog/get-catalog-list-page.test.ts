@@ -67,6 +67,18 @@ describe('getCatalogListPage (unified inventory source)', () => {
     requireAdminMock.mockReset().mockImplementation(async (scope?: string) => (scope === 'amount:read' ? {} : { userId: 'admin' }));
   });
 
+  it('keeps the main failure when parallel auxiliary reads also reject', async () => {
+    listMock.mockRejectedValue({ code: '42501' });
+    for (const read of [sourceSearchTokensMock, bsNotCreatedMock, baselineAmountsMapMock, inventoryCatalogSourcesMock]) {
+      read.mockRejectedValue(new Error('unavailable'));
+    }
+    const { getCatalogListPage } = await import('./service');
+    const page = await getCatalogListPage({ q: 'sku', warehouse: 'all', page: 1, sort: null });
+    expect(page).toMatchObject({ itemsLoadFailed: true, payload: null, itemsLoadError: expect.stringContaining('权限') });
+    expect(sourceSearchTokensMock).toHaveBeenCalledOnce();
+    expect(inventoryCatalogSourcesMock).toHaveBeenCalledOnce();
+  });
+
   it('reads the inventory module and keeps the main item list', async () => {
     inventoryCatalogSourcesMock.mockResolvedValue(rawSource());
     imageVersionsMock.mockResolvedValue(new Map([[item.itemId, '1795734276.123456']]));

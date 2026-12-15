@@ -28,7 +28,7 @@ import { createAccessAccountAction, resetAccessPasswordAction, saveAccessRoleAct
 const PROFILE = '11111111-1111-4111-8111-111111111104';
 const ADMIN_PROFILE = '11111111-1111-4111-8111-111111111101';
 
-function accountTarget(target: { authUserId?: string | null; isSystemAdmin?: boolean; email?: string | null } | null) {
+function accountTarget(target: { authUserId?: string | null; phone?: string | null; email?: string | null } | null) {
   withAppDbMock.mockResolvedValue(target);
 }
 
@@ -55,6 +55,8 @@ describe('saveAccessRoleAction', () => {
       canViewCatalog: true,
       canViewOperations: false,
       canViewSync: true,
+      canViewProcurement: true,
+      canViewDomesticDispatch: false,
       presetKey: null,
       updatedAt: '2026-11-27T02:41:00+00:00',
     };
@@ -74,13 +76,15 @@ describe('saveAccessRoleAction', () => {
       canViewCatalog: true,
       canViewOperations: false,
       canViewSync: true,
+      canViewProcurement: true,
+      canViewDomesticDispatch: false,
     });
 
     expect(result).toEqual({ success: true, data: role });
     expect(callAppRpcMock).toHaveBeenCalledWith(
       { profileUserId: 'admin-profile' },
       'catalog.save_access_role',
-      [null, '物流角色', '', false, false, false, false, true, true, false, true, false, true],
+      [null, '物流角色', '', false, false, false, false, true, true, false, true, false, true, true, false],
     );
   });
 });
@@ -91,6 +95,7 @@ describe('updateAccessAccountAction（物流市场授权）', () => {
     const result = await updateAccessAccountAction({
       profileId: PROFILE,
       displayName: '验收成员V1',
+      phone: '',
       roleId: '22222222-2222-4222-8222-222222222222',
       isActive: true,
       warehouseIds: ['33333333-3333-4333-8333-333333333333'],
@@ -101,6 +106,7 @@ describe('updateAccessAccountAction（物流市场授权）', () => {
     expect(identity).toEqual({ profileUserId: 'admin-profile' });
     expect(spec).toBe('catalog.update_access_account');
     expect(params[4]).toEqual(['33333333-3333-4333-8333-333333333333']);
+    expect(params[6]).toBeNull();
     expect(params[5]).toEqual(['越南', '泰国']);
   });
 
@@ -109,6 +115,7 @@ describe('updateAccessAccountAction（物流市场授权）', () => {
     await updateAccessAccountAction({
       profileId: PROFILE,
       displayName: '验收成员V1',
+      phone: '',
       roleId: '22222222-2222-4222-8222-222222222222',
       isActive: true,
       warehouseIds: [],
@@ -119,10 +126,22 @@ describe('updateAccessAccountAction（物流市场授权）', () => {
 });
 
 describe('createAccessAccountAction', () => {
-  it('拒绝用飞书登录专用地址开通密码账号', async () => {
+  it('按手机号开通账号，并向数据库传入指派角色', async () => {
+    const roleId = '22222222-2222-4222-8222-222222222222';
+    provisionAuthAccountMock.mockResolvedValue({ authUserId: 'auth-user', email: 'account@phone.invalid' });
+    const result = await createAccessAccountAction({
+      displayName: '广州昕兰仓', phone: '13800000005', password: 'ValidPassword1',
+      roleId, warehouseIds: [], marketKeys: [], isActive: true,
+    });
+    expect(result).toEqual({ success: true });
+    expect(callAppRpcMock).toHaveBeenCalledWith({ profileUserId: 'admin-profile' }, 'catalog.create_access_account',
+      ['auth-user', 'account@phone.invalid', '广州昕兰仓', roleId, [], true, [], '13800000005']);
+  });
+
+  it('拒绝用不合规的手机号开通账号', async () => {
     const result = await createAccessAccountAction({
       displayName: '成员',
-      email: 'member@FEISHU.INVALID',
+      phone: '12345678901',
       password: 'ValidPassword1',
       roleId: '22222222-2222-4222-8222-222222222222',
       warehouseIds: [],
@@ -130,7 +149,7 @@ describe('createAccessAccountAction', () => {
       isActive: true,
     });
 
-    expect(result).toEqual({ success: false, error: '这是飞书登录专用的地址，请换一个邮箱。' });
+    expect(result).toEqual({ success: false, error: '请输入 11 位中国大陆手机号。' });
     expect(provisionAuthAccountMock).not.toHaveBeenCalled();
     expect(callAppRpcMock).not.toHaveBeenCalled();
   });
@@ -138,7 +157,7 @@ describe('createAccessAccountAction', () => {
 
 describe('resetAccessPasswordAction', () => {
   it('普通成员：改密成功后写入重置留痕（只传目标，不含密码）', async () => {
-    accountTarget({ authUserId: 'auth-user-1', isSystemAdmin: false });
+    accountTarget({ authUserId: 'auth-user-1', phone: '13800000002' });
     const result = await resetAccessPasswordAction({ profileId: PROFILE, password: 'NewPassword!1' });
     expect(result).toEqual({ success: true });
     expect(setAuthAccountPasswordMock).toHaveBeenCalledWith('auth-user-1', 'NewPassword!1');
@@ -150,25 +169,24 @@ describe('resetAccessPasswordAction', () => {
     expect(JSON.stringify(callAppRpcMock.mock.calls)).not.toContain('NewPassword!1');
   });
 
-  it('管理员账号：服务端以现有账号类型标记拒绝，不改密码、不留痕', async () => {
-    accountTarget({ authUserId: 'auth-admin', isSystemAdmin: true });
+  it('已绑定手机号的管理员可以重置密码', async () => {
+    accountTarget({ authUserId: 'auth-admin', phone: '13800000001' });
     const result = await resetAccessPasswordAction({ profileId: ADMIN_PROFILE, password: 'NewPassword!1' });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain('管理员');
-    expect(setAuthAccountPasswordMock).not.toHaveBeenCalled();
-    expect(callAppRpcMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true });
+    expect(setAuthAccountPasswordMock).toHaveBeenCalledWith('auth-admin', 'NewPassword!1');
+    expect(callAppRpcMock).toHaveBeenCalledTimes(1);
   });
 
-  it('飞书账号：服务端拒绝重置密码，不写重置记录', async () => {
-    accountTarget({ authUserId: 'auth-feishu', isSystemAdmin: false, email: 'member@feishu.invalid' });
+  it('未绑定手机号的旧账号保持原有凭据', async () => {
+    accountTarget({ authUserId: 'auth-feishu', phone: null, email: 'member@feishu.invalid' });
     const result = await resetAccessPasswordAction({ profileId: PROFILE, password: 'NewPassword!1' });
-    expect(result).toEqual({ success: false, error: '飞书账号通过飞书登录，无法在 ICEOS 重置密码。' });
+    expect(result).toEqual({ success: false, error: '请先为账号绑定手机号。' });
     expect(setAuthAccountPasswordMock).not.toHaveBeenCalled();
     expect(callAppRpcMock).not.toHaveBeenCalled();
   });
 
   it('缺少认证账号：按账号不存在处理，不改密码', async () => {
-    accountTarget({ authUserId: null, isSystemAdmin: false });
+    accountTarget({ authUserId: null, phone: null });
     const result = await resetAccessPasswordAction({ profileId: PROFILE, password: 'NewPassword!1' });
     expect(result.success).toBe(false);
     expect(setAuthAccountPasswordMock).not.toHaveBeenCalled();

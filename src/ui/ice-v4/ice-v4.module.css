@@ -1,1 +1,27 @@
 @import '../shared/workspace-visual.module.css';
+
+.panel { border: 1px solid var(--rule-frame); border-radius: var(--r-frame); box-shadow: none; }
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--header-tint);
+  border-bottom: 1px solid var(--rule-frame);
+  padding: 0;
+  margin: 0;
+}
+.sectionHeading h2 {
+  display: inline-flex;
+  align-items: center;
+  min-height: 25px;
+  padding: 0 10px;
+  font: 600 11px/1.2 var(--font-ui);
+  background: var(--tab-ink);
+  color: var(--on-solid);
+}
+.sectionHeading[data-focal] h2 { background: var(--tab-crimson); opacity: 1; }
+.pill { border-radius: var(--r-tag); font: 600 11px/1.2 var(--font-ui); padding: 2px 4px; }
+.pill_red { color: var(--signal-danger); background: var(--signal-danger-bg); border-color: var(--signal-danger-frame); }
+.pill_amber { color: var(--signal-pending); background: var(--signal-pending-bg); border-color: var(--signal-pending-frame); }
+.pill_green { color: var(--signal-inbound); background: var(--signal-inbound-bg); border-color: var(--rule-cell); }
+.pill_blue, .pill_neutral { color: var(--ink-secondary); background: var(--header-tint); border-color: var(--rule-cell); }

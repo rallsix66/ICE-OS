@@ -1,91 +1,32 @@
-/*
- * 共用详情页签栏，沿用工作台控件尺度与底部选中线。
- * 只由 src/ui/ice-v4/detail-tabs.tsx 使用；页签栏本身不滚动，正文才是滚动体。
- */
-
 .tabBar {
   display: flex;
-  flex: 0 0 auto;
-  align-items: stretch;
-  gap: 2px;
-  padding: 0 14px;
-  border-bottom: 1px solid light-dark(#eef0f5, var(--ice-ui-line));
-  background: var(--ice-ui-surface);
+  flex: none;
   overflow-x: auto;
-  scrollbar-width: none;
+  background: var(--header-tint);
+  background-image: linear-gradient(var(--rule-frame), var(--rule-frame));
+  background-size: 100% 1px;
+  background-position: bottom;
+  background-repeat: no-repeat;
 }
-
-.tabBar::-webkit-scrollbar {
-  display: none;
-}
-
-/* 直链页：滚动长文时页签栏仍可见（弹窗内由固定外框保证）。 */
-.tabBar[data-sticky='true'] {
-  position: sticky;
-  top: 0;
-  z-index: 6;
-  border-top: 1px solid light-dark(#eef0f5, var(--ice-ui-line));
-  box-shadow: 0 6px 14px -12px rgba(23, 37, 64, 0.35);
-  margin-bottom: 2px;
-}
-
+.tabBar[data-sticky='true'] { position: sticky; top: 0; z-index: 6; }
 .tab {
-  min-height: var(--ice-ui-control);
-  padding: 9px 13px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: light-dark(#667a96, var(--ice-ui-accent));
-  font-size: var(--ice-ui-label-size);
-  font-weight: 500;
+  min-height: 36px;
+  border-top: 2px solid transparent;
+  border-right: 1px solid var(--rule-frame);
+  padding: 0 16px;
   white-space: nowrap;
+  color: var(--ink-secondary);
+  font: 600 13px/1.2 var(--font-ui);
   cursor: pointer;
-  transition: color 160ms var(--ice-ui-ease-out), border-color 160ms var(--ice-ui-ease-out);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .tab {
-    transition: none;
-  }
+.tab:hover { color: var(--ink-primary); background-color: var(--sheet-surface); }
+.tabActive, .tabActive:hover {
+  background: var(--sheet-surface);
+  border-top-color: var(--tab-crimson);
+  color: var(--ink-primary);
+  font-weight: 700;
 }
-
-.tab:hover {
-  color: light-dark(#2d3f5a, var(--ice-ui-accent));
-}
-
-.tab:focus-visible {
-  outline: 3px solid light-dark(#8495ed, var(--ice-ui-accent));
-  outline-offset: -3px;
-}
-
-.tabActive {
-  color: light-dark(#31449b, var(--ice-ui-accent));
-  border-bottom-color: light-dark(#5266d7, var(--ice-ui-accent));
-  font-weight: 650;
-}
-
-/* 加载占位：形状、字号与可点击页签一致，只是不响应操作。 */
-.tab[aria-disabled='true'] {
-  cursor: default;
-}
-
-.tab[aria-disabled='true']:hover {
-  color: light-dark(#667a96, var(--ice-ui-accent));
-}
-
-.tabActive[aria-disabled='true']:hover {
-  color: light-dark(#31449b, var(--ice-ui-accent));
-}
-
-@media (max-width: 700px) {
-  .tabBar {
-    padding: 0 6px;
-  }
-}
-
-@media (max-height: 620px) {
-  .tab {
-    min-height: var(--ice-ui-control-small);
-    padding: 6px 11px;
-  }
+.tab[aria-disabled='true'] { cursor: default; }
+@media (max-width: 900px) {
+  .tab { min-height: 44px; }
 }

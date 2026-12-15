@@ -18,7 +18,7 @@ const ROLE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * 权限设置 · 账号管理（仅管理员）。
  *
  * 姓名/登录账号搜索、角色与状态筛选、新增、编辑、启用停用；
- * 账号配置姓名、邮箱、角色、市场与仓库范围；密码只在「新增/重置」时提交，不落列表。
+ * 账号配置姓名、手机号、角色、市场与仓库范围；密码只在「新增/重置」时提交，不落列表。
  */
 export default async function PermissionsAccountsPage({
   searchParams,
@@ -64,7 +64,7 @@ export default async function PermissionsAccountsPage({
   return (
     <WorkspaceReadView moduleHref="/dashboard/permissions"><div className={styles.page}>
       <PageHeading title="权限设置" />
-      <nav className={styles.tabs} aria-label="权限设置页签">
+      <nav className={styles.tabs} data-segments="" aria-label="权限设置页签">
         <Link className={styles.tab} href="/dashboard/permissions">角色管理</Link>
         <Link className={`${styles.tab} ${styles.tabActive}`} href="/dashboard/permissions/accounts" aria-current="page">
           账号管理

@@ -47,22 +47,18 @@ async function loadWarehouseProductSummary(
   identity: { profileUserId: string },
   warehouseId: string,
 ): Promise<InventoryProductSummaryDto> {
-  let first: InventoryProductSummaryDto | null = null;
-  const rows: InventoryProductSummaryDto['rows'] = [];
-  for (let page = 0; page < 25; page += 1) {
-    const dto = await getInventoryProductSummary(identity, {
-      q: '',
-      warehouse: warehouseId,
-      market: 'all',
-      limit: 200,
-      offset: page * 200,
-    });
-    first ??= dto;
-    rows.push(...dto.rows);
-    if (rows.length >= dto.total || dto.rows.length === 0) break;
-  }
-  if (!first) throw new Error('MEMBER_OVERVIEW_PRODUCT_SUMMARY_EMPTY');
-  return { ...first, rows, total: first.total };
+  const readPage = (page: number) => getInventoryProductSummary(identity, {
+    q: '',
+    warehouse: warehouseId,
+    market: 'all',
+    limit: 200,
+    offset: page * 200,
+  });
+  const first = await readPage(0);
+  if (first.total <= 200 || first.rows.length === 0) return first;
+  const pageCount = Math.min(25, Math.ceil(first.total / 200));
+  const remaining = await Promise.all(Array.from({ length: pageCount - 1 }, (_, i) => readPage(i + 1)));
+  return { ...first, rows: first.rows.concat(...remaining.map((page) => page.rows)) };
 }
 
 async function loadInventory(
@@ -133,6 +129,7 @@ async function loadInventoryRisks(identity: { profileUserId: string }, costs: Pr
 export function getMemberOverviewSections(
   identity: { profileUserId: string },
   access: MyInventoryAccessDto,
+  { includeRisks = true }: { includeRisks?: boolean } = {},
 ): MemberOverviewSections {
   const costs = access.canViewInventory && access.canViewAmount
     ? loadInventoryCosts(identity)
@@ -145,6 +142,6 @@ export function getMemberOverviewSections(
     shipment: access.canViewShipment ? getMemberShipmentMarketSource().then(
       (source) => ({ data: summarizeMemberShipment(source, access.shipmentMarkets), error: null }),
     ).catch(() => ({ data: null, error: '物流读取失败，请刷新重试' })) : null,
-    risks: access.canViewInventory ? loadInventoryRisks(identity, costs).catch(() => null) : null,
+    risks: includeRisks && access.canViewInventory ? loadInventoryRisks(identity, costs).catch(() => null) : null,
   };
 }

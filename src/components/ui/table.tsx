@@ -78,16 +78,21 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({ className, children, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
+      data-numeric={typeof children === "number" || undefined}
       className={cn(
         "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
-    />
+    >
+      {typeof children === "string" && ["未提供", "待核", "缺进货价", "未上传"].includes(children)
+        ? <span data-unknown="true">{children}</span>
+        : children}
+    </td>
   )
 }
 

@@ -238,6 +238,75 @@ const DEPENDENT_SQL = [
     requires: [],
     requiresFunctions: ['catalog.read_inventory_warehouse_rows(text,text,text)', 'catalog.read_shipment_market_summary_v2(text)'],
   },
+  {
+    path: 'db/catalog/069_phone_auth_and_scm_roles.sql',
+    requires: ['p0_02_auth.user', 'catalog.account_access_market'],
+    requiresFunctions: ['catalog.access_role_json(catalog.access_role)', 'catalog.read_access_account(uuid)'],
+  },
+  {
+    path: 'db/catalog/070_procurement_v1.sql',
+    requires: ['catalog.catalog_item', 'catalog.account_access'],
+    requiresFunctions: ['catalog.require_menu_read(text)', 'catalog.read_member_catalog_items(text,integer,uuid)'],
+  },
+  {
+    path: 'db/catalog/071_domestic_jst_import_alerts.sql',
+    requires: ['catalog.scm_purchase_order'],
+    requiresFunctions: ['catalog.require_menu_read(text)', 'catalog.read_inventory_domestic_links()'],
+  },
+  {
+    path: 'db/catalog/072_domestic_dispatch_v1.sql',
+    requires: ['catalog.shipment_item'],
+    requiresFunctions: ['catalog.read_shipment_market_summary_v2(text)', 'catalog.require_menu_read(text)'],
+  },
+  {
+    path: 'db/catalog/073_bigseller_manual_excel_import.sql',
+    requires: ['catalog.inventory_sync_run'],
+    requiresFunctions: ['catalog.register_inventory_export(uuid,uuid,jsonb)',
+      'catalog.publish_inventory_warehouse(uuid,uuid,jsonb,jsonb)'],
+  },
+  {
+    path: 'db/catalog/074_domestic_dispatch_ticket.sql',
+    requires: ['catalog.scm_dispatch_order'],
+  },
+  {
+    path: 'db/catalog/075_domestic_dispatch_feedback.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.inventory_warehouse'],
+    requiresFunctions: ['catalog.read_domestic_dispatch()', 'catalog.is_admin()'],
+  },
+  {
+    path: 'db/catalog/076_domestic_dispatch_warehouse_choice.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.inventory_warehouse'],
+    requiresFunctions: ['catalog.save_domestic_dispatch(text,uuid,jsonb)'],
+  },
+  {
+    path: 'db/catalog/077_domestic_dispatch_waybill_and_options.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.shipment'],
+    requiresFunctions: ['catalog.save_domestic_dispatch(text,uuid,jsonb)', 'catalog.dispatch_warehouse()'],
+  },
+  {
+    path: 'db/catalog/078_domestic_dispatch_shipment_link.sql',
+    requires: ['catalog.scm_dispatch_order'],
+    requiresFunctions: ['catalog.require_admin()'],
+  },
+  {
+    path: 'db/catalog/079_domestic_shipment_details.sql',
+    requires: ['catalog.scm_dispatch_order', 'catalog.shipment'],
+    requiresFunctions: ['catalog.require_admin()'],
+  },
+  {
+    path: 'db/catalog/080_performance_v2_indexes_and_reads.sql',
+    requires: [
+      'catalog.scm_purchase_order', 'catalog.scm_domestic_snapshot_batch', 'catalog.scm_domestic_snapshot_row',
+      'catalog.scm_domestic_inventory_alert', 'catalog.scm_dispatch_order', 'catalog.scm_dispatch_order_item',
+      'catalog.scm_dispatch_attachment', 'catalog.scm_dispatch_revision', 'catalog.scm_dispatch_route',
+    ],
+    requiresFunctions: [
+      'catalog.inventory_effective_rows(uuid,uuid[])', 'catalog.inventory_scope_payload(uuid)',
+      'catalog.require_inventory_read()', 'catalog.require_scm_domestic_read()',
+      'catalog.procurement_role(uuid)', 'catalog.dispatch_warehouse()',
+      'catalog.save_domestic_shipment_details(uuid,jsonb)',
+    ],
+  },
 ];
 
 async function applyCatalogSql(run) {

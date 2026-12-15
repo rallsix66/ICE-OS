@@ -1,9 +1,9 @@
-import { loadP002Config } from '@/lib/independent-platform/p0-02-config';
-
 import { LoginForm } from './login-form';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ feishu?: string | string[] }> }) {
-  const { feishu } = await searchParams;
-  const feishuEnabled = Boolean(loadP002Config()?.feishu);
-  return <LoginForm feishuEnabled={feishuEnabled} feishuFailed={feishuEnabled && feishu === 'failed'} />;
+export default function LoginPage() {
+  const numberedLogin = process.env.NODE_ENV === 'development'
+    && process.env.ICE_ACCEPTANCE_RUN === process.env.P0_02_RUN_ID
+    && !!process.env.ICE_ACCEPTANCE_RUN
+    && process.env.P0_02_EXPECTED_HOST === '127.0.0.1';
+  return <LoginForm numberedLogin={numberedLogin} />;
 }

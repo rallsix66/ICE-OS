@@ -11,7 +11,7 @@ const member: MyInventoryAccessDto = {
   signedIn: true, isAdmin: false, roleName: 'CRM', canViewCatalog: true,
   canViewInventory: false, canViewDomesticInventory: false, canViewShipment: false,
   canViewAmount: false, canViewDomesticInventoryValue: false, canViewShipmentValue: false,
-  canSuggestInventoryMapping: false, canViewOperations: false, canViewSync: false,
+  canSuggestInventoryMapping: false, canViewOperations: false, canViewSync: false, canViewProcurement: false, canViewDomesticDispatch: false,
   warehouseCount: 0, scopeEmpty: true, warehouses: [], shipmentMarkets: [],
 };
 

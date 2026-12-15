@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Database, RefreshCw, Settings2, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -56,7 +57,7 @@ export function DataSyncView({ data, configs, role, onSave, onNavigate }: {
         <DialogHeader><DialogTitle>来源读取设置 · {SOURCES.find((source) => source.id === editing?.id)?.name}</DialogTitle><DialogDescription>仅保存本次浏览器会话的演示配置；不创建后台任务、不录入真实凭证。</DialogDescription></DialogHeader>
         {editing && <div className={styles.settingsForm}>
           <label className={styles.checkLabel}><input type="checkbox" checked={editing.enabled} onChange={(event) => setEditing({ ...editing, enabled: event.target.checked })} />启用演示读取</label>
-          <label className={styles.fieldLabel}>读取频率<select aria-label="来源读取频率" value={editing.cadence} onChange={(event) => setEditing({ ...editing, cadence: event.target.value as DemoSourceConfig['cadence'] })}>{Object.entries(CADENCES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className={styles.fieldLabel}>读取频率<ChoiceField aria-label="来源读取频率" value={editing.cadence} onValueChange={(choice) => setEditing({ ...editing, cadence: choice as DemoSourceConfig['cadence'] })}>{Object.entries(CADENCES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</ChoiceField></label>
           <p>真实来源授权与任务调度在后续接入阶段处理。此处不会尝试登录 BigSeller、飞书或其他账号。</p>
           <button type="button" className={styles.smallPrimary} onClick={() => { onSave(editing); setEditing(null); }}>保存演示来源配置</button>
         </div>}
@@ -84,7 +85,7 @@ export function PermissionSettingsView({ permissions, role, onSave }: {
       </tbody></table></div>
     </section>
     {role !== 'admin' ? <div className={styles.roleNotice}>仅管理员可修改权限。可在上方切换管理员演示视角；当前仅显示自己的配置。</div> : <section className={styles.panel}>
-      <SectionHeading title="调整演示成员" action={<select aria-label="待配置演示成员" className={styles.settingsSelect} value={target} onChange={(event) => chooseTarget(event.target.value as DemoRole)}>{members.map((member) => <option key={member} value={member}>{ROLE_LABELS[member]}</option>)}</select>} />
+      <SectionHeading title="调整演示成员" action={<ChoiceField aria-label="待配置演示成员" className={styles.settingsSelect} value={target} onValueChange={(choice) => chooseTarget(choice as DemoRole)}>{members.map((member) => <option key={member} value={member}>{ROLE_LABELS[member]}</option>)}</ChoiceField>} />
       <div className={styles.settingsForm}>
         <fieldset><legend>可见市场</legend><div className={styles.checkboxGrid}>{MARKETS.map((market) => <label key={market.id} className={styles.checkLabel}><input type="checkbox" checked={draft.markets.includes(market.id)} disabled={target === 'admin'} onChange={(event) => { setDraft({ ...draft, markets: event.target.checked ? [...draft.markets, market.id] : draft.markets.filter((entry) => entry !== market.id) }); setSaved(false); }} />{market.name}</label>)}</div></fieldset>
         <fieldset><legend>金额与操作</legend><div className={styles.checkboxGrid}>

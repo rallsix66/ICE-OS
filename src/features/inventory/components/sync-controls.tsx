@@ -553,6 +553,7 @@ export function SyncControls({
         >
           <aside
             id="sync-source-drawer"
+            data-ice-drawer=""
             className={demoStyles.detailDialog}
             role="dialog"
             aria-modal="true"

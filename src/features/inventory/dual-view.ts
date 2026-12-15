@@ -301,18 +301,19 @@ export function mergeWarehouseRowsPage(input: {
     : [];
   const overseasRows = overseasIncluded ? (overseas?.rows ?? []) : [];
 
-  const counts: WarehouseRowsCounts = overseasIncluded && overseas?.paged ? {
-    ...overseas.counts, domesticAdopted: 0, domesticUnmapped: 0,
-  } : {
-    adopted: overseasRows.filter((row) => row.status === 'adopted').length,
-    unmapped: overseasRows.filter((row) => row.status === 'unmapped').length,
-    pendingAdoption: overseasRows.filter((row) => row.status === 'pending_adoption').length,
-    inactive: overseasRows.filter((row) => row.status === 'inactive').length,
+  const paged = overseasIncluded && overseas?.paged;
+  const counts: WarehouseRowsCounts = {
+    ...(paged ? overseas.counts : {
+      adopted: overseasRows.filter((row) => row.status === 'adopted').length,
+      unmapped: overseasRows.filter((row) => row.status === 'unmapped').length,
+      pendingAdoption: overseasRows.filter((row) => row.status === 'pending_adoption').length,
+      inactive: overseasRows.filter((row) => row.status === 'inactive').length,
+    }),
     domesticAdopted: domesticSourceRows.filter((row) => row.status === 'adopted').length,
     domesticUnmapped: domesticSourceRows.filter((row) => row.status === 'unmapped').length,
   };
 
-  const merged = overseas?.paged ? overseasRows : [...overseasRows, ...domesticSourceRows].sort(compareRows);
+  const merged = paged ? overseasRows : [...overseasRows, ...domesticSourceRows].sort(compareRows);
   // URL 排序：先对合并后的全量行排序，再切页（空值最后、稳定）。
   if (query.sort === 'value') {
     merged.sort((a, b) => compareValueScaled(
@@ -327,12 +328,23 @@ export function mergeWarehouseRowsPage(input: {
       query.sortDir,
     ));
   }
-  const total = overseas?.paged ? overseas.total : merged.length;
+  const total = paged ? overseas.total + domesticSourceRows.length : merged.length;
   const pageCount = Math.max(1, Math.ceil(total / limit));
   const page = Math.min(Math.max(1, Math.trunc(query.page || 1)), pageCount);
   const offset = (page - 1) * limit;
   // 先在全量行上排序，再切页；只为当前结果行附上显示文本（不把成本表交给客户端）。
-  const pageRows = overseas?.paged ? merged : merged.slice(offset, offset + limit);
+  let pageRows: InventoryWarehouseRowDto[];
+  if (paged) {
+    domesticSourceRows.sort(compareRows);
+    if (offset < overseas.total) {
+      pageRows = [...overseasRows, ...domesticSourceRows.slice(0, Math.max(0, limit - overseasRows.length))];
+    } else {
+      const domesticOffset = offset - overseas.total;
+      pageRows = domesticSourceRows.slice(domesticOffset, domesticOffset + limit);
+    }
+  } else {
+    pageRows = merged.slice(offset, offset + limit);
+  }
   const rows = pageRows.map((row) => {
     const costs = costsForRow(row);
     return costs ? { ...row, estimatedValueText: estimatedValueText(row.onHand, costs[row.itemId ?? '']) } : row;

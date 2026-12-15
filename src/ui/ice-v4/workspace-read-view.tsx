@@ -5,6 +5,8 @@ import { createContext, useContext, useLayoutEffect, type ReactNode } from 'reac
 export type WorkspaceReadModule =
   | '/dashboard'
   | '/dashboard/catalog'
+  | '/dashboard/procurement'
+  | '/dashboard/domestic-dispatch'
   | '/dashboard/inventory'
   | '/dashboard/in-transit'
   | '/dashboard/operations'

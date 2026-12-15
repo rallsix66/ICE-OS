@@ -16,10 +16,6 @@
   gap: 0;
   padding: 0;
   overflow: hidden;
-  width: min(1160px, calc(100vw - 32px));
-  max-height: 90vh;
-  max-height: 90dvh;
-  animation: detailDialogEnter 160ms cubic-bezier(0.23, 1, 0.32, 1) !important;
   transition: none !important;
 }
 
@@ -33,20 +29,6 @@
 .dialogShell .dialogHeader [data-slot="dialog-description"] {
   color: var(--ice-ui-muted);
   font-size: var(--ice-ui-meta-size);
-}
-
-@keyframes detailDialogEnter {
-  from {
-    opacity: 0;
-    scale: 0.985;
-    translate: -50% calc(-50% + 4px);
-  }
-
-  to {
-    opacity: 1;
-    scale: 1;
-    translate: -50% -50%;
-  }
 }
 
 .headerActions {
@@ -902,11 +884,6 @@
 /* ---- 短视口：优先保住关闭按钮与正文可用高度 ---- */
 
 @media (max-height: 620px) {
-  .dialogShell {
-    height: calc(100dvh - 12px);
-    max-height: calc(100dvh - 12px);
-  }
-
   .dialogHeader {
     padding: 9px 16px 7px;
     gap: 6px 12px;

@@ -42,7 +42,7 @@ export function IntegrationPanel({
     state.status === 'forbidden' ? '接入需要启用中的普通成员，并授予商品库和至少一项库存或在途查看权限。' : undefined;
 
   return (
-    <div className={styles.grid}>
+    <div data-ledger="" className={styles.grid}>
       <section className={styles.card} aria-labelledby="integration-access-heading">
         <header className={styles.cardHeader}>
           <h2 id="integration-access-heading">开放内容与权限</h2>
@@ -64,9 +64,9 @@ export function IntegrationPanel({
             <tbody>
               {rows.map(({ label, field, read, value, scope }) => (
                 <tr key={label}>
-                  <th scope="row">{label}</th><td><code>{field}</code></td>
-                  <td><Permission permission={read} /></td><td><Permission permission={value} /></td>
-                  <td>{read ? scope : read === false ? '—' : '待核实'}</td>
+                  <th scope="row">{label}</th><td data-label="返回字段"><code>{field}</code></td>
+                  <td data-label="查看"><Permission permission={read} /></td><td data-label="货值"><Permission permission={value} /></td>
+                  <td data-label="可读范围">{read ? scope : read === false ? '—' : '待核实'}</td>
                 </tr>
               ))}
             </tbody>

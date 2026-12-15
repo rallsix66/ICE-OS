@@ -48,7 +48,7 @@ export default async function IntegrationManagementPage({
           </Link>
         }
       />
-      <nav className={styles.tabs} aria-label="接口管理页签">
+      <nav className={styles.tabs} data-segments="" aria-label="接口管理页签">
         <Link href="/dashboard/integrations" aria-current={protocol === 'rest' ? 'page' : undefined}>
           <Braces size={16} aria-hidden="true" /> REST API
         </Link>

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { EmptyState } from '@/ui/ice-v4/data-surface';
+import { displayFact, EmptyState } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
@@ -76,6 +76,7 @@ export function WarehouseRowsTable({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const sort = query.sort ? { key: query.sort, dir: query.sortDir } : null;
+  const showActual = query.source === 'domestic' && controls.isVisible('actual');
 
   function handleSort(key: string) {
     const column = columns.find((entry) => entry.key === key);
@@ -119,6 +120,7 @@ export function WarehouseRowsTable({
               <tr>
                 <SortableTh column={columnOf(columns, 'name')} controls={controls} sort={sort} onSort={handleSort} className={styles.stickyCol} sticky />
                 {controls.isVisible('warehouse') ? <SortableTh column={columnOf(columns, 'warehouse')} controls={controls} sort={sort} onSort={handleSort} sticky /> : null}
+                {showActual ? <SortableTh column={columnOf(columns, 'actual')} controls={controls} className={styles.numericHead} sticky /> : null}
                 {controls.isVisible('available') ? <SortableTh column={columnOf(columns, 'available')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {showForecast && controls.isVisible('forecastDailySales') ? <SortableTh column={columnOf(columns, 'forecastDailySales')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {showForecast && controls.isVisible('estimatedSellableDays') ? <SortableTh column={columnOf(columns, 'estimatedSellableDays')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
@@ -132,9 +134,7 @@ export function WarehouseRowsTable({
                 const status = shortRowStatus(row);
                 const focused = Boolean(query.focus) && row.itemId === query.focus;
                 const isDomestic = row.source === 'domestic';
-                const availableText = row.warehouseAvailable !== null && row.warehouseAvailable !== undefined
-                  ? formatQuantityOr(row.warehouseAvailable, '—')
-                  : '—';
+                const availableText = formatQuantityOr(row.warehouseAvailable, '未提供');
                 return (
                   <tr
                     key={row.rowKey}
@@ -143,40 +143,42 @@ export function WarehouseRowsTable({
                     data-source={row.source}
                     data-status={row.status}
                     data-focus={focused ? 'true' : undefined}
+                    data-pending={status.tone === 'amber'}
                     className={`${styles.clickableRow} ${focused ? styles.focusRow : ''}`}
                     onClick={() => api.openRow(row)}
                   >
-                    <td className={styles.stickyCol}>
+                    <td data-label="商品" className={styles.stickyCol}>
                       <span className={styles.rowTitle}><RowTitleButton row={row} /></span>
                       <span className={styles.rowSub}>来源 SKU {row.externalSku}</span>
                     </td>
                     {controls.isVisible('warehouse') ? (
-                      <td>
+                      <td data-label="仓库">
                         <span>{row.warehouseName}</span>
                         {isDomestic ? <span className={styles.rowSub}>聚水潭</span> : null}
                       </td>
                     ) : null}
+                    {showActual ? <td data-label="实物" className={styles.numCell}>{displayFact(formatQuantityOr(row.onHand, '未提供'))}</td> : null}
                     {controls.isVisible('available') ? (
-                      <td className={styles.numCell}>
-                        <span>{availableText}</span>
+                      <td data-label="可用" className={styles.numCell}>
+                        {displayFact(availableText)}
                       </td>
                     ) : null}
-                    {showForecast && controls.isVisible('forecastDailySales') ? <td className={styles.numCell}>{forecastText(row.forecastDailySales)}</td> : null}
-                    {showForecast && controls.isVisible('estimatedSellableDays') ? <td className={styles.numCell}>{forecastText(row.estimatedSellableDays)}</td> : null}
+                    {showForecast && controls.isVisible('forecastDailySales') ? <td data-label="预测日销" className={styles.numCell}>{displayFact(forecastText(row.forecastDailySales))}</td> : null}
+                    {showForecast && controls.isVisible('estimatedSellableDays') ? <td data-label="可售天数" className={styles.numCell}>{displayFact(forecastText(row.estimatedSellableDays))}</td> : null}
                     {showValue && controls.isVisible('value') ? (
-                      <td className={styles.numCell} data-testid="inventory-row-value">
-                        {valueText(row)}
+                      <td data-label="货值" className={styles.numCell} data-testid="inventory-row-value">
+                        {displayFact(valueText(row))}
                       </td>
                     ) : null}
                     {controls.isVisible('status') ? (
-                      <td className={styles.wrapCell}>
+                      <td data-label="状态" className={styles.wrapCell}>
                         <span className={styles.statusLine}>
                           <span className={styles.statusDot} data-tone={status.tone} aria-hidden />
                           {status.text}
                         </span>
                       </td>
                     ) : null}
-                    <td className={`${styles.stickyAction} ${styles.actionCell}`}>
+                    <td data-label="操作" className={`${styles.stickyAction} ${styles.actionCell}`}>
                       <button
                         type="button"
                         className={`${surface.button} ${surface.buttonSmall}`}

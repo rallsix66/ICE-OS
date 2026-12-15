@@ -155,7 +155,12 @@ export function validateP002ConnectionContract(
   }
 }
 
+let cachedConfig: P002RuntimeConfig | undefined;
+
 export function loadP002Config(): P002RuntimeConfig | null {
+  const reuseConfig = process.env.VITEST !== 'true';
+  if (reuseConfig && cachedConfig) return cachedConfig;
+
   const enabled = readEnv('P0_02_ENABLED');
   if (enabled !== 'true') {
     return null;
@@ -223,7 +228,7 @@ export function loadP002Config(): P002RuntimeConfig | null {
     throw new Error('P0_02_POOL_MAX 无效');
   }
 
-  return {
+  const config: P002RuntimeConfig = {
     enabled: true,
     runId,
     appDatabaseUrl,
@@ -234,6 +239,8 @@ export function loadP002Config(): P002RuntimeConfig | null {
     feishu,
     poolMax,
   };
+  if (reuseConfig) cachedConfig = config;
+  return config;
 }
 
 export function requireP002Config(): P002RuntimeConfig {

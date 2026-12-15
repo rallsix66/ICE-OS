@@ -3,6 +3,8 @@ import 'server-only';
 import { betterAuth } from 'better-auth';
 import type { BetterAuthOptions } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
+import { phoneNumber } from 'better-auth/plugins/phone-number';
+import { phonePasswordOptions } from '@/lib/phone-number';
 import { genericOAuth } from 'better-auth/plugins/generic-oauth';
 import { Pool } from 'pg';
 
@@ -23,7 +25,7 @@ export function getP002BetterAuth(): P002Auth {
   authPool = new Pool({
     connectionString: config.authDatabaseUrl,
     max: 5,
-    idleTimeoutMillis: 5_000,
+    idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
   });
 
@@ -40,7 +42,13 @@ export function getP002BetterAuth(): P002Auth {
     account: {
       accountLinking: { enabled: false },
     },
-    onAPIError: { errorURL: new URL('/auth/login?feishu=failed', config.betterAuthUrl).toString() },
+    disabledPaths: [
+      '/phone-number/send-otp',
+      '/phone-number/verify',
+      '/phone-number/request-password-reset',
+      '/phone-number/reset-password',
+      '/update-user',
+    ],
     session: {
       cookieCache: {
         enabled: false,
@@ -57,6 +65,7 @@ export function getP002BetterAuth(): P002Auth {
       useSecureCookies: new URL(config.betterAuthUrl).protocol === 'https:',
     },
     plugins: [
+      phoneNumber(phonePasswordOptions),
       ...(config.feishu ? [genericOAuth({ config: [feishuOAuth(config.feishu)] })] : []),
       nextCookies(),
     ],

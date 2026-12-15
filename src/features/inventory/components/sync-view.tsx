@@ -1,3 +1,4 @@
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { ArrowRight, RefreshCw, Table2 } from 'lucide-react';
@@ -75,7 +76,7 @@ export function SyncView({
   const pendingLocked = pendingBlocksWrites(pending);
 
   return (
-    <div className={styles.page} data-testid="sync-page">
+    <div data-ledger="" className={styles.page} data-testid="sync-page">
       <PageHeading
         title="数据同步"
         actions={
@@ -137,6 +138,7 @@ export function SyncCardLoading({ title, className }: { title: string; className
         <div className={styles.cardIdentity}><h2>{title}</h2></div>
         <StatusPill tone="blue">读取中</StatusPill>
       </header>
+      <LoadingRows />
     </section>
   );
 }

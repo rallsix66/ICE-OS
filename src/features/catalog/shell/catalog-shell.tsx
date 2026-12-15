@@ -1,11 +1,17 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import type { CatalogListClientPayload } from '../local-display/list-client-types';
 import type { CatalogPendingPreview } from '../issues/service';
 import type { CatalogDetailCacheContext } from './catalog-detail-cache';
-import { CatalogDetailDialog } from '../components/catalog-detail-dialog';
 import { CatalogProductsPage } from './catalog-products-page';
 import { useCatalogUrlState, type CatalogUrlState } from './use-catalog-url-state';
+
+const CatalogDetailDialog = dynamic(
+  () => import('../components/catalog-detail-dialog').then((mod) => mod.CatalogDetailDialog),
+  { ssr: false },
+);
 
 export function CatalogShell({
   payload,
@@ -49,7 +55,7 @@ export function CatalogShell({
         issuesPreview={pendingPreview}
         autoOpenPending={autoOpenPending}
       />
-      <CatalogDetailDialog payload={payload} url={url} cacheContext={cacheContext} />
+      {url.detail ? <CatalogDetailDialog payload={payload} url={url} cacheContext={cacheContext} /> : null}
     </>
   );
 }

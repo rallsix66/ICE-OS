@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useContext, useEffect, useMemo, useRef, useState, useTransition, type ContextType } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ActionLink } from '@/ui/ice-v4/action-link';
-import { EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
+import { ReadFailure, displayFact, EmptyState, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
 import { marketLabel } from '@/features/overview/markets';
@@ -286,9 +286,9 @@ export function InventorySnapshotView({
       </section>
 
       {batchesError ? (
-        <p className={styles.inlineError} data-testid="inventory-snapshot-batches-error">
-          批次读取失败：{batchesError}
-        </p>
+        <div data-testid="inventory-snapshot-batches-error">
+          <ReadFailure message={`批次读取失败：${batchesError}`} onRetry={() => startRefresh(() => router.refresh())} />
+        </div>
       ) : null}
 
       {warehouseSelectionLost ? (
@@ -464,22 +464,22 @@ export function InventorySnapshotView({
                         const item = snapshotItemText(row);
                         return (
                           <tr key={`${row.externalSku}:${row.excelRow ?? ''}`} data-testid="inventory-snapshot-row">
-                            <td>
+                            <td data-label="来源 SKU">
                               <strong className={styles.rowTitle}>{row.externalSku}</strong>
                               <small className={styles.rowSub}>
                                 {row.excelRow === null ? '原文件行未提供' : `原文件行 ${row.excelRow}`}
                               </small>
                             </td>
-                            <td className={styles.wrapCell}>
+                            <td data-label="商品归属（当时）" className={styles.wrapCell}>
                               <strong className={styles.rowTitle}>{item.title}</strong>
                               <small className={styles.rowSub}>
                                 {item.bound ? snapshotVersionText(row) : item.note}
                               </small>
                             </td>
-                            <td>{snapshotQuantityText(row.onHand)}</td>
-                            <td>{snapshotQuantityText(row.orderLocked)}</td>
-                            <td>{snapshotQuantityText(row.warehouseAvailable)}</td>
-                            <td>{snapshotUnitText(row.unit)}</td>
+                            <td data-label="实物数量">{displayFact(snapshotQuantityText(row.onHand))}</td>
+                            <td data-label="锁定数量">{displayFact(snapshotQuantityText(row.orderLocked))}</td>
+                            <td data-label="仓库可用数量">{displayFact(snapshotQuantityText(row.warehouseAvailable))}</td>
+                            <td data-label="已记录单位">{displayFact(snapshotUnitText(row.unit))}</td>
                           </tr>
                         );
                       })}
@@ -526,10 +526,7 @@ export function InventorySnapshotView({
             </>
           ) : detailError ? (
             <div className={styles.snapshotEmpty} data-testid="inventory-snapshot-detail-error">
-              <EmptyState
-                title="明细读取失败"
-                hint={`${detailError}；没有显示数量，也不会用其他批次代替。可刷新或从左侧重新选择批次。`}
-              />
+              <ReadFailure message={`明细读取失败：${detailError}`} onRetry={() => startRefresh(() => router.refresh())} />
             </div>
           ) : batchNotice && !warehouseSelectionLost ? (
             <div className={styles.snapshotEmpty} data-testid="inventory-snapshot-unavailable">

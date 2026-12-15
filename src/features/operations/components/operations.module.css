@@ -117,306 +117,7 @@
   gap: 6px;
 }
 
-.dateControl {
-  position: relative;
-  display: inline-flex;
-  min-width: 172px;
-  height: var(--ice-ui-control);
-  align-items: center;
-  border: 1px solid var(--ice-ui-line);
-  border-radius: var(--ice-ui-radius);
-  background: var(--ice-ui-surface);
-  transition: border-color 160ms var(--ice-ui-ease-out), box-shadow 160ms var(--ice-ui-ease-out);
-}
-
-.dateControl:hover {
-  border-color: var(--ice-ui-line-strong);
-}
-
-.dateControl:focus-within,
-.dateControl[data-open='true'] {
-  border-color: light-dark(#8495ed, var(--ice-ui-accent));
-  box-shadow: 0 0 0 3px light-dark(rgba(82, 102, 215, 0.12), rgb(169 185 255 / 20%));
-}
-
-.dateTrigger {
-  display: inline-flex;
-  min-width: 0;
-  height: 100%;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
-  padding: 0 2px 0 11px;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: var(--ice-ui-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dateTrigger:focus-visible {
-  outline: none;
-}
-
-.dateIcon {
-  flex: 0 0 auto;
-  color: light-dark(#8a94a1, var(--ice-ui-faint));
-}
-
-.dateLabel {
-  color: var(--ice-ui-faint);
-  font-size: var(--ice-ui-meta-size);
-  white-space: nowrap;
-}
-
-.dateValue,
-.datePlaceholder {
-  font-size: var(--ice-ui-label-size);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.datePlaceholder {
-  color: light-dark(#9aa3b2, var(--ice-ui-faint));
-}
-
-.dateClear {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  margin-right: 4px;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: light-dark(#8a94a1, var(--ice-ui-faint));
-  cursor: pointer;
-}
-
-.dateClear:hover {
-  background: light-dark(#f0f2f8, var(--ice-ui-hover));
-  color: light-dark(#4b5a70, var(--ice-ui-muted));
-}
-
-.dateClear:focus-visible {
-  outline: 2px solid light-dark(#8495ed, var(--ice-ui-accent));
-  outline-offset: 1px;
-}
-
-.dateSep {
-  color: light-dark(#b8bfca, var(--ice-ui-faint));
-  font-size: var(--ice-ui-meta-size);
-}
-
-/* ---------- 页面内单日历弹窗（与工具栏同一套系统控件外观） ---------- */
-
-.datePanel {
-  position: fixed;
-  z-index: 90;
-  display: grid;
-  width: 312px;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
-  gap: 8px;
-  padding: 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid light-dark(#e3e7ee, var(--ice-ui-line));
-  border-radius: var(--ice-ui-radius);
-  background: var(--ice-ui-surface);
-  box-shadow: 0 18px 44px light-dark(rgba(23, 32, 56, 0.16), rgb(0 0 0 / 45%)), 0 2px 6px light-dark(rgba(23, 32, 56, 0.05), rgb(0 0 0 / 20%));
-  animation: datePanelIn 140ms var(--ice-ui-ease-out);
-}
-
-@keyframes datePanelIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.calHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.calNavGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-}
-
-.calNavButton {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: light-dark(#5b687c, var(--ice-ui-muted));
-  cursor: pointer;
-}
-
-.calNavButton:hover {
-  background: light-dark(#f0f2f8, var(--ice-ui-hover));
-  color: var(--ice-ui-text);
-}
-
-.calNavButton:focus-visible {
-  outline: 2px solid light-dark(#8495ed, var(--ice-ui-accent));
-  outline-offset: 1px;
-}
-
-.calTitle {
-  color: var(--ice-ui-text);
-  font-size: var(--ice-ui-label-size);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.calendar {
-  min-width: 0;
-}
-
-/* react-day-picker 结构类（classNames 映射，不引入库自带样式表） */
-.rdpRoot {
-  width: 100%;
-  color: var(--ice-ui-text);
-  font-size: var(--ice-ui-meta-size);
-}
-
-.rdpMonths,
-.rdpMonth {
-  width: 100%;
-}
-
-.rdpMonthCaption,
-.rdpNav {
-  display: none;
-}
-
-.rdpMonthGrid {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.rdpWeekdays {
-  border-bottom: 1px solid light-dark(#f0f2f6, var(--ice-ui-line));
-}
-
-.rdpWeekday {
-  width: 14.285%;
-  height: 26px;
-  color: var(--ice-ui-faint);
-  font-size: var(--ice-ui-meta-size);
-  font-weight: 500;
-  text-align: center;
-}
-
-.rdpWeek {
-  height: 36px;
-}
-
-.rdpDay {
-  width: 14.285%;
-  padding: 1px;
-  text-align: center;
-}
-
-.rdpDayButton {
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: light-dark(#33405a, var(--ice-ui-text));
-  font-family: inherit;
-  font-size: var(--ice-ui-meta-size);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background 120ms var(--ice-ui-ease-out), color 120ms var(--ice-ui-ease-out);
-}
-
-.rdpDayButton:hover {
-  background: light-dark(#f0f2f8, var(--ice-ui-hover));
-}
-
-.rdpDayButton:focus-visible {
-  outline: 2px solid light-dark(#5266d7, var(--ice-ui-accent));
-  outline-offset: 0;
-}
-
-.rdpToday .rdpDayButton {
-  color: var(--ice-ui-accent);
-  font-weight: 650;
-  box-shadow: inset 0 0 0 1px light-dark(#c7d0ef, var(--ice-ui-line-strong));
-}
-
-.rdpOutside .rdpDayButton {
-  color: light-dark(#b7bfcc, var(--ice-ui-faint));
-}
-
-.rdpSelected .rdpDayButton {
-  background: var(--ice-ui-accent);
-  color: var(--ice-ui-on-accent);
-  box-shadow: none;
-}
-
-.rdpSelected .rdpDayButton:hover {
-  background: var(--ice-ui-accent-strong);
-}
-
-.rdpFocused .rdpDayButton {
-  box-shadow: inset 0 0 0 2px light-dark(#8495ed, var(--ice-ui-accent));
-}
-
-.rdpSelected.rdpFocused .rdpDayButton {
-  box-shadow: inset 0 0 0 2px var(--ice-ui-on-accent), 0 0 0 2px light-dark(#5266d7, var(--ice-ui-accent));
-}
-
-.calFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid light-dark(#f0f2f6, var(--ice-ui-line));
-  color: var(--ice-ui-faint);
-  font-size: var(--ice-ui-meta-size);
-}
-
-.calToday {
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--ice-ui-line);
-  border-radius: 7px;
-  background: var(--ice-ui-surface);
-  color: light-dark(#4b5a70, var(--ice-ui-muted));
-  font-size: var(--ice-ui-meta-size);
-  cursor: pointer;
-}
-
-.calToday:hover {
-  border-color: light-dark(#c9d0e0, var(--ice-ui-line-strong));
-  background: light-dark(#f7f8fc, var(--ice-ui-hover));
-}
-
-.calToday:focus-visible {
-  outline: 2px solid light-dark(#8495ed, var(--ice-ui-accent));
-  outline-offset: 1px;
-}
+.dateSep { color: var(--ink-secondary); }
 
 /* ---------- 错误与空状态 ---------- */
 
@@ -610,15 +311,15 @@
 }
 
 .recordSummary:focus-visible {
-  outline: none;
   background: light-dark(#fafbfe, var(--ice-ui-hover));
-  box-shadow: inset 3px 0 0 light-dark(#8495ed, var(--ice-ui-accent));
+  outline: 1px solid var(--action-cobalt);
+  outline-offset: -1px;
 }
 
 .record[open] .recordSummary {
   background: light-dark(#fafbff, var(--ice-ui-subtle));
   border-bottom: 1px solid var(--ice-ui-line);
-  box-shadow: inset 3px 0 0 var(--ice-ui-accent);
+
 }
 
 .timeCell {
@@ -1029,10 +730,6 @@
     flex: 1 1 100%;
   }
 
-  .dateControl {
-    min-width: 0;
-    flex: 1 1 0;
-  }
 }
 
 @media (max-width: 620px) {
@@ -1040,9 +737,6 @@
     flex-wrap: wrap;
   }
 
-  .dateControl {
-    flex: 1 1 100%;
-  }
 
   .dateSep {
     display: none;
@@ -1057,13 +751,24 @@
 @media (prefers-reduced-motion: reduce) {
   .toggleChevron,
   .recordSummary,
-  .tab,
-  .dateControl,
-  .datePanel {
-    transition: none;
-  }
+  .tab { transition: none; }
+}
 
-  .datePanel {
-    animation: none;
-  }
+@media(max-width:900px) { .tabs .tab { min-height: 44px; } }
+
+.page.page { gap: 8px; }
+.panel.panel, .block.block, .callDetail.callDetail { border-radius: 0; box-shadow: none; border-color: var(--rule-frame); background: var(--sheet-surface); }
+.panel .listHeader { padding: 4px 8px; font: 600 11px/1.3 var(--font-ui); background: var(--header-tint); color: var(--ink-secondary); }
+.panel .recordSummary { padding: 4px 8px; min-height: 30px; gap: 8px; font-size: 12.5px; }
+.record[open] > .recordSummary { background: var(--row-selected); }
+.record .recordBody { background: var(--header-tint); padding: 8px; gap: 8px; }
+.record .blockTitle { font-size: 12px; }
+.record .facts { gap: 4px 8px; }
+.record .timeCell { font: 11px/1.35 var(--font-code); }
+.page .failure, .page .filterError { padding: 8px; color: var(--signal-danger); background: var(--signal-danger-bg); border: 1px solid var(--signal-danger-frame); }
+@media(max-width:900px) {
+  .page.page { height: auto; min-height: 0; }
+  .panel .recordSummary { min-height: 44px; }
+  .page .dateGroup { display: flex; flex-wrap: wrap; max-width: 100%; gap: 4px; }
+  .page .listScroll { overflow: visible; }
 }

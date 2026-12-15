@@ -68,12 +68,15 @@ const itemFields = 'i.id AS item_id,r.revision,r.ice_code_snapshot,i.new_product
 const currentItemsFrom = `FROM catalog.catalog_item i
  JOIN catalog.item_current c ON c.item_id = i.id
  JOIN catalog.item_revision r ON r.item_id = i.id`;
-const itemSelect = `SELECT ${itemFields},
+const itemChoiceCountsJoin = `LEFT JOIN (${choiceCountsSelect} AND d.selected_item_id = $1
+ GROUP BY d.selected_item_id) choice_counts ON choice_counts.item_id = i.id`;
+
+const itemSelect = (countsJoin: string) => `SELECT ${itemFields},
  r.reason,r.actor_id,r.recorded_at,
  coalesce(choice_counts.bigseller, 0)::text AS bigseller,
  coalesce(choice_counts.jushuitan, 0)::text AS jushuitan
  ${currentItemsFrom}
- ${choiceCountsJoin}`;
+ ${countsJoin}`;
 
 /** 全部版本行（含历史审计原值）；只由服务端使用，日常投影另经 history-display 收敛。 */
 const revisionHistorySelect = `SELECT i.id AS item_id,r.revision,r.ice_code_snapshot,i.new_product_confirmed,r.name_cn,r.fields,r.evidence_ref,
@@ -82,7 +85,7 @@ const revisionHistorySelect = `SELECT i.id AS item_id,r.revision,r.ice_code_snap
  coalesce(choice_counts.jushuitan, 0)::text AS jushuitan
  FROM catalog.catalog_item i
  JOIN catalog.item_revision r ON r.item_id = i.id
- ${choiceCountsJoin}`;
+ ${itemChoiceCountsJoin}`;
 
 async function rpc<T>(client: PoolClient, name: string, values: unknown[]): Promise<T> {
   // Function names are module constants, never request input.
@@ -289,15 +292,15 @@ export const catalogRepository = {
   ): Promise<CatalogItemDto[]> {
     await client.query('SELECT catalog.require_admin()');
     const baselineFilter = options.baselinePublishedOnly ? ' AND i.first_release_id IS NOT NULL' : '';
-    const result = await client.query<ItemRow>(`${itemSelect} WHERE r.revision=c.revision${baselineFilter} ORDER BY r.name_cn,i.id`);
+    const result = await client.query<ItemRow>(`${itemSelect(choiceCountsJoin)} WHERE r.revision=c.revision${baselineFilter} ORDER BY r.name_cn,i.id`);
     return result.rows.map(itemDto);
   },
   async list(identity: DbIdentity, options: { baselinePublishedOnly?: boolean } = {}): Promise<CatalogItemDto[]> {
-    return withAppDb(identity, (c) => catalogRepository.listOnClient(c, identity, options));
+    return withReadOnlyAppDb(identity, (c) => catalogRepository.listOnClient(c, identity, options));
   },
   /** 列表先筛选/排序，人工对应次数在页码确定后只查这一页。 */
   async listItemFacts(identity: DbIdentity, options: { baselinePublishedOnly?: boolean } = {}): Promise<Array<Omit<CatalogItemDto, 'humanChoices'>>> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const baseline = options.baselinePublishedOnly ? 'AND i.first_release_id IS NOT NULL' : '';
       const { rows } = await c.query<Omit<ItemRow, 'bigseller' | 'jushuitan'>>(
@@ -306,9 +309,19 @@ export const catalogRepository = {
       return rows.map(itemFacts);
     });
   },
+  async listItemFactsByIds(identity: DbIdentity, itemIds: string[]): Promise<Map<string, Omit<CatalogItemDto, 'humanChoices'>>> {
+    return withReadOnlyAppDb(identity, async (c) => {
+      await c.query('SELECT catalog.require_admin()');
+      const { rows } = await c.query<Omit<ItemRow, 'bigseller' | 'jushuitan'>>(
+        `SELECT ${itemFields} ${currentItemsFrom} WHERE r.revision=c.revision AND i.id = ANY($1::uuid[])`,
+        [itemIds],
+      );
+      return new Map(rows.map((row) => [row.item_id, itemFacts(row)]));
+    });
+  },
   async listChoiceCounts(identity: DbIdentity, itemIds: string[]): Promise<Map<string, CatalogItemDto['humanChoices']>> {
     if (!itemIds.length) return new Map();
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<Pick<ItemRow, 'item_id' | 'bigseller' | 'jushuitan'>>(
         `${choiceCountsSelect} AND d.selected_item_id=ANY($1::uuid[]) GROUP BY d.selected_item_id`, [itemIds],
@@ -317,21 +330,21 @@ export const catalogRepository = {
     });
   },
   async get(identity: DbIdentity, itemId: string, revision?: number): Promise<CatalogItemDto | null> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
-      const result = await c.query<ItemRow>(`${itemSelect} WHERE i.id=$1 AND r.revision=coalesce($2::integer,c.revision)`, [itemId, revision ?? null]);
+      const result = await c.query<ItemRow>(`${itemSelect(itemChoiceCountsJoin)} WHERE i.id=$1 AND r.revision=coalesce($2::integer,c.revision)`, [itemId, revision ?? null]);
       return result.rows[0] ? itemDto(result.rows[0]) : null;
     });
   },
   async history(identity: DbIdentity, itemId: string): Promise<CatalogItemRevisionDto[]> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const result = await c.query<RevisionRow>(`${revisionHistorySelect} WHERE i.id=$1 ORDER BY r.revision DESC`, [itemId]);
       return result.rows.map(revisionDto);
     });
   },
   async historyRevision(identity: DbIdentity, itemId: string, revision: number): Promise<CatalogItemRevisionDto | null> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const result = await c.query<RevisionRow>(`${revisionHistorySelect} WHERE i.id=$1 AND r.revision=$2`, [itemId, revision]);
       return result.rows[0] ? revisionDto(result.rows[0]) : null;
@@ -352,7 +365,7 @@ export const catalogRepository = {
   async profileDisplayNames(identity: DbIdentity, actorIds: string[]): Promise<Map<string, string>> {
     const ids = [...new Set(actorIds.filter((id) => /^[a-f\d-]{36}$/i.test(id)))];
     if (!ids.length) return new Map();
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<{ id: string; display_name: string | null }>(
         'SELECT id, display_name FROM public.profiles WHERE id = ANY($1::uuid[])', [ids]);
@@ -361,7 +374,7 @@ export const catalogRepository = {
     });
   },
   async bsNotCreatedItemIds(identity: DbIdentity): Promise<Set<string>> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<{ id: string }>(
         `SELECT DISTINCT selected_item_id AS id FROM catalog.decision_evidence
@@ -374,7 +387,7 @@ export const catalogRepository = {
     });
   },
   async itemStatusFlags(identity: DbIdentity, itemId: string): Promise<{ bsNotCreated: boolean; brushPending: boolean }> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<{ bs_not_created: boolean; brush_pending: boolean }>(
         `SELECT
@@ -398,7 +411,7 @@ export const catalogRepository = {
     });
   },
   async sourceSearchTokensByItem(identity: DbIdentity): Promise<Map<string, string[]>> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<{ item_id: string; tokens: string[] }>(
         `SELECT d.selected_item_id AS item_id,
@@ -421,7 +434,7 @@ export const catalogRepository = {
   async adminSummaryCounts(identity: DbIdentity): Promise<{
     items: number; coded: number; observations: number; choices: number; history: number;
   }> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<{ items: string; coded: string; observations: string; choices: string; history: string }>(
         `SELECT
@@ -445,7 +458,7 @@ export const catalogRepository = {
     });
   },
   async decisionsPage(identity: DbIdentity, options: { offset: number; limit: number }): Promise<{ total: number; rows: SafeDecision[] }> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const totalRow = (await c.query<{ count: string }>('SELECT count(*)::text AS count FROM catalog.decision_evidence')).rows[0]!;
       const { rows } = await c.query(
@@ -459,7 +472,7 @@ export const catalogRepository = {
     });
   },
   async observationsPage(identity: DbIdentity, options: { offset: number; limit: number }): Promise<{ total: number; rows: SafeObservation[] }> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const totalRow = (await c.query<{ count: string }>('SELECT count(*)::text AS count FROM catalog.source_observation')).rows[0]!;
       const { rows } = await c.query(
@@ -480,7 +493,7 @@ export const catalogRepository = {
     return queryObservationRows(client, '', []);
   },
   async allObservationsWithDecisions(identity: DbIdentity): Promise<SafeObservation[]> {
-    return withAppDb(identity, (c) => catalogRepository.allObservationsWithDecisionsOnClient(c, identity));
+    return withReadOnlyAppDb(identity, (c) => catalogRepository.allObservationsWithDecisionsOnClient(c, identity));
   },
   async observationsForItemOnClient(
     client: PoolClient,
@@ -492,10 +505,10 @@ export const catalogRepository = {
     return scopeObservationsForItemAudit(item, pool, { verifyEquivalence: false }) as SafeObservation[];
   },
   async observationsForItem(identity: DbIdentity, item: CatalogItemDto): Promise<SafeObservation[]> {
-    return withAppDb(identity, (c) => catalogRepository.observationsForItemOnClient(c, identity, item));
+    return withReadOnlyAppDb(identity, (c) => catalogRepository.observationsForItemOnClient(c, identity, item));
   },
   async release(identity: DbIdentity): Promise<CatalogRelease | null> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const result = await c.query<{ id: string; release_key: string; published: boolean; manifest: PreparedBaseline['counts'] }>(
         'SELECT id,release_key,published,manifest FROM catalog.baseline_release WHERE published ORDER BY recorded_at LIMIT 1');
@@ -505,7 +518,7 @@ export const catalogRepository = {
     });
   },
   async decisions(identity: DbIdentity, itemId?: string): Promise<SafeDecision[]> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query(`SELECT id AS "decisionId",entry_kind AS "entryKind",entry_key AS "entryKey",
       observation_id AS "observationId",selected_item_id AS "selectedItemId",selected_jushuitan_ref AS "selectedJushuitanRef",
@@ -518,7 +531,7 @@ export const catalogRepository = {
     });
   },
   async observations(identity: DbIdentity): Promise<SafeObservation[]> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query(`SELECT o.id AS "observationId",n.system AS "sourceSystem",o.entry_key AS "entryKey",
       o.legacy_candidate_id AS "legacyCandidateId",o.position,o.scope,o.fields,o.review_state AS "reviewState",o.raw_ref AS "rawRef",b.coverage,
@@ -530,7 +543,7 @@ export const catalogRepository = {
     });
   },
   async artifacts(identity: DbIdentity): Promise<SafeArtifact[]> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       return (await c.query(`SELECT id AS "artifactId",logical_name AS "logicalName",sha256,size_bytes::integer AS size,format,sensitivity
         FROM catalog.artifact ORDER BY logical_name`)).rows as SafeArtifact[];
@@ -555,24 +568,33 @@ export const catalogRepository = {
       input.expectedRevision, JSON.stringify(input.fields), input.reason, `manual-request:${input.requestId}`]);
   },
   async amounts(identity: DbIdentity, itemId: string): Promise<PreparedFinancial | null> {
-    return withAppDb(identity, (c) => rpc(c, 'read_item_amounts', [itemId]));
+    return withReadOnlyAppDb(identity, (c) => rpc(c, 'read_item_amounts', [itemId]));
+  },
+  async amountsByIds(identity: DbIdentity, itemIds: string[]): Promise<Map<string, PreparedFinancial | null>> {
+    return withReadOnlyAppDb(identity, async (c) => {
+      const { rows } = await c.query<{ item_id: string; financial: PreparedFinancial | null }>(
+        'SELECT item_id, catalog.read_item_amounts(item_id) AS financial FROM unnest($1::uuid[]) AS ids(item_id)',
+        [itemIds],
+      );
+      return new Map(rows.map((row) => [row.item_id, row.financial]));
+    });
   },
   async baselineAmountsMap(identity: DbIdentity): Promise<Map<string, PreparedFinancial | null>> {
-    const raw = await withAppDb(identity, (c) => rpc<Record<string, PreparedFinancial | null>>(c, 'read_baseline_item_amounts_map', []));
+    const raw = await withReadOnlyAppDb(identity, (c) => rpc<Record<string, PreparedFinancial | null>>(c, 'read_baseline_item_amounts_map', []));
     return new Map(Object.entries(raw ?? {}));
   },
   async observationAmounts(identity: DbIdentity, observationId: string): Promise<Record<string, FieldObservation> | null> {
-    return withAppDb(identity, (c) => rpc(c, 'read_observation_amounts', [observationId]));
+    return withReadOnlyAppDb(identity, (c) => rpc(c, 'read_observation_amounts', [observationId]));
   },
   async evidence(identity: DbIdentity, artifactId: string): Promise<EvidenceArtifact | null> {
-    return withAppDb(identity, (c) => rpc(c, 'read_artifact', [artifactId]));
+    return withReadOnlyAppDb(identity, (c) => rpc(c, 'read_artifact', [artifactId]));
   },
   /**
    * 只读回执查询：request_id + actor_id（不跨用户枚举）。itemId 用于调用方核对请求范围。
    * 只 SELECT，不写 audit_event、不重放原请求。
    */
   async request(identity: DbIdentity, requestId: string): Promise<CatalogRequestReceipt | null> {
-    return withAppDb(identity, async (c) => {
+    return withReadOnlyAppDb(identity, async (c) => {
       await c.query('SELECT catalog.require_admin()');
       const { rows } = await c.query<{ action: string; item_id: string | null; intent_sha256: string | null; result: unknown }>(
         'SELECT action,item_id,intent_sha256,result FROM catalog.audit_event WHERE request_id=$1 AND actor_id=$2',
@@ -587,17 +609,17 @@ export const catalogRepository = {
     return mutation(identity, requestId, 'import_bs_sample_inventory', intent, 'import_bs_sample_inventory', [requestId, intent, JSON.stringify(prepared)]);
   },
   async bsSampleMeta(identity: DbIdentity): Promise<Record<string, unknown> | null> {
-    return withAppDb(identity, (c) => rpc(c, 'read_bs_sample_display_meta', []));
+    return withReadOnlyAppDb(identity, (c) => rpc(c, 'read_bs_sample_display_meta', []));
   },
   async itemBsSampleRows(identity: DbIdentity, itemId: string, warehouse?: string | null): Promise<unknown[]> {
-    return withAppDb(identity, (c) => rpc(c, 'read_item_bs_sample_inventory', [itemId, warehouse ?? null]));
+    return withReadOnlyAppDb(identity, (c) => rpc(c, 'read_item_bs_sample_inventory', [itemId, warehouse ?? null]));
   },
   async allBsSampleRows(identity: DbIdentity): Promise<Array<{
     itemId: string | null; excelRow: number; warehouse: string; sku: string; onHand: string | null;
     orderLocked: string | null; warehouseAvailable: string | null; activityReserved: string | null; inTransit: string | null;
     selectionState: string; observationId: string; formulaOk: boolean | null;
   }>> {
-    const raw = await withAppDb(identity, (c) => rpc(c, 'read_bs_sample_inventory_rows', [])) as unknown[] | null;
+    const raw = await withReadOnlyAppDb(identity, (c) => rpc(c, 'read_bs_sample_inventory_rows', [])) as unknown[] | null;
     if (!Array.isArray(raw)) return [];
     return raw.map((row) => {
       const r = row as Record<string, unknown>;

@@ -80,3 +80,17 @@ it('loads only the reads needed by valuation and retains the excluded warehouse 
   expect(reads.reviews).not.toHaveBeenCalled();
   expect(reads.forecast).not.toHaveBeenCalled();
 });
+
+it('requests at most 25 pages and merges them in offset order', async () => {
+  const second = Promise.withResolvers<unknown>();
+  const page = (offset: number) => ({
+    ...products, total: 5100,
+    rows: Array.from({ length: 200 }, (_, i) => ({ itemId: String(offset + i), overseasOnHand: 1, marketCells: [] })),
+  });
+  reads.products.mockImplementation(async (_, { offset }) => offset === 200 ? second.promise : page(offset));
+  const result = getBusinessOverviewData();
+  await vi.waitFor(() => expect(reads.products).toHaveBeenCalledTimes(25));
+  second.resolve(page(200));
+  const data = await result;
+  expect(data.aggregate.products.map((row) => row.itemId)).toEqual(Array.from({ length: 5000 }, (_, i) => String(i)));
+});

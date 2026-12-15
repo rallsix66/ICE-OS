@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
@@ -660,7 +661,7 @@ function CatalogDetailLoader({
             disabled
           />
         )}
-        {!displayReady && (listRow || pending || error || staleNotice || revisionInvalid) && (
+        {!displayReady && (
           <div className={styles.dialogStatus}>
             {revisionInvalid && (
               <section className={styles.statusLine} role="alert" data-testid="catalog-detail-revision-error">
@@ -689,8 +690,8 @@ function CatalogDetailLoader({
                 </span>
               </section>
             )}
-            {!revisionInvalid && !listRow && pending && !displayReady && (
-              <p className={styles.statusLine} role="status">{isHistorical ? `正在读取资料版本 ${revision}…` : '加载商品详情…'}</p>
+            {!revisionInvalid && !error && !staleNotice && (
+              <LoadingRows />
             )}
             {staleNotice && (
               <p className={`${styles.statusLine} ${styles.statusLineStale}`} role="status" data-testid="catalog-detail-stale-notice">
@@ -828,6 +829,7 @@ export function CatalogDetailDialog({
       if (!next) closeGuardRef.current();
     }}>
       <DialogContent
+        data-ice-drawer=""
         className={`${demoStyles.detailDialog} ${styles.dialogShell}`}
         showCloseButton={false}
         aria-describedby="catalog-detail-desc"

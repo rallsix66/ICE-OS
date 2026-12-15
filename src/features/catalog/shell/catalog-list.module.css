@@ -654,3 +654,19 @@
     animation: none;
   }
 }
+
+.page.page { min-width: 0; gap: 8px; }
+.page .panel, .page .tableShell { border-radius: 0; box-shadow: none; background: var(--sheet-surface); }
+.page .panel { border: 1px solid var(--rule-frame); }
+.page .toolbar, .page .pagerRow { gap: 4px; padding: 4px 8px; background: var(--header-tint); border-radius: 0; }
+.page .identity { gap: 8px; }
+.page .identity :is(.art,.thumbnail) { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 2px; }
+.page .identityMeta { font: 500 var(--ice-ui-code-size)/1.25 var(--font-code); }
+.page .nameButton { font: 500 var(--ice-ui-table-size)/1.35 var(--font-ui); color: var(--ink-primary); }
+.page .statusChip { border-radius: var(--r-tag); font-size: 11px; }
+.page .toneGreen { background: transparent; color: var(--ink-secondary); border: 0; }
+.page .toneAmber { background: var(--signal-pending-bg); color: var(--signal-pending); }
+@media(min-width:901px) {
+  .page .table tbody .row .cell[data-label] { height: 42px; }
+  .page .identityText { gap: 0; }
+}

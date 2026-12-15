@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
@@ -140,7 +141,7 @@ export function CatalogItemPrices({ itemId }: { itemId: string }) {
         <span className={styles.priceSummaryMeta}>
           {history?.lastReadAt ? `最近读取 ${timestamp(history.lastReadAt)}` : '尚未读取'}
         </span>
-      </summary>
+      <ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
       <div className={styles.priceHistoryBody}>
         <p className={styles.priceNote}>
           只取飞书商品表的「成本价格」，运营价格与单品运费不参与估值。物流按票的「发出时间」选价：

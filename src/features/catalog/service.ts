@@ -111,14 +111,9 @@ export async function getCatalogListPage({
 }: CatalogListQuery = { q: '', warehouse: 'all', page: 1, sort: null }) {
   const identity = await requireCatalogAdmin();
   const amountAllowed = await requireCatalogAdmin('amount:read').then(() => true).catch(() => false);
-  let items: Awaited<ReturnType<typeof catalogRepository.listItemFacts>>;
-  try {
-    items = await catalogRepository.listItemFacts(identity, { baselinePublishedOnly: true });
-  } catch (error) {
-    return catalogListFailure(error, amountAllowed);
-  }
   const auxiliaryErrors: string[] = [];
-  const [sourceSearchTokens, bsNotCreatedIds, financials, inventoryRead, basisHash] = await Promise.all([
+  const reads = await Promise.all([
+    catalogRepository.listItemFacts(identity, { baselinePublishedOnly: true }),
     q ? catalogRepository.sourceSearchTokensByItem(identity).catch(() => {
       auxiliaryErrors.push('已确认来源 SKU 检索索引读取失败；主资料仍可用，来源 SKU 搜索可能不完整。');
       return new Map<string, string[]>();
@@ -133,7 +128,9 @@ export async function getCatalogListPage({
       (error: unknown) => ({ ok: false as const, error }),
     ),
     basisDocumentSha256().catch(() => null),
-  ]);
+  ]).catch((error: unknown) => catalogListFailure(error, amountAllowed));
+  if ('itemsLoadFailed' in reads) return reads;
+  const [items, sourceSearchTokens, bsNotCreatedIds, financials, inventoryRead, basisHash] = reads;
   const query = q.toLowerCase();
   const filtered = query ? items.filter((item) => {
     const englishName = observedText(item.fields.englishName) ?? '';
@@ -496,7 +493,7 @@ export async function getCatalogAmounts(itemId: string) {
   const item = await catalogRepository.get(identity, itemId);
   if (!item) throw new Error('CATALOG_NOT_FOUND');
   const adopted = await catalogRepository.amounts(identity, itemId);
-  const observations = await catalogRepository.observations(identity);
+  const observations = await catalogRepository.observationsForItem(identity, item);
   const differences = buildDifferences(item, observations);
   const refs = new Set(differences.map((d) => d.observationId));
   const relevant = observations.filter((o) => o.selectedItemId === itemId || refs.has(o.observationId));

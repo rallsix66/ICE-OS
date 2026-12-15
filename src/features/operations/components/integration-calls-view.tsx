@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { IntegrationCallRecord } from '@/features/integrations/server/call-records';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { ActionLink } from '@/ui/ice-v4/action-link';
 import { EmptyState, PageHeading, StatusDot } from '@/ui/ice-v4/data-surface';
 import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/workspace-read-view';
@@ -33,7 +34,7 @@ const sources = { management: '管理页试查', external: '外部调用' };
 
 function CallsFrame({ children }: { children: ReactNode }) {
   return (
-    <div className={styles.page}>
+    <div data-ledger="" className={styles.page}>
       <PageHeading title="操作记录" meta="时间：北京时间" />
       <OperationsSections current="calls" />
       {children}
@@ -58,12 +59,10 @@ export function IntegrationCallsView({
   const scope = useContext(WorkspaceReadRegistry)?.scope;
   const lastSegment = pathname.split('/').at(-1);
   const opened = result?.rows.find(({ id }) => id === lastSegment);
-  if (opened) {
-    return <IntegrationCallDetailView record={opened} returnHref={callsHref(query)} local />;
-  }
   const hasFilters = Boolean(query.protocol || query.outcome);
   return (
     <CallsFrame>
+      {opened && <IntegrationCallDetailView record={opened} returnHref={callsHref(query)} local />}
       <IntegrationCallFilters query={query} />
 
       {result === null ? (
@@ -89,12 +88,12 @@ export function IntegrationCallsView({
                 <tbody>
                   {result.rows.map((record) => (
                     <tr key={record.id}>
-                      <td><time dateTime={record.at.toISOString()}>{formatOperationTime(record.at.toISOString())}</time></td>
-                      <td>{sources[record.source]}</td>
-                      <td>{protocols[record.protocol].label}</td>
-                      <td>{record.iceCode ?? (record.page === null ? '—' : `商品列表 · 第 ${record.page} 页`)}</td>
-                      <td><CallOutcome record={record} /></td>
-                      <td>
+                      <td data-label="调用时间"><time dateTime={record.at.toISOString()}>{formatOperationTime(record.at.toISOString())}</time></td>
+                      <td data-label="来源">{sources[record.source]}</td>
+                      <td data-label="接口">{protocols[record.protocol].label}</td>
+                      <td data-label="查询对象">{record.iceCode ?? (record.page === null ? '—' : `商品列表 · 第 ${record.page} 页`)}</td>
+                      <td data-label="结果"><CallOutcome record={record} /></td>
+                      <td data-label="详情">
                         <ActionLink
                           href={callsHref(query, query.page, record.id)}
                           prefetch={false}
@@ -144,17 +143,15 @@ export function IntegrationCallDetailView({
   local?: boolean;
 }) {
   const endpoint = record && protocols[record.protocol];
+  const router = useRouter();
   return (
-    <CallsFrame>
-      <div>
-        <ActionLink href={returnHref} onNavigate={local ? (event) => {
-          if (window.history.state?.iceIntegrationDetail !== true) return;
-          event.preventDefault();
-          window.history.back();
-        } : undefined}>
-          <ChevronLeft size={14} aria-hidden />返回接口调用
-        </ActionLink>
-      </div>
+    <Sheet open onOpenChange={open => {
+      if (open) return;
+      if (local && window.history.state?.iceIntegrationDetail) window.history.back();
+      else router.push(returnHref);
+    }}>
+      <SheetContent data-ice-drawer="" className="overflow-y-auto p-3">
+      <SheetTitle>接口调用详情</SheetTitle>
       {record && endpoint ? (
         <section className={styles.callDetail} aria-labelledby="call-detail-title" data-testid="integration-call-detail">
           <header className={styles.callDetailHeader}>
@@ -177,10 +174,11 @@ export function IntegrationCallDetailView({
           <footer><ActionLink href={endpoint.managementHref}>打开接口管理</ActionLink></footer>
         </section>
       ) : record === undefined ? (
-        <div className={styles.failure} role="alert"><strong>调用详情读取失败。</strong><span>请稍后刷新重试。</span></div>
+        <div className={styles.failure} role="alert"><strong>调用详情读取失败。</strong><button type="button" onClick={() => router.refresh()}>重试</button></div>
       ) : (
         <section className={styles.callDetail}><EmptyState title="没有找到这条调用记录" /></section>
       )}
-    </CallsFrame>
+      </SheetContent>
+    </Sheet>
   );
 }

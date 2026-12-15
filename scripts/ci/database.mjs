@@ -3,7 +3,7 @@
  * PostgreSQL 17 database, then verify the real app role can read, save through
  * an existing business RPC, read operation and integration call records, and
  * is denied unauthorized writes. The catalog list follows prepare-instance
- * through 068, including 043-064, because 067 and 068 patch functions those
+ * through 080, including 043-064, because 067 and 068 patch functions those
  * increments install.
  *
  * This is intentionally a temporary-database entry point. It does not use
@@ -103,6 +103,18 @@ const CATALOG_SQL = [
   'db/catalog/066_integration_calls.sql',
   'db/catalog/067_inventory_item_optional_history.sql',
   'db/catalog/068_inventory_workspace_reads.sql',
+  'db/catalog/069_phone_auth_and_scm_roles.sql',
+  'db/catalog/070_procurement_v1.sql',
+  'db/catalog/071_domestic_jst_import_alerts.sql',
+  'db/catalog/072_domestic_dispatch_v1.sql',
+  'db/catalog/073_bigseller_manual_excel_import.sql',
+  'db/catalog/074_domestic_dispatch_ticket.sql',
+  'db/catalog/075_domestic_dispatch_feedback.sql',
+  'db/catalog/076_domestic_dispatch_warehouse_choice.sql',
+  'db/catalog/077_domestic_dispatch_waybill_and_options.sql',
+  'db/catalog/078_domestic_dispatch_shipment_link.sql',
+  'db/catalog/079_domestic_shipment_details.sql',
+  'db/catalog/080_performance_v2_indexes_and_reads.sql',
 ];
 
 async function applyBetterAuthSchema() {

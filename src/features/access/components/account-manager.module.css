@@ -363,3 +363,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.dialog.dialog { padding: 0; gap: 0; max-height: calc(100dvh - 16px); }
+.dialog .dialogHeader, .dialog .dialogFooter { padding: 8px; gap: 8px; flex-wrap: wrap; background: var(--header-tint); }
+.dialog .scopeGrid { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 8px; }
+.dialog .marketBlock { border-radius: 0; padding: 8px; }
+.dialog .tabPanel { padding: 8px; }
+.dialog .tabList { flex-wrap: wrap; gap: 4px; }
+.dialog .tab[aria-selected=true] { background: var(--tab-ink); color: var(--on-solid); padding: 0 8px; border: 0; font-weight: 600; }
+.table.table { min-width: 0; overflow-wrap: anywhere; }
+@media(max-width:900px) {
+  .dialog .choice, .dialog button { min-height: 44px; }
+  .table .rowActions { flex-wrap: wrap; }
+}

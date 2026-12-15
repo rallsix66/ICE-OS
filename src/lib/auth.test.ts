@@ -8,14 +8,15 @@ const { mockSessionUser, mockProfileUserId, mockQuery } = vi.hoisted(() => ({
 
 vi.mock('@/lib/independent-platform/p0-02-session', () => ({
   getP002AuthSessionUser: mockSessionUser,
-  getP002ProfileUserId: mockProfileUserId,
 }));
 
-vi.mock('@/lib/database/app-db', () => ({
-  withAppDb: async (
-    _context: unknown,
-    callback: (client: { query: typeof mockQuery }) => Promise<unknown>,
-  ) => callback({ query: mockQuery }),
+const query = vi.fn(async (sql: string, args?: string[]) => {
+  if (sql.includes('resolve_profile_user_id')) return { rows: [{ ice_user_id: await mockProfileUserId() }] };
+  if (sql.includes('FROM profiles')) return mockQuery(sql, args);
+});
+const connect = vi.fn(async () => ({ query, release: vi.fn() }));
+vi.mock('@/lib/independent-platform/p0-02-pools', () => ({
+  getP002AppPool: () => ({ connect }),
 }));
 
 import {
@@ -74,7 +75,14 @@ describe('getCurrentUser (Better Auth + 本地 PostgreSQL)', () => {
     expect(user!.email).toBe('admin@test.com');
     expect(user!.displayName).toBe('Test User');
     expect(user!.roleName).toBe('admin');
-    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls).toEqual([
+      ['BEGIN READ ONLY'],
+      [expect.stringContaining('resolve_profile_user_id'), ['auth-user-1']],
+      ["SELECT set_config('request.jwt.claim.sub', $1, true)", ['user-1']],
+      [expect.stringContaining('FROM profiles'), ['user-1']],
+      ['ROLLBACK'],
+    ]);
   });
 
   it('returns null when not authenticated', async () => {

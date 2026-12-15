@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -27,7 +29,6 @@ import type {
   ShipmentValueMarketDetailDto,
   ShipmentValueOverviewDto,
 } from '../types';
-import { ShipmentDetailDrawer } from './shipment-detail-drawer';
 import { ShipmentFilterBar } from './shipment-filter-bar';
 import { ShipmentGroupingReviewEntry } from './shipment-grouping-review';
 import { ShipmentLiveRefresh } from './shipment-live-refresh';
@@ -35,6 +36,10 @@ import { invalidateShipmentViews } from './shipment-read-views';
 import { ShipmentPagination } from './shipment-pagination';
 import { ShipmentValueView } from './shipment-value-view';
 import { SHIPMENT_TABLE_STORAGE_KEY, ShipmentTable, shipmentTableColumns } from './shipment-table';
+
+const ShipmentDetailDrawer = dynamic(
+  () => import('./shipment-detail-drawer').then((mod) => mod.ShipmentDetailDrawer),
+);
 
 const TICKET_REUSE_MS = 30_000;
 const MAX_RECENT_TICKETS = 12;
@@ -106,7 +111,6 @@ export function InTransitView({
   groupingReviews: ShipmentGroupingReviewsDto | null;
   groupingReviewsError: string | null;
 }) {
-  const router = useRouter();
   const readScope = useContext(WorkspaceReadRegistry)?.scope;
   const params = useSearchParams();
   const { ticket, item: focusItem } = parseShipmentSearchParams(params);
@@ -262,7 +266,7 @@ export function InTransitView({
     : null;
 
   return (
-    <div className={styles.page} data-testid="in-transit-page">
+    <div className={styles.page} data-ledger="" data-testid="in-transit-page">
       <div className={styles.pageHeadRow}>
         <PageHeading title="物流在途" />
         {isAdmin ? <ViewTabs view={valueView ? 'value' : 'list'} hrefFor={viewHref} /> : null}
@@ -342,7 +346,6 @@ export function InTransitView({
           onChanged={() => {
             if (viewData) recentTickets.delete(viewData);
             invalidateShipmentViews();
-            router.refresh();
           }}
           onClose={closeTicket}
         />
@@ -387,7 +390,7 @@ function ViewTabs({
   };
   return (
     <div
-      className={styles.viewTabs}
+      data-segments="" className={styles.viewTabs}
       role="tablist"
       aria-label="在途主视图"
       data-testid="shipment-view-tabs"

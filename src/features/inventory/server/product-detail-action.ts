@@ -6,7 +6,7 @@ import { catalogRepository } from '@/features/catalog/repository';
 import { getInventoryProductTransit } from '@/features/shipment/server/reads';
 import { domesticIncludedInScope } from '../dual-view';
 import { classifyReadFailure, errorMessageOf, parseInventorySearchParams, UNKNOWN_MARKET_TOKEN } from '../model';
-import { getInventoryDomesticSnapshot } from './domestic-reads';
+import { getInventoryDomesticSnapshotForItem } from './domestic-reads';
 import { getInventoryForecastRows } from './forecast';
 import { getInventoryItem, getMemberItemAmounts, requireInventoryReader } from './reads';
 
@@ -34,40 +34,43 @@ export async function readInventoryProductDetailAction(search: unknown) {
       ? requireCatalogAdmin('amount:read').then(() => true, () => false)
       : Promise.resolve(false);
     const costs = adminAmounts.then(async (allowed) => {
-      const amounts = allowed
-        ? await catalogRepository.baselineAmountsMap(identity)
+      const financial = allowed
+        ? await catalogRepository.amounts(identity, query.item)
         : !isAdmin && includeOverseas && canViewAmount
-          ? await getMemberItemAmounts(identity)
+          ? (await getMemberItemAmounts(identity)).get(query.item)
           : !isAdmin && source === 'domestic' && includeDomestic && access.canViewDomesticInventoryValue
-            ? await getMemberItemAmounts(identity, 'domestic')
+            ? (await getMemberItemAmounts(identity, 'domestic')).get(query.item)
             : null;
-      const cost = adoptedUnitCostFromFinancial(amounts?.get(query.item));
+      const cost = adoptedUnitCostFromFinancial(financial);
       return cost.state === 'priced' ? cost.amountCny : null;
     });
-    const [itemDetail, domestic, forecastRows, productUnitCost] = await Promise.all([
-      includeOverseas ? getInventoryItem(identity, query.item, {
-        warehouse: query.view === 'product' ? 'all' : query.warehouse,
-        market,
-        allWarehouses: false,
-        includeHistory: false,
-      }) : null,
-      includeDomestic ? getInventoryDomesticSnapshot(identity).catch(() => null) : null,
+    const itemRead = includeOverseas ? getInventoryItem(identity, query.item, {
+      warehouse: query.view === 'product' ? 'all' : query.warehouse,
+      market,
+      allWarehouses: false,
+      includeHistory: false,
+    }) : null;
+    const domesticRead = includeDomestic ? getInventoryDomesticSnapshotForItem(identity, query.item) : null;
+    const transit = query.view === 'product' && includeOverseas
+      && (isAdmin || (access.canViewShipment && access.shipmentMarkets.length > 0))
+      ? Promise.all([itemRead, domesticRead, adminAmounts]).then(([itemDetail, domestic, allowAdminAmounts]) => {
+        const eligible = Boolean(domestic?.rows.length) || (itemDetail && (isAdmin || itemDetail.warehouses.some((row) =>
+          row.status === 'current' || Boolean(row.mappedSkus?.length) || Boolean(row.adoptedSkus?.length))));
+        return eligible ? getInventoryProductTransit(
+          identity, [query.item], query.item,
+          isAdmin ? allowAdminAmounts : access.canViewShipmentValue,
+          isAdmin ? undefined : access.shipmentMarkets,
+        ).catch(() => null) : null;
+      })
+      : null;
+    const [itemDetail, domestic, forecastRows, productUnitCost, productTransit] = await Promise.all([
+      itemRead,
+      domesticRead,
       query.view === 'product' && includeOverseas ? getInventoryForecastRows(identity, [query.item]).catch(() => []) : [],
       costs.catch(() => null),
+      transit,
     ]);
-    const domesticRows = (domestic?.rows ?? []).filter((row) => row.itemId === query.item);
-    const eligibleForTransit = domesticRows.length > 0 || (itemDetail && (isAdmin || itemDetail.warehouses.some((row) =>
-      row.status === 'current' || Boolean(row.mappedSkus?.length) || Boolean(row.adoptedSkus?.length))));
-    const productTransit = eligibleForTransit && query.view === 'product' && includeOverseas
-      && (isAdmin || (access.canViewShipment && access.shipmentMarkets.length > 0))
-      ? await getInventoryProductTransit(
-        identity,
-        [query.item],
-        query.item,
-        isAdmin ? await adminAmounts : access.canViewShipmentValue,
-        isAdmin ? undefined : access.shipmentMarkets,
-      ).catch(() => null)
-      : null;
+    const domesticRows = domestic?.rows ?? [];
     if (includeOverseas && !itemDetail && domesticRows.length === 0) return { ok: false as const, error: '没有找到该商品' };
     return {
       ok: true as const,

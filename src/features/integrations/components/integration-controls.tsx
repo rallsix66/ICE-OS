@@ -65,7 +65,7 @@ export function IntegrationTrial({ protocol, enabled }: { protocol: 'rest' | 'mc
           <input name="iceCode" value={iceCode} onChange={(event) => setIceCode(event.target.value)} placeholder="输入标准货号" maxLength={50} autoComplete="off" />
         </label>
         <label className={styles.pageNumber}>
-          页码
+          <span className="required-label">页码</span>
           <input name="page" type="number" min={1} max={2_147_483_647} step={1} value={page} onChange={(event) => setPage(event.target.value)} required />
         </label>
         <button type="submit" className={`${surface.button} ${surface.buttonPrimary}`} disabled={!enabled || pending}>

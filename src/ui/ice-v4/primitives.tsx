@@ -8,9 +8,9 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
   return <span className={`${styles.pill} ${styles[`pill_${tone}`]}`}>{children}</span>;
 }
 
-export function SectionHeading({ title, eyebrow, action }: { title: string; eyebrow?: string; action?: ReactNode }) {
+export function SectionHeading({ title, eyebrow, action, focal }: { focal?: boolean; title: string; eyebrow?: string; action?: ReactNode }) {
   return (
-    <div className={styles.sectionHeading}>
+    <div className={styles.sectionHeading} data-focal={focal || undefined}>
       <div>{eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}<h2>{title}</h2></div>
       {action}
     </div>

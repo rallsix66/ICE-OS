@@ -547,7 +547,6 @@
 .searchInput input:focus-visible { outline: none; }
 .filters > select,
 .filters > label > select,
-.filters input[type="date"] { min-height: 37px; max-width: 100%; padding: 7px 28px 7px 11px; border: 1px solid light-dark(#e1e5eb, var(--ice-ui-line)); border-radius: 6px; background: var(--ice-ui-surface); color: light-dark(#6d7a8c, var(--ice-ui-accent)); font-size: 11px; }
 .secondaryButton,
 .smallButton,
 .smallPrimary { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border: 1px solid light-dark(#dee4ef, var(--ice-ui-line)); border-radius: 5px; background: var(--ice-ui-surface); color: light-dark(#6b7b99, var(--ice-ui-accent)); font-size: 10px; white-space: nowrap; }

@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
+import { z } from 'zod';
 import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { InventoryView } from '@/features/inventory/components/inventory-view';
 import { InventoryPendingEntry } from '@/features/inventory/components/inventory-pending-entry';
 import { InventorySuggestionEntry } from '@/features/inventory/components/inventory-suggestion-entry';
+import { InventoryImportDialog } from '@/features/inventory/components/inventory-import-dialog';
+import { DomesticSnapshotHistory } from '@/features/inventory/components/domestic-snapshot-history';
 import { domesticIncludedInScope, mergeProductSummary, mergeWarehouseRowsPage } from '@/features/inventory/dual-view';
 import {
   classifyReadFailure,
@@ -28,7 +31,7 @@ import {
 } from '@/features/inventory/server/reads';
 import { getInventoryForecastRows } from '@/features/inventory/server/forecast';
 import { getInventoryProductTransit } from '@/features/shipment/server/reads';
-import { getInventoryDomesticSnapshot } from '@/features/inventory/server/domestic-reads';
+import { getInventoryDomesticSnapshot, readDomesticHistory } from '@/features/inventory/server/domestic-reads';
 import { requireCatalogAdmin } from '@/features/catalog/authorization';
 import { catalogRepository } from '@/features/catalog/repository';
 import { adoptedUnitCostFromFinancial } from '@/features/catalog/local-display/adopted-price';
@@ -102,7 +105,7 @@ async function readCompleteProductSummary(
  *
  * - 视图/来源范围/搜索/仓库/市场下钻/分页/详情全部由 URL 还原（刷新、前进后退不丢上下文）；
  * - 来源范围同时约束查询、行集合、列与计数：仅国内时只有国内有效商品（118），不混入海外-only 商品；
- * - 海外数量来自每仓最后完整成功批次（服务端读模型）；国内数量来自冻结聚水潭表格快照（只读适配）；
+ * - 海外数量来自每仓最后完整成功批次；国内数量优先取最近导入批次，尚无批次时读取冻结快照；
  * - 两个来源分开计时、分开计数，不跨来源相加；失败/缺失/未对应都不写 0；
  * - 详情只有一个入口：URL 带 item/row 时首屏即渲染可见详情弹层，点击行时先在客户端立即打开再由 URL 还原数据。
  */
@@ -123,10 +126,8 @@ export default async function InventoryPage({
   const isAdmin = reader.isAdmin;
   const allowOverseas = isAdmin || reader.access.canViewInventory;
   const allowDomestic = isAdmin || reader.access.canViewDomesticInventory;
-  const parsed = parseInventorySearchParams(toUrlSearchParams(sp));
-  if (parsed.snapshot && !allowOverseas) {
-    return <ReadFailurePanel kind="forbidden" backHref="/dashboard/inventory?source=domestic" backLabel="返回国内库存" />;
-  }
+  const params = toUrlSearchParams(sp);
+  const parsed = parseInventorySearchParams(params);
   const query: InventoryQueryState = {
     ...parsed,
     source: allowDomestic && allowOverseas ? parsed.source : allowDomestic ? 'domestic' : 'overseas',
@@ -134,6 +135,20 @@ export default async function InventoryPage({
 
   // 国内表格快照没有仓库/市场维度，只按商品筛选。
   const domesticScope = query.source === 'domestic';
+  let domesticHistory = null;
+  if (query.snapshot && domesticScope) {
+    const selection = z.object({ batch: z.uuid().nullable(), compare: z.uuid().nullable() }).safeParse({
+      batch: params.get('domesticBatch') || null,
+      compare: params.get('domesticCompare') || null,
+    });
+    if (!selection.success) {
+      return <ReadFailurePanel kind="unavailable" backHref="/dashboard/inventory?snap=1&source=domestic"
+        backLabel="返回国内库存快照" extra={<p>所选国内库存批次无效。</p>} />;
+    }
+    const history = await readDomesticHistory(identity, selection.data.batch, selection.data.compare)
+      .catch(() => null);
+    domesticHistory = <DomesticSnapshotHistory history={history} />;
+  }
   const warehouseFilter = domesticScope ? 'all' : query.warehouse;
   const marketFilter = domesticScope ? 'all' : query.market;
   const includeOverseas = allowOverseas && !domesticScope && !query.snapshot;
@@ -165,7 +180,7 @@ export default async function InventoryPage({
         ? getInventoryWarehouseRows(
           identity,
           { q: query.q, warehouse: warehouseFilter, market: marketFilter },
-          !includeDomestic && !query.sort ? { limit: query.limit, number: query.page } : undefined,
+          !query.sort ? { limit: query.limit, number: query.page } : undefined,
         )
         : Promise.resolve(null),
       query.view === 'product' && (includeOverseas || (isAdmin && includeDomestic))
@@ -240,7 +255,7 @@ export default async function InventoryPage({
     batchWarehouseName: string;
     observationAt: string;
   } | null = null;
-  if (query.snapshot) {
+  if (query.snapshot && !domesticScope) {
     const overviewFailed = isAdmin && overviewSettled.status === 'rejected';
     if (overviewFailed) {
       snapshotBatchesError = '仓库清单读取失败';
@@ -470,6 +485,8 @@ export default async function InventoryPage({
       scopeEmpty={scopeEmpty}
       allowDomestic={allowDomestic}
       allowOverseas={allowOverseas}
+      domesticHistory={domesticHistory}
+      inventoryImport={isAdmin && !query.snapshot ? <InventoryImportDialog /> : null}
       warehouseRows={warehouseRows}
       productSummary={mergedSummary}
       warehouseStates={warehouseStates}

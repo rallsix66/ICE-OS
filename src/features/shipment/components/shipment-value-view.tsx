@@ -1,5 +1,7 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
+import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { Fragment, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { actionButtonClassName } from '@/ui/ice-v4/action-link';
@@ -121,11 +123,12 @@ export function ShipmentValueView({
   /** 经营总览「查看未计入货票」直达：首次打开即展开未计入明细（URL excluded=open）。 */
   initialExcludedOpen?: boolean;
 }) {
+  const router = useRouter();
   const allMarkets = query.market === SHIPMENT_MARKET_ALL;
   return (
     <section className={styles.panel} data-testid="shipment-value-view">
       {error ? (
-        <p className={styles.inlineError} role="alert" data-testid="shipment-value-error">货值汇总读取失败：{error}</p>
+        <p className={styles.inlineError} role="alert" data-testid="shipment-value-error">货值汇总读取失败：{error} <button type="button" onClick={() => router.refresh()}>重试</button></p>
       ) : allMarkets ? (
         <AllMarkets
           overview={overview}
@@ -154,7 +157,6 @@ function AllMarkets({
   onOpenTicket: (shipmentId: string, itemId?: string) => void;
   initialExcludedOpen?: boolean;
 }) {
-  const router = useRouter();
   const [expanded, setExpanded] = useState<string[]>([]);
   const [excludedOpen, setExcludedOpen] = useState(initialExcludedOpen);
   const [savedNotice, setSavedNotice] = useState('');
@@ -173,7 +175,7 @@ function AllMarkets({
   }, [initialExcludedOpen]);
 
   if (!overview) {
-    return <p className={styles.detailEmpty} data-testid="shipment-value-loading">读取中</p>;
+    return <div data-testid="shipment-value-loading"><LoadingRows /></div>;
   }
   if (overview.markets.length === 0) {
     return <p className={styles.detailEmpty} data-testid="shipment-value-empty">暂无在途明细</p>;
@@ -202,7 +204,6 @@ function AllMarkets({
   const onSaved = (payload: ShipmentAssociationSavedPayloadDto) => {
     setSavedNotice(associationSavedNotice(payload));
     invalidateShipmentViews();
-    router.refresh();
   };
 
   return (
@@ -221,7 +222,7 @@ function AllMarkets({
         >
           <span>未计入</span>
           <strong data-testid="shipment-value-excluded">{overview.excludedItemCount} 条</strong>
-          <small>{excludedOpen ? '点收起明细' : '点开看具体货票、商品与原因'}</small>
+          <small>{excludedOpen ? '收起明细' : '查看明细'}</small>
         </button>
         <div className={styles.valueKpi}>
           <span>市场</span>
@@ -268,7 +269,7 @@ function AllMarkets({
       </div>
 
       {excludedOpen ? (
-        <section className={styles.valueExcludedSection} data-testid="shipment-value-excluded-all">
+        <section data-inline-reveal="" className={styles.valueExcludedSection} data-testid="shipment-value-excluded-all">
           <header className={styles.valueSectionHead}>
             <h3>未计入货值的明细（全部市场 · {overview.excludedItemCount} 条）</h3>
             <p>原因、货票、商品与数量都来自最近一次成功读取；未关联商品的条目可当场选择商品。</p>
@@ -313,10 +314,11 @@ function MarketGroups({
     <>
       <tr
         data-testid="shipment-value-market-row"
+        data-pending={row.quantityPendingCount > 0 || row.reviewPendingCount > 0}
         data-market={row.market ?? ''}
         data-expanded={open ? 'true' : 'false'}
       >
-        <td>
+        <td data-label="市场">
           <button
             type="button"
             className={`${actionButtonClassName} ${styles.valueMarketToggle}`}
@@ -326,15 +328,15 @@ function MarketGroups({
             data-testid="shipment-value-market-toggle"
           >
             <span className={styles.valueMarketName}>{marketText(row.market)}</span>
-            <span className={styles.valueMarketHint}>{open ? '收起该市场' : '展开该市场'}</span>
+            <ChevronDown className="ice-chevron" aria-hidden />
           </button>
         </td>
-        <td className={styles.numCell} data-testid="shipment-value-market-total">
+        <td data-label="在途货值" className={styles.numCell} data-testid="shipment-value-market-total">
           {summaryValueText(row.totalValueCny) ?? '未计入'}
         </td>
-        <td className={styles.numCell} data-testid="shipment-value-market-excluded">{row.excludedItemCount} 条</td>
-        <td className={styles.numCell}>{row.ticketCount}</td>
-        <td className={styles.numCell}>{row.itemCount}</td>
+        <td data-label="未计入" className={styles.numCell} data-testid="shipment-value-market-excluded">{row.excludedItemCount} 条</td>
+        <td data-label="票" className={styles.numCell}>{row.ticketCount}</td>
+        <td data-label="明细" className={styles.numCell}>{row.itemCount}</td>
       </tr>
       {open ? (
         <tr className={styles.valueExpandRow}>
@@ -410,19 +412,12 @@ function ExpandedMarket({
         )}
       </section>
 
-      <section className={styles.valueExpandSection}>
-        <h4>未计入明细（{detail.excludedItems.length} 条）</h4>
-        {detail.excludedItems.length === 0 ? (
-          <p className={styles.detailEmpty}>这个市场没有未计入明细</p>
-        ) : (
-          <ExcludedTable
-            items={detail.excludedItems}
-            suggestions={suggestions}
-            onOpenTicket={onOpenTicket}
-            onSaved={onSaved}
-          />
-        )}
-      </section>
+      {detail.excludedItems.length > 0 && (
+        <section className={styles.valueExpandSection}>
+          <h4>未计入明细（{detail.excludedItems.length} 条）</h4>
+          <ExcludedTable items={detail.excludedItems} suggestions={suggestions} onOpenTicket={onOpenTicket} onSaved={onSaved} />
+        </section>
+      )}
     </>
   );
 }
@@ -435,7 +430,7 @@ function ProductRow({ product }: { product: ShipmentValueProductRowDto }) {
   ].filter(Boolean);
   return (
     <tr data-testid="shipment-value-market-product" data-product-id={product.productId}>
-      <td>
+      <td data-label="商品">
         <span className={styles.itemProduct}>{product.iceCode ?? '待补货号'}</span>
         <span className={styles.itemProductSub}>{product.nameCn ?? '—'}</span>
         <span className={styles.itemProductSub}>
@@ -444,19 +439,19 @@ function ProductRow({ product }: { product: ShipmentValueProductRowDto }) {
           {product.unitText ? `单位 ${product.unitText}` : '单位 待确认'}
         </span>
       </td>
-      <td>
+      <td data-label="发货单价">
         <span className={product.unitCost.state === 'missing' ? styles.unitCostMissing : styles.unitCostPriced} title={product.unitCost.reason ?? undefined}>
           {product.unitCost.label}
         </span>
       </td>
-      <td className={styles.numCell} data-testid="shipment-value-market-product-quantity">
+      <td data-label="剩余在途" className={styles.numCell} data-testid="shipment-value-market-product-quantity">
         {formatQuantity(product.remainingQuantity)}
       </td>
-      <td className={styles.numCell} data-testid="shipment-value-market-product-value">
+      <td data-label="货值" className={styles.numCell} data-testid="shipment-value-market-product-value">
         {summaryValueText(product.valueCny) ?? '未计入'}
       </td>
-      <td className={styles.numCell}>{product.itemCount} 条 / {product.ticketCount} 票</td>
-      <td>
+      <td data-label="明细 / 票" className={styles.numCell}>{product.itemCount} 条 / {product.ticketCount} 票</td>
+      <td data-label="未计入提示">
         {pendingParts.length === 0
           ? <span className={styles.valueMuted}>全部计入</span>
           : pendingParts.map((text) => <span key={text} className={styles.pendingChip}>{text}</span>)}
@@ -510,7 +505,7 @@ function ExcludedTable({
                   data-exclusion={item.exclusion ?? ''}
                   data-shipment-id={item.shipmentId}
                 >
-                  <td>
+                  <td data-label="原因">
                     <span
                       className={item.exclusion === 'unbound' ? styles.summaryReasonError : styles.summaryReasonPending}
                       data-testid="shipment-value-excluded-reason"
@@ -518,27 +513,27 @@ function ExcludedTable({
                       {item.exclusion ? EXCLUSION_LABEL[item.exclusion] : '—'}
                     </span>
                   </td>
-                  {showMarket ? <td><span className={styles.itemProduct}>{marketText(item.market ?? null)}</span></td> : null}
-                  <td>
+                  {showMarket ? <td data-label="市场"><span className={styles.itemProduct}>{marketText(item.market ?? null)}</span></td> : null}
+                  <td data-label="票">
                     <span className={styles.itemProduct}>{ticketText(item)}</span>
                     {item.purchaseOrder ? null : <span className={styles.itemProductSub}>无采购单号</span>}
                   </td>
-                  <td>
+                  <td data-label="商品">
                     <span className={styles.itemName}>{item.productNameRaw}</span>
                     {item.product ? (
                       <span className={styles.itemProductSub}>{item.product.iceCode ?? '待补货号'} · {item.product.nameCn ?? '—'}</span>
                     ) : null}
                   </td>
-                  <td className={styles.numCell}>{formatQuantity(item.shippedQuantity)}</td>
-                  <td className={styles.numCell}>
+                  <td data-label="发货量" className={styles.numCell}>{formatQuantity(item.shippedQuantity)}</td>
+                  <td data-label="累计到货" className={styles.numCell}>
                     {receivedText(item)}
                     {item.receivedQuantity === null ? <span className={styles.pendingChip}>待核</span> : null}
                   </td>
-                  <td className={styles.numCell}>
+                  <td data-label="剩余在途" className={styles.numCell}>
                     {remainingText(item)}
                     {item.remainingQuantity === null ? <span className={styles.pendingChip}>待核</span> : null}
                   </td>
-                  <td className={styles.valueItemActions}>
+                  <td data-label="操作" className={styles.valueItemActions}>
                     <button
                       type="button"
                       className={`${surface.button} ${surface.buttonSmall}`}
@@ -599,12 +594,11 @@ function MarketDetail({
   suggestions: Record<string, ShipmentAssociationSuggestionDto[]> | null;
   onOpenTicket: (shipmentId: string, itemId?: string) => void;
 }) {
-  const router = useRouter();
   const [expandedId, setExpandedId] = useState('');
   const [tabState, setTabState] = useState<ValueTab>(TAB_PRODUCTS);
   const [savedNotice, setSavedNotice] = useState('');
   if (!summary) {
-    return <p className={styles.detailEmpty} data-testid="shipment-value-loading">读取中</p>;
+    return <div data-testid="shipment-value-loading"><LoadingRows /></div>;
   }
   const tab: ValueTab = summary.excludedItems.length === 0 && tabState === TAB_EXCLUDED
     ? TAB_PRODUCTS
@@ -612,7 +606,6 @@ function MarketDetail({
   const onSaved = (payload: ShipmentAssociationSavedPayloadDto) => {
     setSavedNotice(associationSavedNotice(payload));
     invalidateShipmentViews();
-    router.refresh();
   };
   return (
     <div className={styles.valueWrap}>
@@ -642,7 +635,7 @@ function MarketDetail({
         <p className={styles.valueSavedNotice} role="status" data-testid="shipment-value-saved-notice">{savedNotice}</p>
       ) : null}
 
-      <div className={styles.summaryTabs} role="tablist" aria-label="货值汇总视图">
+      <div data-segments="" className={styles.summaryTabs} role="tablist" aria-label="货值汇总视图">
         <button
           type="button"
           role="tab"
@@ -730,7 +723,7 @@ function ProductRows({
         aria-expanded={expanded}
         onClick={onToggle}
       >
-        <td>
+        <td data-label="商品">
           <span className={styles.itemProduct} data-testid="shipment-value-product-code">
             {product.iceCode ?? '待补货号'}
           </span>
@@ -741,12 +734,12 @@ function ProductRows({
             {product.unitText ? `单位 ${product.unitText}` : '单位 待确认'}
           </span>
         </td>
-        <td data-testid="shipment-value-product-price">
+        <td data-label="发货单价" data-testid="shipment-value-product-price">
           <span className={product.unitCost.state === 'missing' ? styles.unitCostMissing : styles.unitCostPriced} title={product.unitCost.reason ?? undefined}>
             {product.unitCost.label}
           </span>
         </td>
-        <td className={styles.numCell} data-testid="shipment-value-product-quantity">
+        <td data-label="剩余在途" className={styles.numCell} data-testid="shipment-value-product-quantity">
           {summaryProductQuantityText(product)}
           {product.quantityPendingCount > 0 ? (
             <span className={styles.pendingChip}>待核 {product.quantityPendingCount} 条</span>
@@ -755,11 +748,11 @@ function ProductRows({
             <span className={styles.pendingChip}>待复核 {product.reviewPendingCount} 条</span>
           ) : null}
         </td>
-        <td className={styles.numCell} data-testid="shipment-value-product-value">
+        <td data-label="货值" className={styles.numCell} data-testid="shipment-value-product-value">
           {summaryProductValueText(product)}
         </td>
-        <td className={styles.numCell}>{product.itemCount} 条 / {product.ticketCount} 票</td>
-        <td>
+        <td data-label="明细 / 票" className={styles.numCell}>{product.itemCount} 条 / {product.ticketCount} 票</td>
+        <td data-label="操作">
           <button
             type="button"
             className={`${surface.button} ${surface.buttonSmall}`}
@@ -795,21 +788,21 @@ function ProductRows({
                     data-remaining-state={item.remainingState}
                     data-shipment-id={item.shipmentId}
                   >
-                    <td>
+                    <td data-label="票 / 采购单">
                       <span className={styles.itemProduct}>{ticketText(item)}</span>
                       {item.purchaseOrder ? null : <span className={styles.itemProductSub}>无采购单号</span>}
                     </td>
-                    <td><span className={styles.itemName}>{item.productNameRaw}</span></td>
-                    <td className={styles.numCell}>{formatQuantity(item.shippedQuantity)}</td>
-                    <td className={styles.numCell}>
+                    <td data-label="来源商品"><span className={styles.itemName}>{item.productNameRaw}</span></td>
+                    <td data-label="发货量" className={styles.numCell}>{formatQuantity(item.shippedQuantity)}</td>
+                    <td data-label="累计到货" className={styles.numCell}>
                       {receivedText(item)}
                       {item.receivedQuantity === null ? <span className={styles.pendingChip}>待核</span> : null}
                     </td>
-                    <td className={styles.numCell}>
+                    <td data-label="剩余在途" className={styles.numCell}>
                       {remainingText(item)}
                       {item.remainingQuantity === null ? <span className={styles.pendingChip}>待核</span> : null}
                     </td>
-                    <td className={styles.numCell}>
+                    <td data-label="单价" className={styles.numCell}>
                       {item.pricing ? (
                         <span title={item.pricing.reason ?? undefined} data-testid="shipment-value-item-price">
                           {item.pricing.label}
@@ -817,8 +810,8 @@ function ProductRows({
                         </span>
                       ) : (item.product ? item.product.unitCost.label : '—')}
                     </td>
-                    <td className={styles.numCell}>{summaryValueText(item.valueCny) ?? '未计入'}</td>
-                    <td>
+                    <td data-label="货值" className={styles.numCell}>{summaryValueText(item.valueCny) ?? '未计入'}</td>
+                    <td data-label="操作">
                       <button
                         type="button"
                         className={`${surface.button} ${surface.buttonSmall}`}
