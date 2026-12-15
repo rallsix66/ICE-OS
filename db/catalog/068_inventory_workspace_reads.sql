@@ -15,8 +15,6 @@ DECLARE
  return_at integer;
  statement text;
 BEGIN
- warehouse_sql:=replace(warehouse_sql,E'\r\n',E'\n');
- transit_sql:=replace(transit_sql,E'\r\n',E'\n');
  IF strpos(warehouse_sql, warehouse_head)=0 OR strpos(transit_sql, transit_head)=0 THEN
   RAISE EXCEPTION 'INVENTORY_WORKSPACE_READ_SIGNATURE';
  END IF;
@@ -77,9 +75,6 @@ BEGIN
  EXECUTE warehouse_sql;
 
  statement:='   WHERE (v_latest IS NULL OR s.last_seen_snapshot_id=v_latest)';
- IF strpos(transit_sql,statement)=0 THEN
-  statement:='   WHERE (v_latest IS NULL OR s.last_seen_snapshot_id=v_latest OR s.source_key=''domestic_dispatch'')';
- END IF;
  IF strpos(transit_sql,statement)=0 THEN RAISE EXCEPTION 'INVENTORY_WORKSPACE_TRANSIT_ANCHOR'; END IF;
  transit_sql:=replace(transit_sql,transit_head,
   'catalog.read_shipment_market_summary_v2(p_market text, p_products uuid[])');
