@@ -22,7 +22,7 @@ export const ICE_V4_ADMIN_NAV_HREFS = [
  */
 export const ICE_V4_RETAINED_ENTRY_HREFS = [
   '/dashboard/catalog/intake',
-  '/dashboard/catalog/sources',
+  '/dashboard/catalog/source-identity',
 ] as const;
 
 /** 待处理只读问题索引：由列表工具栏入口进入，不是一级导航项。 */

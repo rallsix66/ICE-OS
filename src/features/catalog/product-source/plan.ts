@@ -755,6 +755,7 @@ function planUnboundCode(
               matchedBy: identityHint.matchedBy,
               matchedItemCode: identityHint.itemIceCode,
               sourceCode: evaluation.iceCode,
+              sourceName: logicalName,
               sourceBarcode: logicalBarcode,
             },
           },
@@ -769,6 +770,7 @@ function planUnboundCode(
     candidates: [...suspectedCandidates],
   });
   if (suspected.suspected) {
+    const matched = suspectedCandidates.find(candidate => candidate.itemId === suspected.matchedItemId);
     return baseResult(evaluation.sourceKey, 'needs_review', 'SUSPECTED_CODE_CHANGE', {
       ...base,
       issues: [
@@ -778,6 +780,10 @@ function planUnboundCode(
             rows: evaluation.rowNumbers,
             matchedItemId: suspected.matchedItemId,
             matchedBy: suspected.matchedBy,
+            matchedItemName: matched?.nameCn ?? null,
+            matchedItemCode: matched?.iceCode ?? null,
+            sourceCode: evaluation.iceCode,
+            sourceName: logicalName,
           },
         },
         ...parsedIssues.map((entry) => entry.issue),

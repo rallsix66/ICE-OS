@@ -5,13 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { displayFact, EmptyState, StatusDot } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
-import { SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
+import { ResizeSpacer, SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
 import {
   buildInventoryListHref,
   domesticCellQuantity,
   marketCellQuantity,
-  productOverseasTotalText,
   UNKNOWN_MARKET_TOKEN,
   type InventoryQueryState,
   type InventorySortDir,
@@ -178,9 +177,6 @@ export function ProductSummaryTable({
                     </span>
                   </SortableTh>
                 ))}
-                {!domesticOnlyScope && !marketDetail && controls.isVisible('total') ? (
-                  <SortableTh column={columnOf(columns, 'total')} controls={controls} sort={sort} onSort={handleSort} className={`${styles.numericHead} ${styles.summaryStrong}`} sticky />
-                ) : null}
                 {showTransit && controls.isVisible('transit') ? (
                   <SortableTh column={columnOf(columns, 'transit')} controls={controls} className={styles.numericHead} sticky />
                 ) : null}
@@ -200,9 +196,10 @@ export function ProductSummaryTable({
                 <SortableTh
                   column={columnOf(columns, 'actions')}
                   controls={controls}
-                  className={`${styles.stickyAction} ${styles.actionHead} ${styles.numericHead}`}
+                  className={`${styles.actionHead} ${styles.numericHead}`}
                   sticky
                 />
+                <ResizeSpacer controls={controls} sticky />
               </tr>
             </thead>
             <tbody>
@@ -257,11 +254,6 @@ export function ProductSummaryTable({
                         </td>
                       );
                     })}
-                    {!domesticOnlyScope && !marketDetail && controls.isVisible('total') ? (
-                      <td data-label="海外合计" className={`${styles.numCell} ${styles.summaryStrong}`}>
-                        <strong>{displayFact(productOverseasTotalText(row))}</strong>
-                      </td>
-                    ) : null}
                     {showTransit && controls.isVisible('transit') ? (
                       <td data-label="在途"
                         className={styles.numCell}
@@ -293,7 +285,7 @@ export function ProductSummaryTable({
                         <StatusDot tone={status.tone}>{status.text}</StatusDot>
                       </td>
                     ) : null}
-                    <td data-label="操作" className={styles.stickyAction}>
+                    <td data-label="操作" className={styles.actionCell}>
                       <button
                         type="button"
                         className={`${surface.button} ${styles.summaryAction}`}
@@ -306,6 +298,7 @@ export function ProductSummaryTable({
                         明细
                       </button>
                     </td>
+                    <ResizeSpacer />
                   </tr>
                 );
               })}

@@ -36,6 +36,7 @@ export function SearchField({
   placeholder,
   ariaLabel,
   testId,
+  submit = false,
   pending = false,
 }: {
   value: string;
@@ -43,11 +44,23 @@ export function SearchField({
   placeholder: string;
   ariaLabel: string;
   testId?: string;
+  submit?: boolean;
   pending?: boolean;
 }) {
+  const Container = submit ? 'div' : 'label';
   return (
-    <label className={styles.search} data-testid={testId}>
-      <Search size={16} strokeWidth={1.7} aria-hidden />
+    <Container className={styles.search} data-testid={testId}
+      onPointerDown={submit ? event => {
+        if (event.target === event.currentTarget && event.button === 0) {
+          event.preventDefault();
+          event.currentTarget.querySelector('input')?.focus();
+        }
+      } : undefined}>
+      {submit ? (
+        <button type="submit" className={styles.searchSubmit} data-search-button="" aria-label={`提交${ariaLabel}`} disabled={pending}>
+          <Search size={16} strokeWidth={1.7} aria-hidden />
+        </button>
+      ) : <Search size={16} strokeWidth={1.7} aria-hidden />}
       <input
         className={styles.searchInput}
         type="search"
@@ -63,13 +76,30 @@ export function SearchField({
         <button
           type="button"
           className={styles.searchClear}
+          data-search-button=""
           aria-label="清空搜索"
           onClick={() => onChange('')}
         >
           <X size={14} strokeWidth={2} aria-hidden />
         </button>
       ) : null}
-    </label>
+    </Container>
+  );
+}
+
+export function PageSearch({ value, onChange, onSearch, placeholder, label, pending = false }: {
+  value: string;
+  onChange: (value: string) => void;
+  onSearch: () => void;
+  placeholder: string;
+  label: string;
+  pending?: boolean;
+}) {
+  return (
+    <form role="search" aria-label={label} className={styles.pageSearch}
+      onSubmit={event => { event.preventDefault(); onSearch(); }}>
+      <SearchField value={value} onChange={onChange} placeholder={placeholder} ariaLabel={label} pending={pending} submit />
+    </form>
   );
 }
 

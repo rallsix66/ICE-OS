@@ -10,6 +10,7 @@ import { DomesticSnapshotHistory } from '@/features/inventory/components/domesti
 import { domesticIncludedInScope, mergeProductSummary, mergeWarehouseRowsPage } from '@/features/inventory/dual-view';
 import {
   classifyReadFailure,
+  confirmedWarehouseMarkets,
   errorMessageOf,
   INVENTORY_SNAPSHOT_BATCH_PAGE_SIZE,
   INVENTORY_SNAPSHOT_PAGE_SIZE,
@@ -128,9 +129,14 @@ export default async function InventoryPage({
   const allowDomestic = isAdmin || reader.access.canViewDomesticInventory;
   const params = toUrlSearchParams(sp);
   const parsed = parseInventorySearchParams(params);
+  const hasWarehouseContext = parsed.warehouse !== 'all' || parsed.market !== 'all'
+    || Boolean(parsed.item || parsed.row || parsed.focus || parsed.q);
+  const defaultSource = parsed.view === 'warehouse' && !parsed.snapshot && parsed.source === 'all'
+    ? hasWarehouseContext ? 'overseas' : 'domestic'
+    : parsed.source;
   const query: InventoryQueryState = {
     ...parsed,
-    source: allowDomestic && allowOverseas ? parsed.source : allowDomestic ? 'domestic' : 'overseas',
+    source: allowDomestic && allowOverseas ? defaultSource : allowDomestic ? 'domestic' : 'overseas',
   };
 
   // 国内表格快照没有仓库/市场维度，只按商品筛选。
@@ -383,6 +389,8 @@ export default async function InventoryPage({
     ? mergeProductSummary({
       query: { ...query, warehouse: warehouseFilter, market: marketFilter },
       summary: productSummary,
+      visibleMarkets: isAdmin && scopeEmpty ? ['TH', 'PH', 'MY', 'VN', 'ID']
+        : confirmedWarehouseMarkets(warehouses).filter(market => market !== UNKNOWN_MARKET_TOKEN),
       domestic,
       costMap: domesticScope ? domesticCostMap : overseasCostMap,
       compareDomestic,

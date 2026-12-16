@@ -7,15 +7,15 @@ import { FilterChip, SearchField, SelectMenu } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
 import { ColumnsMenu, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
-import { buildInventoryListHref, marketScopeLabel, UNKNOWN_MARKET_TOKEN, type InventoryQueryState } from '../model';
+import { buildInventoryListHref, confirmedWarehouseMarkets, marketScopeLabel, type InventoryQueryState } from '../model';
 import type { InventoryWarehouseDto } from '../types';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 const SOURCE_OPTIONS = [
   { value: 'all', label: '全部来源' },
-  { value: 'overseas', label: '海外库存（BigSeller）' },
-  { value: 'domestic', label: '国内库存（聚水潭）' },
+  { value: 'overseas', label: 'BigSeller' },
+  { value: 'domestic', label: '聚水潭' },
 ];
 
 /**
@@ -73,8 +73,7 @@ export function InventoryFilterBar({
       .map((warehouse) => ({ value: warehouse.id, label: warehouse.name })),
   ];
   const selectedWarehouse = warehouses.find((warehouse) => warehouse.id === query.warehouse) ?? null;
-  const markets = [...new Set(warehouses.filter((warehouse) => warehouse.status === 'confirmed')
-    .map((warehouse) => warehouse.market ?? UNKNOWN_MARKET_TOKEN))].sort();
+  const markets = confirmedWarehouseMarkets(warehouses);
   if (query.market !== 'all' && !markets.includes(query.market)) markets.push(query.market);
   const hasFilters = Boolean(query.q || term.trim()) || query.warehouse !== 'all' || query.market !== 'all';
   const sortParams = { sort: query.sort, sortDir: query.sortDir };
@@ -161,14 +160,15 @@ export function InventoryFilterBar({
           testId="inventory-search"
           pending={filtersPending && term.trim() !== query.q}
         />
-        <SelectMenu
-          value={query.source}
-          onChange={onSourceChange}
-          options={sourceOptions}
-          disabled={sourceOptions.length === 1}
-          ariaLabel="来源范围"
-          testId="inventory-source-scope"
-        />
+        {query.view === 'product' && sourceOptions.length > 1 ? (
+          <SelectMenu
+            value={query.source}
+            onChange={onSourceChange}
+            options={sourceOptions}
+            ariaLabel="来源范围"
+            testId="inventory-source-scope"
+          />
+        ) : null}
         {!domesticScope && query.view === 'product' ? (
           <SelectMenu
             value={query.market}

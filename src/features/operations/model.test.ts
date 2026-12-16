@@ -410,7 +410,7 @@ describe('操作记录：展开依据', () => {
       kind: 'modified',
     });
     expect(view.items[0].productHref).toBe('/dashboard/catalog/b47da6ed-375c-48b7-b54d-9a3129f445cd');
-    expect(view.links.map((link) => link.href)).toContain('/dashboard/catalog/sources');
+    expect(view.links.map((link) => link.href)).not.toContain('/dashboard/catalog/sources');
     expect(view.links.map((link) => link.href)).not.toContain('/dashboard/sync?panel=product-update');
     expect(view.sources.map((source) => source.label)).toContain('快照哈希');
   });

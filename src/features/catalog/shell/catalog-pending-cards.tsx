@@ -2,13 +2,14 @@
 
 import { ChevronDown } from 'lucide-react';
 import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
-import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react';
 import { PendingItem } from '@/ui/ice-v4/pending-entry';
 import pendingStyles from '@/ui/ice-v4/pending-entry.module.css';
 import {
   assignProductSourceCodeAction,
   decideDuplicateSourceRowAction,
 } from '../product-source/actions';
+import { SourceIssueEditor } from '../components/product-source-panel';
 import type { CatalogPendingItem } from '../issues/types';
 import styles from './catalog-pending-entry.module.css';
 
@@ -77,7 +78,15 @@ function PendingCard({
     && item.candidateCode !== null;
   const itemId = item.itemId;
   const [expanded, setExpanded] = useState(false);
+  const anchorId = item.issueId ? `catalog-pending-issue-${item.issueId}` : undefined;
+  useEffect(() => {
+    if (!anchorId || new URLSearchParams(window.location.search).get('issue') !== item.issueId) return;
+    const row = document.getElementById(anchorId);
+    row?.scrollIntoView({ block: 'center' });
+    row?.focus({ preventScroll: true });
+  }, [anchorId, item.issueId]);
   const rowProps = {
+    id: anchorId,
     'data-testid': 'catalog-pending-card',
     'data-pending-kind': item.sourceKind ?? item.kind,
     tabIndex: -1,
@@ -147,9 +156,7 @@ function PendingCard({
   const sourceLink = item.sourceHref ? (
     <a className={actionButtonClassName} href={item.sourceHref} target="_blank" rel="noreferrer">打开飞书原表</a>
   ) : null;
-  const reviewLink = item.reviewHref ? (
-    <ActionLink href={item.reviewHref} onClick={onNavigate}>处理字段</ActionLink>
-  ) : null;
+  const reviewId = !duplicate ? item.issueId : null;
   const hasDetails = duplicate || comparison.length > 0 || item.differences.length > 0;
   return (
     <PendingItem
@@ -162,16 +169,19 @@ function PendingCard({
           {!duplicate && item.fixGuidance && <p className={styles.question}>{item.fixGuidance}</p>}
         </>
       )}
-      action={hasDetails ? (
-        <button type="button" className={actionButtonClassName} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? '收起' : '对比资料'}
-        </button>
-      ) : reviewLink ?? sourceLink ?? detailLink}
+      action={<div className={styles.actions}>
+        {(hasDetails || reviewId) && (
+          <button type="button" className={actionButtonClassName} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? '收起' : reviewId ? '处理问题' : '对比资料'}
+          </button>
+        )}
+        {sourceLink}{detailLink}
+      </div>}
     >
-      {hasDetails ? (
-        <div hidden={!expanded}>
+      {expanded && (
+        <div>
           {duplicate ? (
-            <DuplicateChoice item={item} index={index} detailLink={detailLink} onResolved={onResolved} />
+            <DuplicateChoice item={item} index={index} onResolved={onResolved} />
           ) : (
             <div className={styles.interactive}>
               {comparison.length > 0 && (
@@ -191,13 +201,12 @@ function PendingCard({
                   {item.differences.map((line) => <li key={line}>{line}</li>)}
                 </ul>
               )}
-              {reviewLink || sourceLink || detailLink ? (
-                <div className={styles.actions}>{reviewLink}{sourceLink}{detailLink}</div>
-              ) : null}
+              {reviewId && <SourceIssueEditor issueId={reviewId}
+                onResolved={message => onResolved(item, index, message)} />}
             </div>
           )}
         </div>
-      ) : null}
+      )}
     </PendingItem>
   );
 }
@@ -245,12 +254,10 @@ function FormulaErrorDetails({
 function DuplicateChoice({
   item,
   index,
-  detailLink,
   onResolved,
 }: {
   item: CatalogPendingItem;
   index: number;
-  detailLink: ReactNode;
   onResolved: (item: CatalogPendingItem, index: number, message: string) => void;
 }) {
   const [chosenRowNumber, setChosenRowNumber] = useState<number | null>(null);
@@ -327,7 +334,6 @@ function DuplicateChoice({
         >
           {busy ? '正在保存…' : '确认使用这份资料'}
         </button>
-        {detailLink}
       </div>
     </div>
   );

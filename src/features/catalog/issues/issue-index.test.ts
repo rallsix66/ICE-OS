@@ -221,7 +221,7 @@ describe('待处理问题索引 — 既有模块状态（能力真值）', () =>
     expect(review.kind).toBe('source_identity_review');
     expect(review.itemId).toBeNull();
     expect(review.action).toBe('available');
-    expect(review.actionHref).toBe(`/dashboard/catalog/sources?scope=${SCOPE_A}&record=${RECORD_1}&${FROM_QUERY}`);
+    expect(review.actionHref).toBe(`/dashboard/catalog/source-identity?scope=${SCOPE_A}&record=${RECORD_1}&${FROM_QUERY}`);
     expect(review.closure).toBe('defined');
     expect(review.closureNote).toContain('自动消失');
     expect(review.stateLabel).toBe('待复核');
@@ -348,8 +348,8 @@ describe('待处理问题索引 — 飞书商品资料来源待核对', () => {
     expect(duplicate.detail?.sourceHref).toBe('https://example.feishu.cn/wiki/demo');
     expect(duplicate.detail?.fixGuidance).toContain('检查更新');
     expect(duplicate.action).toBe('available');
-    expect(duplicate.actionHref).toContain('/dashboard/catalog/sources');
-    expect(duplicate.actionHref).toContain('#product-source');
+    expect(duplicate.actionHref).toContain('/dashboard/catalog?pending=open&issue=');
+    expect(duplicate.actionHref).toContain('#catalog-pending-issue-');
     expect(duplicate.actionHref).toContain(FROM_QUERY);
   });
 
@@ -401,7 +401,7 @@ describe('待处理问题索引 — 直接原因、差异与具体动作', () =>
     expect(duplicate.differences).toEqual(['第63行：未填写；第128行：757577407380。']);
     expect(duplicate.actionLabel).toBe('选择采用行');
     expect(duplicate.actionHref).toContain(`issue=${PS_ISSUE_DUPLICATE}`);
-    expect(duplicate.actionHref).toContain(`#product-source-issue-${PS_ISSUE_DUPLICATE}`);
+    expect(duplicate.actionHref).toContain(`#catalog-pending-issue-${PS_ISSUE_DUPLICATE}`);
     expect(duplicate.referenceLabel).toBeNull();
   });
 
@@ -460,7 +460,7 @@ describe('待处理问题索引 — 直接原因、差异与具体动作', () =>
     expect(missingItem[0]!.differences).toEqual([]);
     expect(missingItem[0]!.actionLabel).toBe('确认并补货号');
     expect(missingItem[0]!.actionHref).toContain(`issue=${PS_ISSUE_MISSING}`);
-    expect(missingItem[0]!.actionHref).toContain(`#product-source-issue-${PS_ISSUE_MISSING}`);
+    expect(missingItem[0]!.actionHref).toContain(`#catalog-pending-issue-${PS_ISSUE_MISSING}`);
   });
 
   it('商品级缺货号：最新来源已读到候选货号时直接显示未填写→来源货号，按钮为“确认采用此货号”', () => {
@@ -612,17 +612,17 @@ describe('待处理问题索引 — 计数口径与空态', () => {
 describe('入口 URL — 保留原处理上下文与安全返回点', () => {
   it('全部入口都带完整 from（待处理索引路径）', () => {
     expect(catalogDetailHref(ITEM_A)).toBe(`/dashboard/catalog?detail=${ITEM_A}&${FROM_QUERY}`);
-    expect(legacySourceHref(ITEM_A)).toBe(`/dashboard/catalog/sources?item=${ITEM_A}&${FROM_QUERY}`);
-    expect(sourceScopeHref(SCOPE_A)).toBe(`/dashboard/catalog/sources?scope=${SCOPE_A}&${FROM_QUERY}`);
+    expect(legacySourceHref(ITEM_A)).toBe(`/dashboard/catalog/source-identity?item=${ITEM_A}&${FROM_QUERY}`);
+    expect(sourceScopeHref(SCOPE_A)).toBe(`/dashboard/catalog/source-identity?scope=${SCOPE_A}&${FROM_QUERY}`);
     expect(sourceRecordHref(SCOPE_A, RECORD_1))
-      .toBe(`/dashboard/catalog/sources?scope=${SCOPE_A}&record=${RECORD_1}&${FROM_QUERY}`);
+      .toBe(`/dashboard/catalog/source-identity?scope=${SCOPE_A}&record=${RECORD_1}&${FROM_QUERY}`);
     expect(intakeScopeHref(SCOPE_A)).toBe(`/dashboard/catalog/intake?scope=${SCOPE_A}&${FROM_QUERY}`);
     expect(intakeObservationHref(SCOPE_A, OBS_1))
       .toBe(`/dashboard/catalog/intake?scope=${SCOPE_A}&observation=${OBS_1}&${FROM_QUERY}`);
   });
 
   it('不把商品事项丢到通用来源首页', () => {
-    expect(legacySourceHref(ITEM_A)).not.toBe('/dashboard/catalog/sources');
+    expect(legacySourceHref(ITEM_A)).not.toBe('/dashboard/catalog/source-identity');
     expect(catalogDetailHref(ITEM_A)).not.toBe('/dashboard/catalog');
   });
 });

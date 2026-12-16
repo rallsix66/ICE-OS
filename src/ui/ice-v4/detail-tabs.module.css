@@ -10,6 +10,9 @@
 }
 .tabBar[data-sticky='true'] { position: sticky; top: 0; z-index: 6; }
 .tab {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   min-height: 36px;
   border-top: 2px solid transparent;
   border-right: 1px solid var(--rule-frame);

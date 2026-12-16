@@ -240,12 +240,12 @@ export function catalogDetailHref(itemId: string, from: string | undefined = ISS
 
 /** 旧来源处理页入口（历史保留记录不再以此作为“处理”入口，仅供来源核实/旧链兼容使用）。 */
 export function legacySourceHref(itemId: string, from: string | undefined = ISSUES_RETURN_HREF): string {
-  return appendReturnContext(`/dashboard/catalog/sources?item=${encodeURIComponent(itemId)}`, from);
+  return appendReturnContext(`/dashboard/catalog/source-identity?item=${encodeURIComponent(itemId)}`, from);
 }
 
 /** 来源范围入口。 */
 export function sourceScopeHref(scopeId: string, from: string | undefined = ISSUES_RETURN_HREF): string {
-  return appendReturnContext(`/dashboard/catalog/sources?scope=${encodeURIComponent(scopeId)}`, from);
+  return appendReturnContext(`/dashboard/catalog/source-identity?scope=${encodeURIComponent(scopeId)}`, from);
 }
 
 /** 来源记录入口：范围 + 原记录定位 + 返回点。 */
@@ -255,7 +255,7 @@ export function sourceRecordHref(
   from: string | undefined = ISSUES_RETURN_HREF,
 ): string {
   return appendReturnContext(
-    `/dashboard/catalog/sources?scope=${encodeURIComponent(scopeId)}&record=${encodeURIComponent(recordId)}`,
+    `/dashboard/catalog/source-identity?scope=${encodeURIComponent(scopeId)}&record=${encodeURIComponent(recordId)}`,
     from,
   );
 }
@@ -282,8 +282,8 @@ export function productSourceReviewHref(
   issueId: string,
   from: string | undefined = ISSUES_RETURN_HREF,
 ): string {
-  const base = `/dashboard/catalog/sources?issue=${encodeURIComponent(issueId)}`;
-  return `${appendReturnContext(base, from)}#product-source-issue-${encodeURIComponent(issueId)}`;
+  const base = `/dashboard/catalog?pending=open&issue=${encodeURIComponent(issueId)}`;
+  return `${appendReturnContext(base, from)}#catalog-pending-issue-${encodeURIComponent(issueId)}`;
 }
 
 /* ── 事项构造（业务文案；技术谓词只在 predicate 字段） ───────────── */

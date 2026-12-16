@@ -2,7 +2,6 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowRight, CheckCircle2, NotebookTabs, RefreshCw, X } from 'lucide-react';
 import { DetailTabs } from '@/ui/ice-v4/detail-tabs';
@@ -20,6 +19,7 @@ import {
   updateProductSourceNowAction,
 } from '../product-source/actions';
 import type { ProductSourceUpdateResult } from '../product-source/service';
+import { ProductSourcePanel } from './product-source-panel';
 import { PriceImportIssues } from './price-import-issues';
 import type { ProductSourcePanelDto, ProductSourceSyncStatusDto } from '../product-source/panel-types';
 import { PARTIAL_WRITTEN_NOTICE, receiptSentence } from '../product-source/receipt-copy';
@@ -117,7 +117,7 @@ function AppliedReceiptBox({ entry }: { entry: AppliedReceipt }) {
         ) : null}
         {reviewRegistered ? (
           <p className={styles.receiptHint} data-testid="product-library-receipt-registered">
-            需核对事项已登记到商品库「待处理」，数量和结果以实际回执为准。
+            需核对事项可在此处理。
           </p>
         ) : null}
       </div>
@@ -241,14 +241,7 @@ function IssueAction({
     );
   }
 
-  return (
-    <div className={styles.issueAction}>
-      <Link className={styles.secondaryLink} href={`/dashboard/catalog/sources?issue=${encodeURIComponent(issue.issueKey)}`}>
-        打开来源资料
-      </Link>
-      {message ? <p role="status" className={styles.issueMessage}>{message}</p> : null}
-    </div>
-  );
+  return null;
 }
 
 export function ProductLibraryUpdate({
@@ -447,6 +440,7 @@ export function ProductLibraryUpdate({
             : result.error ?? '补号未完成。',
         }));
         if (result.success) {
+          setModalMessage('已保存商品货号。');
           setPanel(null);
           clearDetailCache();
           invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
@@ -479,6 +473,7 @@ export function ProductLibraryUpdate({
             : result.error ?? '保存未完成。',
         }));
         if (result.success) {
+          setModalMessage(`已保存，后续更新采用来源第 ${rowNumber} 行。`);
           setPanel(null);
           invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/sync', '/dashboard/operations');
           router.refresh();
@@ -528,11 +523,14 @@ export function ProductLibraryUpdate({
         {checkResult?.product && (
           <>
             <AppliedReceiptBox entry={checkResult.product} />
+            {Boolean(checkResult.product.counts?.needsReview) && (
+              <button type="button" className={styles.secondaryButton} onClick={() => openModal('issues')}>处理待核对事项</button>
+            )}
             {Boolean(checkResult.product.changedRows?.length) && (
               <details className={styles.checkDetails}>
                 <summary>查看商品处理明细<ChevronDown className="ice-chevron" size={14} strokeWidth={1.5} aria-hidden /></summary>
                 <ul>
-                  {checkResult.product.changedRows?.map((row, index) => (
+                  {checkResult.product.changedRows?.toSorted((a, b) => Number(b.status === '待核对' || b.status === '失败') - Number(a.status === '待核对' || a.status === '失败')).map((row, index) => (
                     <li key={`${row.code}-${index}`}>
                       <strong>{row.status}</strong> · {[row.code, row.name].filter(Boolean).join(' · ')}
                       {row.rows.length ? ` · 飞书第 ${row.rows.join('、')} 行` : ''}
@@ -540,7 +538,6 @@ export function ProductLibraryUpdate({
                     </li>
                   ))}
                 </ul>
-                <Link href="/dashboard/catalog?pending=open">打开商品库待处理</Link>
               </details>
             )}
           </>
@@ -684,6 +681,7 @@ export function ProductLibraryUpdate({
                 </section>
               ) : null}
 
+              {tab === 'issues' && modalMessage && <p className={styles.modalMessage} role="status">{modalMessage}</p>}
               {!panelLoading && !currentPanel?.error && tab === 'issues' ? (
                 <section id="product-library-panel-issues" role="tabpanel"
                   aria-labelledby="product-library-tab-issues" data-testid="product-library-panel-issues">
@@ -702,6 +700,13 @@ export function ProductLibraryUpdate({
                             ? duplicateReason(issue)
                             : issue.detailLabel;
                         const differences = isDuplicate ? duplicateDiffLines(issue) : [];
+                        if (!candidate && !isDuplicate) {
+                          return <ProductSourcePanel key={issue.issueKey} dto={dto} focusIssueId={issue.issueKey}
+                            articleClassName={styles.issue} onIssuesUpdated={(message) => {
+                              setModalMessage(message);
+                              setPanel(null);
+                            }} />;
+                        }
                         return (
                           <article key={issue.issueKey} className={styles.issue}
                             data-testid="product-library-issue" data-kind={issue.kind}>

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { EmptyState } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
-import { SortableTh, sortRows, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
+import { ResizeSpacer, SortableTh, sortRows, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './shipment.module.css';
 import {
   arrivalColumnText,
@@ -33,8 +33,7 @@ export function shipmentTableColumns(): TableColumn[] {
     { key: 'products', label: '商品摘要', width: '21%' },
     { key: 'status', label: '业务状态', width: '18%' },
     { key: 'arrival', label: '预计到仓', width: '15%' },
-    // 操作列不写宽度：与商品库/库存表一致，由它吸收剩余宽度（拖拽其它列时从这里让出/收回）。
-    { key: 'actions', label: '操作', hideable: false, sortable: false, resizable: false },
+    { key: 'actions', label: '操作', hideable: false, sortable: false },
   ];
 }
 
@@ -138,6 +137,7 @@ export function ShipmentTable({
                   <SortableTh column={columnOf(columns, 'arrival')} controls={controls} />
                 ) : null}
                 <SortableTh column={columnOf(columns, 'actions')} controls={controls} className={styles.actionHead} />
+                <ResizeSpacer controls={controls} />
               </tr>
             </thead>
             <tbody>
@@ -262,6 +262,7 @@ export function ShipmentTable({
                         详情
                       </button>
                     </td>
+                    <ResizeSpacer />
                   </tr>
                 );
               })}

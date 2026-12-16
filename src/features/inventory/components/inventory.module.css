@@ -1096,26 +1096,21 @@
   background: light-dark(#f8f9fb, var(--ice-ui-subtle));
 }
 
-/* 汇总表状态/操作列：操作列不写宽、吸收剩余空间，状态列右边界就是操作列左边界，拖状态列可见。 */
+/* 汇总状态列底色。 */
 .fixedTable th.stickyStatus,
-.fixedTable td.stickyStatus,
-.fixedTable th.stickyAction,
-.fixedTable td.stickyAction {
+.fixedTable td.stickyStatus {
   background: var(--ice-ui-surface);
 }
 
-.fixedTable thead th.stickyStatus,
-.fixedTable thead th.stickyAction {
+.fixedTable thead th.stickyStatus {
   background: light-dark(#f8f9fb, var(--ice-ui-subtle));
 }
 
-.fixedTable tbody tr:hover td.stickyStatus,
-.fixedTable tbody tr:hover td.stickyAction {
+.fixedTable tbody tr:hover td.stickyStatus {
   background: light-dark(#fafbfe, var(--ice-ui-hover));
 }
 
-.fixedTable tbody tr[data-focus='true'] td.stickyStatus,
-.fixedTable tbody tr[data-focus='true'] td.stickyAction {
+.fixedTable tbody tr[data-focus='true'] td.stickyStatus {
   background: light-dark(#fff8e6, var(--ice-ui-warning-soft));
 }
 
@@ -1149,6 +1144,7 @@
 }
 
 .fixedTable td.filler::after,
+.fixedTable td:has(+ [data-table-tail])::after,
 .fixedTable td:last-child::after,
 .fixedTable .stickyCol::after {
   display: none;
@@ -1813,7 +1809,7 @@
 }
 
 .summaryForecastLine > :nth-child(n+2) {
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2538,7 +2534,7 @@
 .page .snapshotBatchItemActive { background: var(--row-selected); color: var(--ink-primary); }
 .page .compareTable { table-layout: fixed; width: 100%; }
 .page .compareTable :is(th,td):not(:first-child), .domesticCompare :is(th,td):nth-child(n+3),
-.snapshotTable :is(th,td):nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+.snapshotTable :is(th,td):nth-child(n+3) { text-align: left; font-variant-numeric: tabular-nums; }
 .page .compareTable thead th { position: sticky; top: 0; z-index: 1; }
 .page .table .rowSub { font: var(--ice-ui-code-size)/1.2 var(--font-code); color: var(--ink-secondary); }
 .page .table .rowTitle { font: 500 var(--ice-ui-table-size)/1.35 var(--font-ui); }

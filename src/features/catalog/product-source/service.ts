@@ -670,6 +670,7 @@ function mapIssues(
   issues: SourceIssueRecord[],
   manual: SourceManualDecisionsRaw,
   pendingCodeCandidates: Map<string, PendingSourceCodeCandidate>,
+  suspectLabels: Awaited<ReturnType<typeof productSourceRepository.suspectedCodeIssueLabels>>,
 ): ProductSourcePanelDto['issues'] {
   return issues.map((issue) => {
     const detail = issue.detail ?? {};
@@ -699,23 +700,24 @@ function mapIssues(
           })(),
         }
         : null;
+    const labels = suspectLabels.get(issue.issueKey);
+    const sourceCode = stringOrNull(detail.sourceCode) ?? labels?.sourceCode
+      ?? (issue.sourceKey.startsWith('code:') ? issue.sourceKey.slice(5) : null);
+    const itemId = stringOrNull(detail.matchedItemId);
+    const itemName = stringOrNull(detail.matchedItemName) ?? labels?.matchedItemName ?? null;
+    const itemCode = stringOrNull(detail.matchedItemCode) ?? labels?.matchedItemCode ?? null;
     const candidate: ProductSourcePanelDto['issues'][number]['candidate'] =
-      issue.kind === 'missing_code_candidate'
-        && (stringOrNull(detail.matchedItemId) !== null || stringOrNull(detail.matchedItemName) !== null)
-        ? {
-          itemId: stringOrNull(detail.matchedItemId),
-          itemName: stringOrNull(detail.matchedItemName),
-          itemCode: stringOrNull(detail.matchedItemCode),
-          sourceCode: stringOrNull(detail.sourceCode),
-          matchedBy: stringOrNull(detail.matchedBy),
-          nameNormalized: detail.matchedBy === 'normalizedName',
-        }
+      (issue.kind === 'missing_code_candidate' || issue.kind === 'suspected_code_change')
+        && (itemId || itemName || itemCode)
+        ? { itemId, itemName, itemCode, sourceCode, matchedBy: stringOrNull(detail.matchedBy),
+            nameNormalized: detail.matchedBy === 'normalizedName' }
         : null;
     return {
       issueKey: issue.issueKey,
       sourceKeyLabel: issueSourceLabel(issue.iceCode, rows, pendingCode),
+      sourceCode,
       iceCode: issue.iceCode,
-      nameCn: issue.nameCn,
+      nameCn: issue.nameCn ?? stringOrNull(detail.sourceName) ?? labels?.sourceName ?? null,
       kind: issue.kind,
       kindLabel: pendingCodeCandidate ? '货号待确认' : (ISSUE_KIND_LABELS[issue.kind as keyof typeof ISSUE_KIND_LABELS] ?? '待核对'),
       detailLabel: issueDetailLabel(issue.kind, detail),
@@ -1117,7 +1119,13 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
     ? `表头校验通过（${Object.values(latestCollection.headers ?? {}).filter((value) => value.trim().length > 0).length} 列） · 有效业务行 ${latestCollection.businessRowCount ?? 0} 行 · 来源编号 ${overview.bindingCount} 个`
     : null;
   const openIssues = dedupePendingCodeIssues(overview.issues.filter((issue) => issue.reviewState === 'open'));
-  const manualDecisionsRaw = await loadPanelManualDecisions(identity);
+  const suspectIds = openIssues.filter(issue => issue.kind === 'suspected_code_change'
+    && ((!issue.nameCn && !issue.detail.sourceName)
+      || (!issue.detail.matchedItemName && issue.detail.matchedItemId))).map(issue => issue.issueKey);
+  const [manualDecisionsRaw, suspectLabels] = await Promise.all([
+    loadPanelManualDecisions(identity),
+    suspectIds.length ? productSourceRepository.suspectedCodeIssueLabels(identity, suspectIds) : new Map(),
+  ]);
   const manualDecisions = mapManualDecisions(manualDecisionsRaw);
   const pendingCodeCandidates = pendingCodeCandidatesFromPlan(pendingPlan);
   const simulation = Boolean(latest?.origin === 'local_simulation' || pending?.originLabel.includes('模拟'));
@@ -1160,7 +1168,7 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
       }
       : null,
     results: mapResults(overview.results as unknown as ProductSourcePlanResult[]),
-    issues: mapIssues(openIssues, manualDecisionsRaw, pendingCodeCandidates),
+    issues: mapIssues(openIssues, manualDecisionsRaw, pendingCodeCandidates, suspectLabels),
     preview: buildPanelPreview(pendingPlan),
     manualDecisions,
     batchHistory: overview.batches.map((batch, index) => ({

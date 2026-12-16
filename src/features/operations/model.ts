@@ -862,7 +862,6 @@ export function operationDetailView(record: OperationRecordDto): OperationDetail
           ticketHref: null,
         });
       }
-      links.push({ label: '打开来源资料处理页', href: '/dashboard/catalog/sources' });
       notes.push('明细只列本批真正写入或失败的商品；「无变化 / 待核对」是计数，不是逐款操作。');
       notes.push('本页已保存本批全部写入明细，不再跳转到最新批次结果。');
       if (asString(detail.batchId)) sources.push({ label: '批次号', value: asString(detail.batchId)! });
