@@ -146,7 +146,6 @@ export function SyncCardLoading({ title, className }: { title: string; className
 async function DomesticSyncCard({ read }: { read: Promise<InventoryDomesticSnapshotDto | null> }) {
   const domesticSnapshot = await read;
 
-  /* 国内冻结快照：只读卡片；成功导入记录时间当前没有可读记录 → 「暂无记录」，不写 0。 */
   const domesticAvailable = domesticSnapshot?.available === true;
   const domesticDates = domesticAvailable
     ? (domesticSnapshot?.fileDates ?? []).map((entry) => entry.fileDate).filter(Boolean).sort()
@@ -181,7 +180,7 @@ async function DomesticSyncCard({ read }: { read: Promise<InventoryDomesticSnaps
         <div data-testid="sync-source-domestic-last-success">
           <dt>最近成功</dt>
           <dd>
-            暂无记录
+            {domesticSnapshot?.importedAt ? formatTimestamp(domesticSnapshot.importedAt) : '暂无记录'}
             {domesticAvailable && domesticLatestFile ? (
               <small className={styles.factSub}>
                 原文件 {domesticLatestFile.fileDate} · {formatQuantity(domesticSnapshot?.recordCount ?? 0)} 条

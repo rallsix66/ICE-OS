@@ -11,17 +11,19 @@ export function InventoryImportDialog() {
   const domesticFile = useRef<HTMLInputElement>(null);
   const bigSellerFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<'domestic' | 'bigseller' | null>(null);
+  const [missingCodes, setMissingCodes] = useState<string[]>([]);
   const [message, setMessage] = useState('');
 
   async function upload(input: HTMLInputElement, source: 'domestic' | 'bigseller') {
-    const file = input.files?.[0];
-    if (!file) return;
+    const files = Array.from(input.files ?? []);
+    if (!files.length) return;
     input.value = '';
     const bigSeller = source === 'bigseller';
     const values = new FormData();
-    values.set('file', file);
+    for (const file of files) values.append('file', file);
     setBusy(source);
     setMessage('');
+    setMissingCodes([]);
     try {
       const response = await fetch(bigSeller ? '/api/inventory/bigseller-import' : '/api/inventory/domestic-import', {
         method: 'POST',
@@ -38,8 +40,9 @@ export function InventoryImportDialog() {
         setMessage(batches.map((batch) => `${batch.warehouse} · ${batch.rowCount} 行，${batch.unmapped} 行待对应${batch.observationStale ? '（已存为历史批次）' : ''}`).join('；'));
         invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard/catalog', '/dashboard/sync', '/dashboard');
       } else {
-        setMessage(`已导入 ${result.imported} 款，新增 ${result.alerts} 条变动通知。`);
-        invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard');
+        setMessage(`已导入 ${result.imported} 款，忽略 ${result.skipped} 行非商品库记录，新增 ${result.alerts} 条变动通知。`);
+        setMissingCodes(result.missingCodes);
+        invalidateWorkspaceReadViews('/dashboard/inventory', '/dashboard/sync', '/dashboard');
       }
       router.refresh();
     } catch {
@@ -62,9 +65,17 @@ export function InventoryImportDialog() {
             {busy === 'bigseller' ? '导入中…' : '上传 BigSeller'}
           </Button>
         </div>
-        <input hidden ref={domesticFile} type="file" accept=".xlsx,.xls,.csv" onChange={(event) => void upload(event.currentTarget, 'domestic')} />
+        <input hidden ref={domesticFile} type="file" multiple accept=".xlsx,.xls,.csv" onChange={(event) => void upload(event.currentTarget, 'domestic')} />
         <input hidden ref={bigSellerFile} type="file" accept=".xlsx" onChange={(event) => void upload(event.currentTarget, 'bigseller')} />
         {message ? <p className="text-sm text-muted-foreground" role="status">{message}</p> : null}
+        {missingCodes.length > 0 ? (
+          <details className="text-sm">
+            <summary>本次未覆盖的 ICE 货号（{missingCodes.length}）</summary>
+            <ul className="max-h-48 overflow-y-auto">
+              {missingCodes.map((code) => <li key={code}>{code}</li>)}
+            </ul>
+          </details>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

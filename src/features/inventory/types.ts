@@ -862,6 +862,7 @@ export interface InventoryDomesticRowDto {
 }
 
 export interface InventoryDomesticSnapshotDto {
+  importedAt?: string | null;
   /** false = 快照未读取/读取失败：页面显示“未读取”，不显示 0。 */
   available: boolean;
   reason: string | null;

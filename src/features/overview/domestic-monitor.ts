@@ -43,8 +43,11 @@ export function buildDomesticMonitor(snapshot: InventoryDomesticSnapshotDto | nu
       available = available === null || row.availableQty === null ? null : available + row.availableQty;
       onHand = onHand === null || row.quantityState !== 'ok' || row.actualQty === null ? null : onHand + row.actualQty;
     }
-    if (available === null) unknownAvailableProducts++;
-    if (available !== 0) continue;
+    if (available === null) {
+      unknownAvailableProducts++;
+      continue;
+    }
+    if (available > 0) continue;
 
     const product = group[0];
     rows.push({

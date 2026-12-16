@@ -81,6 +81,7 @@ export async function getInventoryDomesticSnapshotForIdentity(identity: DbIdenti
       excelRow: row.line,
       fileDate,
       fileName: imported.fileName,
+      importedAt: imported.createdAt,
       frozenFileSha256: imported.fileSha256,
       reviewState: 'manual_selected',
       quantityState: row.actual === null ? 'missing' : 'ok',
