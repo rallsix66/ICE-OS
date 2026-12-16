@@ -15,7 +15,7 @@ const WORKSPACE_SHELL = path.join(ROOT, 'ui/ice-v4/workspace-shell.tsx');
 const DASHBOARD_LAYOUT = path.join(ROOT, 'app/dashboard/layout.tsx');
 const DASHBOARD_HOME = path.join(ROOT, 'app/dashboard/page.tsx');
 const INTAKE_PAGE = path.join(ROOT, 'app/dashboard/catalog/intake/page.tsx');
-const SOURCES_PAGE = path.join(ROOT, 'app/dashboard/catalog/sources/page.tsx');
+const SOURCES_PAGE = path.join(ROOT, 'app/dashboard/catalog/source-identity/page.tsx');
 const ISSUES_PAGE = path.join(ROOT, 'app/dashboard/catalog/issues/page.tsx');
 
 describe('ICE v4 导航合同（U7 / R9）', () => {
@@ -41,7 +41,7 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
       '/dashboard/catalog/admin',
       '/dashboard/catalog/issues',
       '/dashboard/catalog/intake',
-      '/dashboard/catalog/sources',
+      '/dashboard/catalog/source-identity',
     ]) {
       expect(navBlock).not.toContain(`href: '${href}'`);
     }
@@ -92,16 +92,17 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
     }
   });
 
-  it('旧入口退出全部常驻导航，但旧 URL 仍可达并有安全引导', () => {
+  it('来源工作台可达且不占用常驻导航', () => {
     expect(ICE_V4_RETAINED_ENTRY_HREFS).toEqual([
       '/dashboard/catalog/intake',
-      '/dashboard/catalog/sources',
+      '/dashboard/catalog/source-identity',
     ]);
     for (const href of ICE_V4_RETAINED_ENTRY_HREFS) {
       expect(ICE_V4_ACTIVE_NAV_HREFS).not.toContain(href);
       expect(shellSrc).not.toContain(`href: '${href}'`);
       expect(shellSrc).not.toContain(`href="${href}"`);
     }
+    expect(fs.existsSync(path.join(ROOT, 'app/dashboard/catalog/sources/page.tsx'))).toBe(false);
     for (const file of [INTAKE_PAGE, SOURCES_PAGE]) {
       expect(fs.existsSync(file)).toBe(true);
       const src = fs.readFileSync(file, 'utf8');

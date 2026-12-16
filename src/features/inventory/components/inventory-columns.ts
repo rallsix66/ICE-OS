@@ -4,19 +4,18 @@ import type { ProductSummaryMergeResult } from '../dual-view';
 /**
  * 列定义与工具栏「显示列」共用；列顺序：商品身份 → 属性 → 数值 → 状态 → 操作。
  * 密集的市场列按标签和数字的阅读宽度安排，商品和分仓列随表格伸缩。
- * 操作列吸收剩余宽度，在拖动列宽时给其他列让出空间。
+ * 操作列随前序列移动，也可以参与调整列宽。
  */
 
 export const WAREHOUSE_TABLE_STORAGE_KEY = 'ice-inventory-warehouse-rows.v2';
 export const SUMMARY_TABLE_STORAGE_KEY = 'ice-inventory-product-summary.v2';
 
-/** 操作列：不可隐藏、不可排序、不可拖拽；不写宽度，由它吸收剩余宽度（状态列右边界就是操作列左边界）。 */
+/** 操作列：不可隐藏、不可排序。 */
 export const ACTION_COLUMN: TableColumn = {
   key: 'actions',
   label: '操作',
   hideable: false,
   sortable: false,
-  resizable: false,
 };
 
 export function warehouseTableColumns(showValue: boolean, showForecast: boolean, domesticOnly: boolean): TableColumn[] {
@@ -54,7 +53,6 @@ export function summaryTableColumns(input: {
       numeric: true,
       width: Math.max(76, (column.market === null ? '市场待确认' : column.label).length * 14 + 38),
     })),
-    ...(input.domesticOnlyScope || input.marketDetail ? [] : [{ key: 'total', label: '海外合计', numeric: true, width: 99 }]),
     ...(input.showTransit ? [{ key: 'transit', label: '在途数量', numeric: true, width: 123, sortable: false }] : []),
     ...(input.marketDetail ? [{ key: 'forecast', label: '分仓预测', sortable: false, width: '30%' }] : []),
     ...(input.showValue ? [{ key: 'value', label: '估算货值', numeric: true, width: 125 }] : []),

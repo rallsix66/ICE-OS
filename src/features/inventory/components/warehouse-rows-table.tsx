@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { displayFact, EmptyState } from '@/ui/ice-v4/data-surface';
 import surface from '@/ui/ice-v4/data-surface.module.css';
-import { SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
+import { ResizeSpacer, SortableTh, type TableColumn, type TableControls } from '@/ui/ice-v4/table-tools';
 import styles from './inventory.module.css';
 import {
   buildInventoryListHref,
@@ -126,7 +126,8 @@ export function WarehouseRowsTable({
                 {showForecast && controls.isVisible('estimatedSellableDays') ? <SortableTh column={columnOf(columns, 'estimatedSellableDays')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {showValue && controls.isVisible('value') ? <SortableTh column={columnOf(columns, 'value')} controls={controls} sort={sort} onSort={handleSort} className={styles.numericHead} sticky /> : null}
                 {controls.isVisible('status') ? <SortableTh column={columnOf(columns, 'status')} controls={controls} sort={sort} onSort={handleSort} sticky /> : null}
-                <SortableTh column={columnOf(columns, 'actions')} controls={controls} className={`${styles.stickyAction} ${styles.actionHead} ${styles.numericHead}`} sticky />
+                <SortableTh column={columnOf(columns, 'actions')} controls={controls} className={`${styles.actionHead} ${styles.numericHead}`} sticky />
+                <ResizeSpacer controls={controls} sticky />
               </tr>
             </thead>
             <tbody>
@@ -178,7 +179,7 @@ export function WarehouseRowsTable({
                         </span>
                       </td>
                     ) : null}
-                    <td data-label="操作" className={`${styles.stickyAction} ${styles.actionCell}`}>
+                    <td data-label="操作" className={`${styles.actionCell}`}>
                       <button
                         type="button"
                         className={`${surface.button} ${surface.buttonSmall}`}
@@ -191,6 +192,7 @@ export function WarehouseRowsTable({
                         详情
                       </button>
                     </td>
+                    <ResizeSpacer />
                   </tr>
                 );
               })}

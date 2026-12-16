@@ -752,7 +752,7 @@
 }
 
 .table .numCell {
-  text-align: right;
+  text-align: left;
   font-size: var(--ice-ui-table-number-size);
 }
 

@@ -13,6 +13,7 @@ import {
 import { CatalogPendingEntry } from './catalog-pending-entry';
 import {
   ColumnsMenu,
+  ResizeSpacer,
   SortableTh,
   useTableControls,
 } from '@/ui/ice-v4/table-tools';
@@ -37,7 +38,7 @@ const COLUMNS: TableColumn[] = [
   { key: 'price', label: '采用进货价', numeric: true, width: '13%' },
   { key: 'stock', label: '库存', numeric: true, width: '19%' },
   { key: 'status', label: '资料状态', width: '12%' },
-  { key: 'actions', label: '操作', hideable: false, sortable: false, resizable: false },
+  { key: 'actions', label: '操作', hideable: false, sortable: false },
 ];
 
 const columnOf = (key: string): TableColumn => COLUMNS.find((column) => column.key === key) ?? COLUMNS[0];
@@ -391,6 +392,7 @@ export function CatalogProductsPage({
                       {table.isVisible('actions') && (
                         <SortableTh column={columnOf('actions')} controls={table} className={`${styles.colActions} ${styles.numericHead}`} sticky />
                       )}
+                      <ResizeSpacer controls={table} sticky />
                     </tr>
                   </thead>
                   <tbody>
@@ -451,6 +453,7 @@ export function CatalogProductsPage({
                               </div>
                             </td>
                           )}
+                          <ResizeSpacer />
                         </tr>
                       );
                     })}

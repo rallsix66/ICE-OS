@@ -60,7 +60,7 @@
 
 .table .emptyRow {
   padding: 36px 14px;
-  text-align: center;
+  text-align: left;
   color: var(--ice-ui-muted);
 }
 

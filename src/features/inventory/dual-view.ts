@@ -466,6 +466,7 @@ export function mergeProductSummary(input: {
   domestic: InventoryDomesticSnapshotDto | null;
   /** 单个市场比较时，国内库存单独列为全国总量，商品范围仍由海外市场决定。 */
   compareDomestic?: boolean;
+  visibleMarkets?: string[];
   /**
    * itemId → 当前采用单位成本；无金额权限时传 undefined。
    * 成本只用于服务端排序和当前页行货值，不进入页面 props。
@@ -575,7 +576,10 @@ export function mergeProductSummary(input: {
     ? []
     : summaryMarketColumns({
       marketCells: rows.flatMap((row) => row.marketCells),
-      marketOptions: summary?.marketOptions ?? [],
+      marketOptions: [
+        ...(summary?.marketOptions ?? []),
+        ...(input.visibleMarkets ?? []).map(market => ({ market })),
+      ],
       marketFilter: query.market,
     });
   const hasUnknownMarket = domesticOnlyScope

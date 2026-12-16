@@ -256,7 +256,7 @@ export function PendingItem({
   meta?: ReactNode;
   action?: ReactNode;
   children?: ReactNode;
-  rowProps?: { tabIndex?: number; className?: string } & Record<`data-${string}`, string | undefined>;
+  rowProps?: { id?: string; tabIndex?: number; className?: string } & Record<`data-${string}`, string | undefined>;
 }) {
   return (
     <li {...rowProps} className={[styles.item, rowProps?.className].filter(Boolean).join(' ')}>

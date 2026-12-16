@@ -137,7 +137,7 @@ function pageLabel(pathname: string, fallback: string): string {
   if (pathname.startsWith('/dashboard/permissions')) return '权限设置 · 角色管理';
   if (pathname.startsWith('/dashboard/catalog/issues')) return '待处理';
   if (pathname.startsWith('/dashboard/catalog/intake')) return '持续新品（旧入口）';
-  if (pathname.startsWith('/dashboard/catalog/sources')) return '来源核实（旧入口）';
+  if (pathname.startsWith('/dashboard/catalog/source-identity')) return '来源身份与观测';
   if (pathname.startsWith('/dashboard/catalog/admin/evidence')) return '数据来源';
   if (pathname.startsWith('/dashboard/catalog/admin')) return '数据维护';
   if (/^\/dashboard\/catalog\/[0-9a-f-]{36}$/i.test(pathname)) return '商品详情';

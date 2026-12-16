@@ -114,7 +114,7 @@ export const CANDIDATE_CONFLICT_LABELS: Record<string, string> = {
 export const describeCandidateBasis = (code: string) => CANDIDATE_BASIS_LABELS[code] ?? '其他候选依据（需人工核对）';
 export const describeCandidateConflict = (code: string) => CANDIDATE_CONFLICT_LABELS[code] ?? '其他冲突提示（需人工复核）';
 
-const SOURCES_PATH = '/dashboard/catalog/sources';
+const SOURCES_PATH = '/dashboard/catalog/source-identity';
 /** 来源处理页入口：保留授权范围（scope）、来源记录（record）与返回来源（from）。 */
 function buildSourcesHref(params: { scopeId?: string; itemId?: string; recordId?: string; fromHref?: string }): string {
   const query = new URLSearchParams();

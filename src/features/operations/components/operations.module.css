@@ -175,7 +175,7 @@
 }
 
 .listHeader span:last-child {
-  text-align: right;
+  text-align: left;
 }
 
 .emptyPanel {
@@ -222,7 +222,7 @@
 }
 
 .callTable :is(th, td):last-child {
-  text-align: right;
+  text-align: left;
 }
 
 .callTable td {

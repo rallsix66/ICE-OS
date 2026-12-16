@@ -59,6 +59,7 @@ export interface ProductSourcePanelDto {
     /** 待核对项标识：resolve 动作的入参，不在页面正文展示。 */
     issueKey: string;
     sourceKeyLabel: string;
+    sourceCode?: string | null;
     iceCode: string | null;
     nameCn: string | null;
     kind: string;

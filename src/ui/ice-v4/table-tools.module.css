@@ -184,3 +184,33 @@
     transition: none;
   }
 }
+
+:is(th, td):has(+ .resizeSpace.resizeSpace) { border-inline-end: 0; }
+th:has(+ .resizeSpace):not(.headDragging) .resizeHandle:not(:hover, :focus-visible)::before { content: none; }
+
+.resizeSpace.resizeSpace {
+  padding-inline: 0;
+  border-inline: 0;
+  min-width: 0;
+}
+
+table.fitProbe.fitProbe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  width: max-content;
+  min-width: 0;
+  max-width: none;
+  table-layout: auto;
+}
+
+.fitProbe :is(th, td, col) {
+  width: auto !important;
+  max-width: none !important;
+}
+.fitProbe :is(th, td, th *, td *) {
+  white-space: nowrap !important;
+  flex-wrap: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}

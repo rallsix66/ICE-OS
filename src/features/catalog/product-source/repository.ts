@@ -34,6 +34,37 @@ export const productSourceRepository = {
       return result.rows[0]!.result;
     });
   },
+  suspectedCodeIssueLabels(identity: DbIdentity, issueIds: string[]) {
+    return withAppDb(identity, async (client) => {
+      const { rows } = await client.query<{
+        issueId: string;
+        sourceName: string | null;
+        sourceCode: string | null;
+        matchedItemName: string | null;
+        matchedItemCode: string | null;
+      }>(
+        `SELECT i.id AS "issueId", source.name AS "sourceName", source.code AS "sourceCode",
+                rev.name_cn AS "matchedItemName", code.ice_code AS "matchedItemCode"
+         FROM catalog.product_source_issue i
+         JOIN catalog.product_source_batch b ON b.id = i.batch_id
+         JOIN catalog.product_source_profile p ON p.id = b.profile_id
+         LEFT JOIN catalog.item_current curr ON curr.item_id::text = i.detail->>'matchedItemId'
+         LEFT JOIN catalog.item_revision rev ON rev.item_id = curr.item_id AND rev.revision = curr.revision
+         LEFT JOIN catalog.catalog_item_code code ON code.item_id = curr.item_id
+         LEFT JOIN LATERAL (
+           SELECT NULLIF(r.fields->'nameCn'->>'raw', '') AS name, NULLIF(r.ice_code_raw, '') AS code
+           FROM catalog.product_source_row r
+           WHERE r.batch_id = i.batch_id AND NOT r.is_empty
+             AND (i.source_key = 'code:' || r.ice_code_raw OR i.source_key = 'row:' || r.row_number::text)
+           ORDER BY r.row_number
+           LIMIT 1
+         ) source ON true
+         WHERE i.id = ANY($1::uuid[]) AND p.profile_key = $2`,
+        [issueIds, SOURCE_PROFILE_KEY],
+      );
+      return new Map(rows.map(row => [row.issueId, row]));
+    });
+  },
   itemState(identity: DbIdentity, itemId: string): Promise<SourceItemStateRaw | null> {
     return withAppDb(identity, async (client) => {
       const result = await client.query<{ result: SourceItemStateRaw | null }>('SELECT catalog.read_product_source_item_state($1) AS result', [itemId]);
