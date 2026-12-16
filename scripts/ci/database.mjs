@@ -115,6 +115,7 @@ const CATALOG_SQL = [
   'db/catalog/078_domestic_dispatch_shipment_link.sql',
   'db/catalog/079_domestic_shipment_details.sql',
   'db/catalog/080_performance_v2_indexes_and_reads.sql',
+  'db/catalog/081_inventory_excel_import_fixes.sql',
 ];
 
 async function applyBetterAuthSchema() {

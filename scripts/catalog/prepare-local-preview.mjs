@@ -307,6 +307,13 @@ const DEPENDENT_SQL = [
       'catalog.save_domestic_shipment_details(uuid,jsonb)',
     ],
   },
+  {
+    path: 'db/catalog/081_inventory_excel_import_fixes.sql',
+    requires: ['catalog.scm_domestic_snapshot_batch', 'catalog.inventory_warehouse'],
+    requiresFunctions: [
+      'catalog.import_scm_domestic_snapshot(text,text,jsonb)', 'catalog.read_bigseller_upload_target()',
+    ],
+  },
 ];
 
 async function applyCatalogSql(run) {
@@ -338,6 +345,16 @@ async function applyCatalogSql(run) {
       if (missing.length > 0) {
         skipped.push({ path: entry.path, missing, reason: 'required tables/functions are created later by prepare-instance (016-042)' });
         continue;
+      }
+      if (entry.path === 'db/catalog/071_domestic_jst_import_alerts.sql') {
+        // 071 defines the old integer return type and cannot be replayed after 081.
+        const { rows: [domesticImport] } = await owner.query(
+          `SELECT to_regprocedure('catalog.import_scm_domestic_snapshot(text,text,jsonb)') IN (SELECT oid FROM pg_proc WHERE prorettype = 'jsonb'::regtype) AS upgraded`,
+        );
+        if (domesticImport.upgraded) {
+          skipped.push({ path: entry.path, reason: 'superseded by 081' });
+          continue;
+        }
       }
       const file = path.join(REPO_ROOT, entry.path);
       await owner.query(fs.readFileSync(file, 'utf8'));

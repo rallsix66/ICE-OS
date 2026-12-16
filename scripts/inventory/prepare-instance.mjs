@@ -287,7 +287,11 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, inventoryWorkspaceReadsFile));
   applied.push(await applySql(owner, phoneAuthAndScmRolesFile));
   applied.push(await applySql(owner, procurementFile));
-  applied.push(await applySql(owner, domesticImportFile));
+  // 071 defines the old integer return type and cannot be replayed after 081.
+  const { rows: [domesticImport] } = await owner.query(
+    `SELECT to_regprocedure('catalog.import_scm_domestic_snapshot(text,text,jsonb)') IN (SELECT oid FROM pg_proc WHERE prorettype = 'jsonb'::regtype) AS upgraded`,
+  );
+  if (!domesticImport.upgraded) applied.push(await applySql(owner, domesticImportFile));
   applied.push(await applySql(owner, domesticDispatchFile));
   applied.push(await applySql(owner, bigSellerUploadFile));
   applied.push(await applySql(owner, 'db/catalog/074_domestic_dispatch_ticket.sql'));
@@ -297,6 +301,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, 'db/catalog/078_domestic_dispatch_shipment_link.sql'));
   applied.push(await applySql(owner, 'db/catalog/079_domestic_shipment_details.sql'));
   applied.push(await applySql(owner, 'db/catalog/080_performance_v2_indexes_and_reads.sql'));
+  applied.push(await applySql(owner, 'db/catalog/081_inventory_excel_import_fixes.sql'));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(
