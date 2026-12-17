@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const attachmentKind = z.enum(['head_mark','overseas_mark','product_label','extra_mark','delivery_slip']);
+export const attachmentKind = z.enum(['head_mark','overseas_mark','product_label','extra_mark','delivery_slip','outbound_doc']);
 export type AttachmentKind = z.infer<typeof attachmentKind>;
 
 const text = z.string().trim().max(1000);
@@ -31,12 +31,20 @@ const dispatch = {
   items: z.array(z.object({ id: z.uuid(), actual_override: quantity.nullable() })),
 };
 
+export const outboundImageExtensions = /\.(jpe?g|png|webp|gif)$/i;
+export const outboundFilter = z.enum(['all', 'pending', 'done']);
+export type OutboundFilter = z.infer<typeof outboundFilter>;
+const registration = { outbound_reg_status: z.enum(['pending', 'done']), outbound_reg_no: text };
+
 const order = { id: z.uuid() };
 export const dispatchInput = z.union([
   z.object({ intent: z.literal('create'), ...ticket, ...ticketFields, ...z.object(hold).partial().shape, route_id: z.uuid(), warehouse_code: z.string().trim().min(1).max(40).default('xinlan') }),
   z.object({ intent: z.enum(['save','send']), ...order, ...ticket, ...ticketFields, ...z.object(hold).partial().shape,
     plate_no: text.optional(), pallets: quantity.nullable().optional(), purchase_inbound_no: text.optional() }),
   z.strictObject({ intent: z.literal('save'), ...order, ...dispatch }),
+  z.object({ intent: z.literal('outbound_register'), ...order, ...registration }),
+  z.object({ intent: z.literal('admin_edit_archived'), ...order, ...dispatch, ...ticket, ...hold,
+    contract_no: text, actual_ship_date: z.iso.date().nullable(), ...registration }),
   z.object({ intent: z.literal('toggle_hold'), ...order, ...hold }),
   z.object({ intent: z.enum(['return','ack']), ...order }),
   z.object({ intent: z.literal('restore'), ...order, version: quantity.min(1) }),
@@ -69,6 +77,7 @@ export type Revision = { version: number; summary: string; actor: string; create
 export type Attachment = { id: string; kind: AttachmentKind; file_name: string; size_bytes: number };
 export type DispatchOrder = Omit<z.infer<z.ZodObject<typeof ticket>>, 'items' | 'route_id'>
   & Omit<z.infer<z.ZodObject<typeof dispatch>>, 'items'> & {
+  outbound_reg_status?: 'pending' | 'done'; outbound_reg_no?: string | null;
   contract_no?: string | null; hold_status?: 'normal' | 'abnormal'; hold_reason?: string | null;
   id: string; ticket_no: string; actual_ship_date: string | null; stage: 'pending' | 'warehouse' | 'archived';
   warehouse_code: string; country: string; carrier: string; clearance: string; channel: string; site: string;
@@ -76,7 +85,7 @@ export type DispatchOrder = Omit<z.infer<z.ZodObject<typeof ticket>>, 'items' | 
   current_version: number; warehouse_ack_version: number | null; synced_shipment_id: string | null;
   items: OrderLine[]; revisions: Revision[]; attachments: Attachment[];
 };
-export type DispatchCapabilities = { canManage: boolean; canWarehouseWork: boolean; canConfirmOutbound: boolean };
+export type DispatchCapabilities = { canManage: boolean; canWarehouseWork: boolean; canConfirmOutbound: boolean; canOutboundRegister?: boolean; isAdmin?: boolean };
 export type DomesticDispatchWarehouse = { code: string; name: string; isActive: boolean };
 export type DispatchData = { capabilities: DispatchCapabilities; domesticWarehouses: DomesticDispatchWarehouse[]; warehouse: string | null; isAdmin: boolean; overseasWarehouses: { country: string; name: string }[]; routes: Route[]; orders: DispatchOrder[]; routeOptions?: RouteOptionSetting[]; overseasWarehouseMarks?: OverseasMark[] };
 

@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import { getDispatchActor, readDispatchArchivedPage } from './reads';
-import { dispatchInput, routeInput, routeOptionInput, overseasMarkInput, type Product } from './orders';
+import { deleteDispatchOrder } from './attachments';
+import { outboundFilter, dispatchInput, routeInput, routeOptionInput, overseasMarkInput, type Product } from './orders';
 
 export async function searchDispatchProducts(value: unknown) {
   const actor = await getDispatchActor();
@@ -43,7 +44,7 @@ export async function updateDispatch(value: unknown) {
       return { ...rows[0], ticketNo: created.rows[0].ticket_no };
     });
     revalidatePath('/dashboard/domestic-dispatch');
-    if (intent === 'archive') revalidatePath('/dashboard/in-transit');
+    if (intent === 'archive' || intent === 'admin_edit_archived') revalidatePath('/dashboard/in-transit');
     return result;
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
@@ -52,6 +53,25 @@ export async function updateDispatch(value: unknown) {
     }
     throw error;
   }
+}
+
+export async function deleteDispatch(value: unknown) {
+  const actor = await getDispatchActor();
+  if (!actor) return { error: '无权删除订单。' };
+  const input = z.uuid().safeParse(value);
+  if (!input.success) return { error: '订单编号无效。' };
+  try {
+    await deleteDispatchOrder(actor, input.data);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error) {
+      if (error.code === '42501') return { error: '无权删除订单。' };
+      if (error.code === '22023') return { error: error.message };
+    }
+    throw error;
+  }
+  revalidatePath('/dashboard/domestic-dispatch');
+  revalidatePath('/dashboard/in-transit');
+  return { deleted: true };
 }
 
 export async function updateDispatchRoute(value: unknown) {
@@ -101,10 +121,11 @@ export async function loadDispatchArchivedPageAction(value: unknown) {
     page: z.number().int().min(1).max(1_000_000),
     limit: z.number().int().min(1).max(100),
     orderId: z.uuid().optional(),
+    outboundStatus: outboundFilter.default('all'),
   }).safeParse(value);
   if (!input.success) return { error: '请检查搜索词与页码。' };
-  const { q, page, limit, orderId } = input.data;
-  return { data: await readDispatchArchivedPage({ profileUserId: actor.id }, q, page, limit, orderId) };
+  const { q, page, limit, orderId, outboundStatus } = input.data;
+  return { data: await readDispatchArchivedPage({ profileUserId: actor.id }, q, page, limit, orderId, outboundStatus) };
 }
 
 export async function updateOverseasMark(value: unknown) {

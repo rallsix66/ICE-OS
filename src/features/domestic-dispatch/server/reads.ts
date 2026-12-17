@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
-import type { DispatchData } from './orders';
+import type { DispatchData, OutboundFilter } from './orders';
 
 export async function getDispatchActor() {
   const actor = await getCurrentActiveUser();
@@ -15,17 +15,19 @@ export async function getDispatchActor() {
 
 export type DispatchArchivedPage = Pick<DispatchData, 'capabilities' | 'domesticWarehouses'> & {
   total: number;
+  pendingOutboundCount: number;
+  doneOutboundCount: number;
   limit: number;
   offset: number;
   orders: DispatchData['orders'];
   targetOrder: DispatchData['orders'][number] | null;
 };
 
-export async function readDispatchArchivedPage(identity: DbIdentity, q: string, page: number, limit: number, orderId?: string) {
+export async function readDispatchArchivedPage(identity: DbIdentity, q: string, page: number, limit: number, orderId?: string, outboundStatus: OutboundFilter = 'all') {
   return withReadOnlyAppDb(identity, async (client) => {
     const { rows } = await client.query<{ data: DispatchArchivedPage }>(
-      'SELECT catalog.read_domestic_dispatch_archived_page($1,$2,$3,$4) AS data',
-      [q || null, limit, (page - 1) * limit, orderId ?? null],
+      'SELECT catalog.read_domestic_dispatch_archived_page($1,$2,$3,$4,$5) AS data',
+      [q || null, limit, (page - 1) * limit, orderId ?? null, outboundStatus],
     );
     return rows[0].data;
   });

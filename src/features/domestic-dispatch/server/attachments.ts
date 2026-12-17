@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { withAppDb } from '@/lib/database/app-db';
@@ -45,6 +45,13 @@ export async function storeAttachment(actor: CurrentActiveUser, order: string, k
     await unlink(diskPath);
     throw error;
   }
+}
+
+export async function deleteDispatchOrder(actor: CurrentActiveUser, id: string) {
+  const { rows } = await withAppDb({ profileUserId: actor.id }, (client) =>
+    client.query<{ paths: string[] }>('SELECT catalog.delete_domestic_dispatch($1) AS paths', [id]),
+  );
+  await Promise.all(rows[0].paths.map((file) => rm(path.join(storageRoot, file), { force: true })));
 }
 
 export async function removeAttachment(actor: CurrentActiveUser, id: string) {
