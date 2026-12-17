@@ -22,6 +22,8 @@ import { deleteDispatch, loadDispatchArchivedPageAction, searchDispatchProducts,
 import { outboundImageExtensions, type OutboundFilter } from './server/orders';
 import type { AttachmentKind, Difference, DispatchData, DispatchOrder, OrderLine, OverseasMark, Route, RouteOptionSetting } from './server/orders';
 import styles from './dispatch-view.module.css';
+import { AttachmentPreview } from './attachment-preview';
+import { TextLabelPrint } from './text-label-print';
 
 const tabs = { new: '下单', pending: '待安排', warehouse: '仓库处理中', archived: '历史订单', routes: '货代与路线' } as const;
 type Tab = keyof typeof tabs;
@@ -172,12 +174,10 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
     {files.map((file) => {
       const url = endpoint + '?id=' + file.id;
       return <div className={styles.attachment} key={file.id}>
-        <span title={file.file_name}>{file.file_name}</span>
-        <a href={url + '&download=1'}>下载</a>
-        <a href={url} target="_blank" rel="noreferrer">打开打印</a>
-        {editable && <button type="button" disabled={busy} onClick={() => start(async () => {
+        <AttachmentPreview filename={file.file_name} url={url} downloadUrl={url + '&download=1'} />
+        {editable && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => start(async () => {
           if (await change(url, { method: 'DELETE' })) { toast.success('已移除附件'); onRefresh(); }
-        })}>移除</button>}
+        })}>移除</Button>}
       </div>;
     })}
     {editable && <div className={styles.pasteZone} role="group" aria-label="附件粘贴区域" tabIndex={0}
@@ -281,6 +281,7 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
   const canRegister = Boolean(capabilities.canOutboundRegister) && (stage === 'warehouse' || stage === 'archived');
   const [registrationStatus, setRegistrationStatus] = useState(order?.outbound_reg_status ?? 'pending');
   const refreshAttachments = onAttachmentChange ?? (() => router.refresh());
+  const [markEdits, setMarkEdits] = useState<Partial<Record<typeof marks[number]['note'], string>>>({});
   const warehouseName = domesticWarehouses.find(({ code }) => code === order?.warehouse_code)?.name;
   const targetWarehouses = domesticWarehouses.filter(({ isActive }) => isActive);
   const defaultWarehouse = targetWarehouses.find(({ code }) => code === 'xinlan') ?? targetWarehouses[0];
@@ -429,9 +430,13 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
         {marks.map(({ kind, note, label }) => <div key={kind} className={styles.mark}>
           <Field label={label} diff={fieldDiff(note)}>
             {operator && note === 'overseas_mark_text' ? <Textarea name={note} aria-label={label} value={overseasMark} onChange={event => setOverseasMark(event.target.value)} rows={2} />
-              : operator ? <textarea name={note} aria-label={label + '说明'} defaultValue={order[note] ?? ''} rows={2} />
-              : <span>{displayFact(order[note] || null)}</span>}
+              : operator ? <Textarea name={note} aria-label={label + '说明'} defaultValue={order[note] ?? ''} rows={2}
+                onChange={(event) => setMarkEdits({ ...markEdits, [note]: event.target.value })} />
+              : <span className={styles.markText}>{displayFact(order[note] || null)}</span>}
           </Field>
+          <TextLabelPrint title={label} text={(operator
+            ? note === 'overseas_mark_text' ? overseasMark : markEdits[note]
+            : undefined) ?? order[note] ?? ''} />
           <Change diff={fieldDiff(kind)} />
           <Attachments order={order} kind={kind} editable={operator && !preview} onError={setError} onRefresh={refreshAttachments} />
         </div>)}

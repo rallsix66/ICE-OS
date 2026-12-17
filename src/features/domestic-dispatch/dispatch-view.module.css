@@ -27,6 +27,7 @@
 .markGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .grid + .grid { margin-top: 8px; }
 .mark { border-color: var(--rule-cell); background: var(--header-tint); overflow-wrap: anywhere; }
+.markText { white-space: pre-wrap; }
 .field { align-content: start; font-size: 12px; gap: 4px; overflow-wrap: anywhere; }
 .field > span, .muted { color: var(--ink-secondary); font-size: 11px; }
 .field > button { width: 100%; }
@@ -51,8 +52,8 @@
 .notice { border: 1px solid var(--signal-pending-frame); }
 .change { display: inline-block; padding: 2px 4px; font-size: 11px; overflow-wrap: anywhere; }
 .attachments { margin-top: 8px; }
-.attachment span { overflow-wrap: anywhere; }
-.attachment a, .footer a { color: var(--action-cobalt); }
+.attachment > button { max-width: 100%; min-width: 0; }
+.footer a { color: var(--action-cobalt); }
 .upload { display: flex; position: relative; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--rule-strong); }
 .upload input { opacity: 0; position: absolute; inset: 0; width: 100%; cursor: pointer; }
 .upload:focus-within { outline: 2px solid var(--action-cobalt); }

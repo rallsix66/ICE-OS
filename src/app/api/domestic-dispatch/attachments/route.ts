@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { readAttachment, removeAttachment, storeAttachment } from '@/features/domestic-dispatch/server/attachments';
+import { readAttachmentContent, readAttachmentMetadata, removeAttachment, storeAttachment } from '@/features/domestic-dispatch/server/attachments';
 import { attachmentKind, outboundImageExtensions } from '@/features/domestic-dispatch/server/orders';
 import { getDispatchActor } from '@/features/domestic-dispatch/server/reads';
 
@@ -31,12 +31,23 @@ export async function GET(request: Request) {
   const id = z.uuid().safeParse(url.searchParams.get('id'));
   if (!id.success) return Response.json({ error: '附件编号无效。' }, { status: 400 });
   try {
-    const { file, content } = await readAttachment(actor, id.data);
+    const file = await readAttachmentMetadata(actor, id.data);
+    const etag = `"${file.sha256}"`;
+    const cacheHeaders = {
+      ETag: etag,
+      'Cache-Control': 'private, max-age=300, must-revalidate',
+    };
+    const validators = request.headers.get('If-None-Match')?.split(',');
+    if (validators?.some((tag) => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === etag)) {
+      return new Response(null, { status: 304, headers: cacheHeaders });
+    }
+    const content = await readAttachmentContent(file);
     const disposition = url.searchParams.has('download') ? 'attachment' : 'inline';
     return new Response(new Uint8Array(content), { headers: {
       'Content-Type': printMime[path.extname(file.file_name).toLowerCase()] || 'application/octet-stream',
       'Content-Disposition': disposition + "; filename*=UTF-8''" + encodeURIComponent(file.file_name),
-      'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+      ...cacheHeaders,
+      'X-Content-Type-Options': 'nosniff',
     } });
   } catch (error) {
     return errorResponse(error);
