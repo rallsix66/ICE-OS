@@ -4,23 +4,26 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { withAppDb } from '@/lib/database/app-db';
+import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import type { CurrentActiveUser } from '@/lib/auth';
 import type { Attachment, AttachmentKind } from './orders';
 
 type AttachmentScope = { stage: 'pending' | 'warehouse' | 'archived'; warehouse_code: string };
-type StoredAttachment = Attachment & AttachmentScope & { order_id: string; storage_path: string };
+type StoredAttachment = Attachment & AttachmentScope & { order_id: string; storage_path: string; sha256: string };
 const storageRoot = process.env.ICEOS_DISPATCH_ATTACHMENT_DIR
   || path.join(homedir(), '.iceos', 'dispatch-attachments', process.env.P0_02_RUN_ID ?? 'default');
 
-export async function readAttachment(actor: CurrentActiveUser, id: string) {
-  const { rows } = await withAppDb({ profileUserId: actor.id }, (client) =>
+export async function readAttachmentMetadata(actor: CurrentActiveUser, id: string) {
+  const { rows } = await withReadOnlyAppDb({ profileUserId: actor.id }, (client) =>
     client.query<{ file: StoredAttachment }>(
       "SELECT catalog.domestic_dispatch_attachment('read',$1,NULL,NULL,NULL) AS file", [id],
     ),
   );
-  const file = rows[0].file;
-  return { file, content: await readFile(path.join(storageRoot, file.storage_path)) };
+  return rows[0].file;
+}
+
+export function readAttachmentContent(file: StoredAttachment) {
+  return readFile(path.join(storageRoot, file.storage_path));
 }
 
 export async function storeAttachment(actor: CurrentActiveUser, order: string, kind: AttachmentKind, file: File) {
