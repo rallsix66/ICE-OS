@@ -84,3 +84,7 @@
   min-width: 8rem;
   max-width: var(--available-width);
 }
+
+.priceField { display: flex; align-items: center; gap: 6px; }
+.priceField input { width: 7rem; }
+.priceField button { white-space: nowrap; }

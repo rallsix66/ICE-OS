@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { requireActiveAdmin } from '@/lib/auth';
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
+import { requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
 import { isIndependentPlatformRuntime } from '@/lib/database/runtime';
 import type { DbIdentity } from '@/lib/database/app-db';
 
@@ -15,4 +16,15 @@ export async function requireCatalogAdmin(action: CatalogAction = 'catalog:read'
     throw new Error('CATALOG_FORBIDDEN');
   }
   return { profileUserId: actor.id };
+}
+
+export async function requireCatalogPermission(permission: 'catalog.edit' | 'catalog.view_cost') {
+  if (!isIndependentPlatformRuntime()) throw new Error('CATALOG_UNAVAILABLE');
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id, isAdmin: actor.roleName === 'admin' };
+  if (!identity.isAdmin) {
+    const access = await getInventoryAccessV3ForIdentity(identity);
+    if (!access?.permissions.includes(permission)) throw new Error('CATALOG_FORBIDDEN');
+  }
+  return identity;
 }

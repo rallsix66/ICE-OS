@@ -4,6 +4,7 @@ import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
 import styles from '@/features/catalog/components/catalog-content.module.css';
 import { DetailRetryButton } from '@/features/catalog/components/detail-retry-button';
 import { MemberCatalogView } from '@/features/catalog/components/member-catalog-view';
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
 import { getMemberCatalogItems } from '@/features/access/server/member-menu-reads';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { getCatalogListPage } from '@/features/catalog/service';
@@ -84,19 +85,25 @@ export default async function CatalogPage({
   const activeUser = await getCurrentActiveUser().catch(() => null);
   if (!activeUser) return <ListErrorState kind="forbidden" />;
   if (activeUser.roleName !== 'admin') {
-    let page;
+    let page, access;
     try {
-      page = await getMemberCatalogItems({ profileUserId: activeUser.id }, {
-        search: initialUrl.q.slice(0, 120),
-        page: initialUrl.page,
-        itemId: initialUrl.detail || undefined,
-      });
+      const identity = { profileUserId: activeUser.id };
+      [page, access] = await Promise.all([
+        getMemberCatalogItems(identity, {
+          search: initialUrl.q.slice(0, 120),
+          page: initialUrl.page,
+          itemId: initialUrl.detail || undefined,
+        }),
+        getInventoryAccessV3ForIdentity(identity),
+      ]);
     } catch (error) {
       return <ListErrorState kind={classifyListFailure(error)} />;
     }
     return (
       <WorkspaceReadView moduleHref="/dashboard/catalog">
-        <MemberCatalogView query={initialUrl} page={page} />
+        <MemberCatalogView query={initialUrl} page={page}
+          canEdit={access?.permissions.includes('catalog.edit')}
+          canViewCost={access?.permissions.includes('catalog.view_cost')} />
       </WorkspaceReadView>
     );
   }

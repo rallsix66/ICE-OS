@@ -29,9 +29,7 @@ export default async function DashboardLayout({
     return <InactiveAccountPage />;
   }
 
-  // 权限设置 v1：导航与角色标签都按「当前账号实际权限」渲染。
-  // 读不到权限摘要时按系统角色兜底（管理员仍是管理员，成员不会因此多出入口）。
-  const access = await getMyInventoryAccess().catch(() => null);
+  const access = await getMyInventoryAccess();
   const isAdmin = access?.isAdmin ?? activeUser.roleName === 'admin';
   const displayRole = access?.isAdmin === false && access.roleName
     ? access.roleName
@@ -48,14 +46,14 @@ export default async function DashboardLayout({
       isAdmin={isAdmin}
       initialSidebarCollapsed={sidebarCollapsed}
       menus={{
-        overview: !activeUser.domesticWarehouseCode,
-        procurement: access?.canViewProcurement === true,
-        domesticDispatch: access?.canViewDomesticDispatch === true,
-        inventory: access?.canViewInventory === true || access?.canViewDomesticInventory === true,
-        shipment: access?.canViewShipment === true,
-        catalog: access?.canViewCatalog === true,
-        operations: access?.canViewOperations === true,
-        sync: access?.canViewSync === true,
+        overview: isAdmin || access?.permissions.includes('overview.view') === true,
+        procurement: isAdmin || access?.permissions.includes('procurement.view') === true,
+        domesticDispatch: isAdmin || access?.permissions.includes('dispatch.view') === true,
+        inventory: isAdmin || access?.permissions.includes('inventory.overseas.view') === true || access?.permissions.includes('inventory.domestic.view') === true,
+        shipment: isAdmin || access?.permissions.includes('shipment.view') === true,
+        catalog: isAdmin || access?.permissions.includes('catalog.view') === true,
+        operations: isAdmin || access?.permissions.includes('operations.view_self') === true,
+        sync: isAdmin || access?.permissions.includes('sync.view') === true,
       }}
     >
       {children}

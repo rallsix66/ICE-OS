@@ -157,7 +157,6 @@ function linkedProduct(value: unknown): ShipmentLinkedProductDto | null {
     specificationSource: 'none',
     unitText: null,
     cartonQuantity: null,
-    unitCost: { state: 'missing', amountCny: null, label: '成本待补充', reason: '商品资料尚未读取' },
   };
 }
 

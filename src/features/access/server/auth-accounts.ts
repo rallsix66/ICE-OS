@@ -8,7 +8,7 @@ import { Pool } from 'pg';
 
 import { requireP002Config } from '@/lib/independent-platform/p0-02-config';
 
-// 只供管理员开通账号。认证库、密码哈希和登录实例共用，不挂载公开路由。
+// 账号管理使用与登录实例相同的认证库和密码哈希。
 type AuthInstance = ReturnType<typeof betterAuth<BetterAuthOptions>>;
 
 let provisionAuth: AuthInstance | null = null;
@@ -68,4 +68,13 @@ export async function setAuthAccountPassword(authUserId: string, password: strin
 export async function deleteAuthAccount(authUserId: string): Promise<void> {
   const { internalAdapter } = await getProvisionAuth().$context;
   await internalAdapter.deleteUser(authUserId);
+}
+
+export async function changeAuthAccountPassword(authUserId: string, currentPassword: string, newPassword: string) {
+  const { password, internalAdapter } = await getProvisionAuth().$context;
+  const credential = await internalAdapter.findCredentialAccount(authUserId);
+  if (!credential?.password || !await password.verify({ hash: credential.password, password: currentPassword })) {
+    throw new Error('ACCESS_ACCOUNT_CURRENT_PASSWORD_INVALID');
+  }
+  await internalAdapter.updatePassword(authUserId, await password.hash(newPassword));
 }

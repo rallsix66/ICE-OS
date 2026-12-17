@@ -8,14 +8,19 @@ import { dispatchInput, routeInput, routeOptionInput, type Product } from './ord
 
 export async function searchDispatchProducts(value: unknown) {
   const actor = await getDispatchActor();
-  if (!actor || actor.domesticWarehouseCode) return { error: '无权搜索发货商品。' };
+  if (!actor) return { error: '无权搜索发货商品。' };
   const search = z.string().trim().max(120).safeParse(value);
   if (!search.success) return { error: '请检查搜索词。' };
-  return withReadOnlyAppDb({ profileUserId: actor.id }, async (client) => ({
-    products: (await client.query<{ products: Product[] }>(
-      'SELECT catalog.search_domestic_dispatch_products($1) AS products', [search.data],
-    )).rows[0].products,
-  }));
+  try {
+    return await withReadOnlyAppDb({ profileUserId: actor.id }, async (client) => ({
+      products: (await client.query<{ products: Product[] }>(
+        'SELECT catalog.search_domestic_dispatch_products($1) AS products', [search.data],
+      )).rows[0].products,
+    }));
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === '42501') return { error: '无权搜索发货商品。' };
+    throw error;
+  }
 }
 
 export async function updateDispatch(value: unknown) {
@@ -45,7 +50,7 @@ export async function updateDispatch(value: unknown) {
 
 export async function updateDispatchRoute(value: unknown) {
   const actor = await getDispatchActor();
-  if (!actor || actor.domesticWarehouseCode) return { error: '无权修改货代路线。' };
+  if (!actor) return { error: '无权修改货代路线。' };
   const input = routeInput.safeParse(value);
   if (!input.success) return { error: '请填写国家、揽收商、报关方式、渠道和入仓地址。' };
   try {
@@ -55,22 +60,30 @@ export async function updateDispatchRoute(value: unknown) {
     revalidatePath('/dashboard/domestic-dispatch');
     return { saved: true };
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === '23505') return { error: '该路线和入仓地址已存在。' };
+    if (error instanceof Error && 'code' in error) {
+      if (error.code === '42501') return { error: '无权修改货代路线。' };
+      if (error.code === '23505') return { error: '该路线和入仓地址已存在。' };
+    }
     throw error;
   }
 }
 
 export async function updateDispatchRouteOption(value: unknown) {
   const actor = await getDispatchActor();
-  if (!actor || actor.domesticWarehouseCode) return { error: '无权修改路线选项。' };
+  if (!actor) return { error: '无权修改路线选项。' };
   const input = routeOptionInput.safeParse(value);
   if (!input.success) return { error: '请填写有效的选项名称。' };
   const { field, value: name, enabled } = input.data;
-  await withAppDb({ profileUserId: actor.id }, client =>
-    client.query('SELECT catalog.set_dispatch_route_option($1,$2,$3)', [field, name, enabled]),
-  );
-  revalidatePath('/dashboard/domestic-dispatch');
-  return { saved: true };
+  try {
+    await withAppDb({ profileUserId: actor.id }, client =>
+      client.query('SELECT catalog.set_dispatch_route_option($1,$2,$3)', [field, name, enabled]),
+    );
+    revalidatePath('/dashboard/domestic-dispatch');
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === '42501') return { error: '无权修改路线选项。' };
+    throw error;
+  }
 }
 
 

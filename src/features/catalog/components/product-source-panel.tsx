@@ -391,10 +391,10 @@ export function ProductSourcePanel({
 
       <div className={pageStyles.panelBody}>
         <div className={pageStyles.actionRow} data-testid="product-source-actions">
-          <Button type="button" onClick={readNow} disabled={locked || busy}
+          {dto.actions.canRead && <Button type="button" onClick={readNow} disabled={locked || busy}
             title="通过飞书接口读取当前表格并生成待应用快照；只读飞书，不写商品资料">
             立即读取飞书来源
-          </Button>
+          </Button>}
           <Button type="button" variant="outline" onClick={refreshPreview} disabled={refreshDisabled}
             title={pending ? '请先核对/重试原请求，再读取新快照' : '读取已保存的最新快照并校验，只做预览，不写入商品资料'}>
             预览已保存快照

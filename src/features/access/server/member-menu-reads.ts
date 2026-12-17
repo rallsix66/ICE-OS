@@ -9,6 +9,9 @@ export interface MemberCatalogItem {
   englishName: string | null;
   specification: string | null;
   barcode: string | null;
+  cartonQuantity: string | null;
+  packaging: string | null;
+  factoryName: string | null;
 }
 
 export interface MemberMenuPage<T> {

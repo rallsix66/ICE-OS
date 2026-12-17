@@ -43,7 +43,7 @@ function observedPositiveInteger(field: FieldObservation | undefined): number | 
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-function missingUnitCost(reason: string): ShipmentLinkedProductDto['unitCost'] {
+function missingUnitCost(reason: string): NonNullable<ShipmentLinkedProductDto['unitCost']> {
   return { state: 'missing', amountCny: null, label: '成本待补充', reason };
 }
 
@@ -56,7 +56,7 @@ export function buildShipmentProductCard(
   item: Pick<CatalogItemDto, 'itemId' | 'iceCode' | 'nameCn' | 'specification' | 'fields'> | null,
   financial: PreparedFinancial | null,
   fallback: ShipmentProductCardFallback,
-): ShipmentLinkedProductDto {
+): ShipmentLinkedProductDto & { unitCost: NonNullable<ShipmentLinkedProductDto['unitCost']> } {
   if (!item) {
     return {
       itemId: fallback.itemId,

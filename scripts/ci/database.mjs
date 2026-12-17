@@ -3,7 +3,7 @@
  * PostgreSQL 17 database, then verify the real app role can read, save through
  * an existing business RPC, read operation and integration call records, and
  * is denied unauthorized writes. The catalog list follows prepare-instance
- * through 080, including 043-064, because 067 and 068 patch functions those
+ * through 084, including 043-064, because 067 and 068 patch functions those
  * increments install.
  *
  * This is intentionally a temporary-database entry point. It does not use
@@ -116,6 +116,9 @@ const CATALOG_SQL = [
   'db/catalog/079_domestic_shipment_details.sql',
   'db/catalog/080_performance_v2_indexes_and_reads.sql',
   'db/catalog/081_inventory_excel_import_fixes.sql',
+  'db/catalog/082_permissions_v3_core.sql',
+  'db/catalog/083_permissions_v3_scm_and_factory.sql',
+  'db/catalog/084_permissions_v3_delegated_writes.sql',
 ];
 
 async function applyBetterAuthSchema() {
@@ -168,7 +171,7 @@ function connectionString() {
 async function applyFile(client, relative) {
   const file = path.join(REPO_ROOT, relative);
   if (!fs.existsSync(file)) throw new Error(`CI_DATABASE_SQL_MISSING:${relative}`);
-  const sql = fs.readFileSync(file, 'utf8');
+  const sql = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   try {
     await client.query(sql);
     await client.query('RESET ROLE; RESET ALL');

@@ -1,3 +1,5 @@
+import type { AccessRoleType, PermissionCode } from "./permissions-catalog";
+
 /** 权限设置 v1（角色 / 账号 / 数据范围）DTO：页面只消费这些字段，不接触数据库行。 */
 
 export interface RolePermissions {
@@ -16,7 +18,20 @@ export interface RolePermissions {
   canViewDomesticDispatch: boolean;
 }
 
-export interface AccessRoleDto extends RolePermissions {
+export interface AccessRoleScope {
+  roleType: AccessRoleType | null;
+  permissions: PermissionCode[];
+  overseasScope: "all" | "assigned" | null;
+  logisticsScope: "all" | "assigned" | null;
+  procurementScope: "all" | "assigned" | "factory" | null;
+  dispatchScope: "all" | "warehouse" | null;
+  warehouseIds: string[];
+  logisticsMarkets: string[];
+  domesticWarehouses: string[];
+  factories: string[];
+}
+
+export interface AccessRoleDto extends RolePermissions, AccessRoleScope {
   roleId: string;
   name: string;
   description: string | null;
@@ -34,6 +49,7 @@ export interface AccessWarehouseOptionDto {
 }
 
 export interface AccessAccountDto {
+  roleSummary?: AccessRoleScope | null;
   profileId: string;
   displayName: string;
   email: string | null;
@@ -109,3 +125,5 @@ export function marketLabel(market: string | null | undefined): string {
   if (!market) return MARKET_LABELS.__unknown__;
   return MARKET_LABELS[market] ?? market;
 }
+
+export type MyInventoryAccessV3Dto = MyInventoryAccessDto & AccessRoleScope;

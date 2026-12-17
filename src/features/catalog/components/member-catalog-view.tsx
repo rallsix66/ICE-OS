@@ -11,9 +11,10 @@ import { verifyWorkspaceReadScope, WorkspaceReadRegistry } from '@/ui/ice-v4/wor
 import { MemberMenuPagination, MemberMenuTable } from '@/features/access/components/member-menu-view';
 import styles from '@/features/access/components/member-menu-view.module.css';
 import type { MemberCatalogItem, MemberMenuPage } from '@/features/access/server/member-menu-reads';
+import { MemberCatalogItemActions, MemberCatalogSourceActions } from './member-catalog-actions';
 import type { CatalogUrlState } from '../shell/catalog-url-params';
 
-export function MemberCatalogView({ query, page, preview = false }: { preview?: boolean; query: CatalogUrlState; page: MemberMenuPage<MemberCatalogItem> }) {
+export function MemberCatalogView({ query, page, preview = false, canEdit = false, canViewCost = false }: { preview?: boolean; canEdit?: boolean; canViewCost?: boolean; query: CatalogUrlState; page: MemberMenuPage<MemberCatalogItem> }) {
   const router = useRouter();
   const scope = useContext(WorkspaceReadRegistry)?.scope;
   const pendingOpen = useRef<AbortController | null>(null);
@@ -76,12 +77,16 @@ export function MemberCatalogView({ query, page, preview = false }: { preview?: 
               <div><dt>英文品名</dt><dd>{item.englishName || <span data-unknown="true">未提供</span>}</dd></div>
               <div><dt>规格</dt><dd>{item.specification || <span data-unknown="true">未提供</span>}</dd></div>
               <div><dt>商品条码</dt><dd>{item.barcode || <span data-unknown="true">未提供</span>}</dd></div>
+              <div><dt>每箱件数</dt><dd>{item.cartonQuantity || <span data-unknown="true">未提供</span>}</dd></div>
+              <div><dt>包装</dt><dd>{item.packaging || <span data-unknown="true">未提供</span>}</dd></div>
+              <div><dt>生产工厂</dt><dd>{item.factoryName || <span data-unknown="true">未提供</span>}</dd></div>
             </dl>
+            {(canEdit || canViewCost) && <MemberCatalogItemActions key={item.itemId} item={item} canEdit={canEdit} canViewCost={canViewCost} />}
           </div>
         ) : <EmptyState title="没有找到该商品" />}
         </SheetContent>
       </Sheet>
-      <PageHeading title="ICE 商品库" meta={`${page.total} 款商品`} />
+      <PageHeading title="ICE 商品库" meta={`${page.total} 款商品`} actions={canEdit ? <MemberCatalogSourceActions /> : undefined} />
       <form action={preview ? '/demo/ui-preview' : '/dashboard/catalog'} className={surface.toolbar}>
         {preview && <input type="hidden" name="view" value="catalog" />}
         <label className={surface.search}>

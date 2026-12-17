@@ -4,17 +4,17 @@
 .tabs, .controls, .heading, .footer, .attachment, .notice {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
-.workspace button:not([data-search-button]), .upload {
+.workspace button:not([data-search-button], .tabs button), .upload {
   min-height: var(--ice-ui-control); padding: 0 8px; cursor: pointer; border-radius: var(--r-control);
   border: 1px solid var(--rule-frame); background: var(--sheet-surface); color: var(--ink-primary);
   font: 500 12px/1.35 var(--font-ui); overflow-wrap: anywhere;
 }
-.workspace button:not([data-search-button]):hover { border-color: var(--rule-strong); background: var(--row-hover); }
-.workspace .primary, .tabs button[aria-current] {
+.workspace button:not([data-search-button], .tabs button):hover { border-color: var(--rule-strong); background: var(--row-hover); }
+.workspace .primary {
   color: var(--on-solid); background: var(--tab-crimson); border-color: var(--tab-crimson); opacity: 1; font-weight: 600;
 }
 .workspace .primary:hover { background: var(--tab-crimson-hover); }
-.workspace button:not([data-search-button]):disabled { cursor: default; color: var(--ink-secondary); border-color: var(--rule-cell); background: var(--header-tint); }
+.workspace button:not([data-search-button], .tabs button):disabled { cursor: default; color: var(--ink-secondary); border-color: var(--rule-cell); background: var(--header-tint); }
 .card, .footer, .mark {
   min-width: 0; padding: 8px; border: 1px solid var(--rule-frame); background: var(--sheet-surface);
 }

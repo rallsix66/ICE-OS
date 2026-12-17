@@ -6,7 +6,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { callAppRpc, type DbIdentity } from '@/lib/database/app-db';
-import { requireActiveAdmin } from '@/lib/auth';
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
+import { requireActiveAuth } from '@/lib/auth';
 import {
   SHIPMENT_SOURCE_KEY,
   type IngestShipmentSnapshot,
@@ -72,7 +73,8 @@ const domesticShipmentDetails = z.object({
 });
 
 export async function saveDomesticShipmentDetails(value: unknown) {
-  const identity = await requireShipmentAdmin();
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id };
   const input = domesticShipmentDetails.safeParse(value);
   if (!input.success) return { error: '请检查物流资料，每项最多 1000 字。' };
   const { shipmentId, ...fields } = input.data;
@@ -187,13 +189,18 @@ export async function setShipmentDuplicateDecision(
   id: string,
   approved: boolean,
 ): Promise<{ saved: boolean; refreshOk: boolean; errorMessage: string | null }> {
-  const identity = await requireShipmentAdmin();
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id };
   if (typeof id !== 'string' || !UUID_PATTERN.test(id) || typeof approved !== 'boolean') {
     return { saved: false, refreshOk: false, errorMessage: '合票复核参数有误，请刷新后重试。' };
   }
   const saved = await callAppRpc<boolean>(identity, 'catalog.set_shipment_duplicate_decision', [id, approved]);
   if (!saved) {
     return { saved: false, refreshOk: false, errorMessage: '这条合票复核已更新，请刷新后查看。' };
+  }
+  if (actor.roleName !== 'admin') {
+    revalidatePath(IN_TRANSIT_PATH);
+    return { saved: true, refreshOk: true, errorMessage: null };
   }
   try {
     const result = await runManualShipmentRefresh(identity);
@@ -244,7 +251,8 @@ async function associationOutcome(
 export async function associateShipmentItem(
   input: AssociateShipmentItemInput,
 ): Promise<ShipmentAssociationResultDto> {
-  const identity = await requireShipmentAdmin();
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id };
   const itemId = typeof input.itemId === 'string' ? input.itemId.trim() : '';
   const productId = typeof input.productId === 'string' ? input.productId.trim() : null;
   const expectedRevision = Math.trunc(Number(input.expectedRevision));
@@ -282,6 +290,10 @@ export async function associateShipmentItem(
   const result = normalizeAssociationResult(raw);
   if (!result.ok || result.productId === null) return result;
   // 保存成功后按该条明细的实际结果回写去向：已计入货值 / 仍缺进货价 / 数量待核。
+  if (actor.roleName !== 'admin') {
+    const access = await getInventoryAccessV3ForIdentity(identity);
+    if (!access?.permissions.includes('shipment.view_value')) return result;
+  }
   const outcome = await associationOutcome(input.shipmentId, result.itemId);
   return outcome ? { ...result, outcome } : result;
 }
@@ -411,7 +423,7 @@ function manualRejected(itemId: string, errorCode: string, errorMessage: string)
 export async function applyShipmentItemManualCorrection(
   input: ShipmentManualApplyInputDto,
 ): Promise<ShipmentManualResultDto> {
-  const actor = await requireActiveAdmin();
+  const actor = await requireActiveAuth();
   const identity: DbIdentity = { profileUserId: actor.id };
   const itemId = typeof input?.itemId === 'string' ? input.itemId.trim() : '';
   const expected = Math.trunc(Number(input?.expectedManualRevision));
@@ -456,7 +468,7 @@ export interface RestoreShipmentItemSourceInput {
 export async function restoreShipmentItemSourceJudgement(
   input: RestoreShipmentItemSourceInput,
 ): Promise<ShipmentManualResultDto> {
-  const actor = await requireActiveAdmin();
+  const actor = await requireActiveAuth();
   const identity: DbIdentity = { profileUserId: actor.id };
   const itemId = typeof input?.itemId === 'string' ? input.itemId.trim() : '';
   const expected = Math.trunc(Number(input?.expectedManualRevision));
@@ -607,7 +619,8 @@ export interface ResolveShipmentGroupingReviewInput {
 export async function resolveShipmentGroupingReview(
   input: ResolveShipmentGroupingReviewInput,
 ): Promise<ShipmentGroupingResolveResultDto> {
-  const identity = await requireShipmentAdmin();
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id };
   const reviewId = typeof input?.reviewId === 'string' ? input.reviewId.trim() : '';
   const decision = typeof input?.decision === 'string'
     ? input.decision.trim() as ShipmentGroupingDecision
@@ -641,6 +654,10 @@ export async function resolveShipmentGroupingReview(
       JSON.stringify([...groupingReviewTicketKeys(review)]),
     ]);
   }
+  if (actor.roleName !== 'admin') {
+    revalidatePath(IN_TRANSIT_PATH);
+    return result;
+  }
   let snapshotId: string | null = null;
   try {
     snapshotId = await reingestShipmentGrouping(identity, review, decision);
@@ -662,7 +679,8 @@ export async function restoreShipmentGroupingJudgement(
   reviewId: string,
   note?: string | null,
 ): Promise<ShipmentGroupingResolveResultDto> {
-  const identity = await requireShipmentAdmin();
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id };
   const id = typeof reviewId === 'string' ? reviewId.trim() : '';
   if (!UUID_PATTERN.test(id)) {
     return groupingRejected(id, 'SHIPMENT_INVALID_INPUT', '复核参数不完整或格式错误');
@@ -678,6 +696,10 @@ export async function restoreShipmentGroupingJudgement(
     [id, typeof note === 'string' ? note.trim().slice(0, 500) : null],
   ));
   if (!result.ok) return result;
+  if (actor.roleName !== 'admin') {
+    revalidatePath(IN_TRANSIT_PATH);
+    return result;
+  }
   let snapshotId: string | null = null;
   try {
     snapshotId = await reingestShipmentGrouping(identity, review, 'restored');

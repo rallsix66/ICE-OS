@@ -79,6 +79,7 @@ export function InTransitView({
   list,
   sourceStatus,
   isAdmin,
+  canEdit = isAdmin,
   canViewShipmentValue = false,
   detail,
   detailError,
@@ -95,6 +96,7 @@ export function InTransitView({
   sourceStatus: ShipmentSourceStatusDto | null;
   /** 管理员：完整视图；成员：只读列表 + 授权票详情（045）。 */
   isAdmin: boolean;
+  canEdit?: boolean;
   /** 成员是否被授予「查看在途货值」（010 角色权限）；管理员恒为真。 */
   canViewShipmentValue?: boolean;
   detail: ShipmentDetailDto | null;
@@ -288,7 +290,7 @@ export function InTransitView({
         compactCountText={compactCountText}
         allowAbsent={isAdmin}
         allowColumns={isAdmin}
-        reviewEntry={isAdmin ? (
+        reviewEntry={canEdit ? (
           <ShipmentGroupingReviewEntry
             reviews={groupingReviews}
             error={groupingReviewsError}
@@ -325,7 +327,7 @@ export function InTransitView({
             page={list}
             columns={columns}
             controls={controls}
-            readOnly={!isAdmin}
+            readOnly={!canEdit}
             onOpen={openTicket}
             footer={<ShipmentPagination query={query} total={list.total} limit={list.limit} page={query.page} />}
           />
@@ -340,7 +342,7 @@ export function InTransitView({
           loading={outcome === null}
           preview={preview}
           focusItemId={focusItem}
-          readOnly={!isAdmin}
+          readOnly={!canEdit}
           showValue={isAdmin || canViewShipmentValue}
           onRetry={() => setSelection({ viewData, ticket, outcome: null })}
           onChanged={() => {
