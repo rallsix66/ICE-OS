@@ -8,9 +8,14 @@ const required = text.min(1);
 const quantity = z.number().int().min(0).max(2147483647);
 const line = z.object({
   id: z.uuid(), line_no: quantity, product_item_id: z.uuid(),
-  boxes: quantity.min(1), pack: quantity.min(1), label: text, note: text,
+  boxes: quantity.min(1), pack: quantity.min(1), label: text, note: text, actual_override: quantity.nullable().optional(),
 }).refine((item) => item.boxes * item.pack <= 2147483647);
 
+const hold = {
+  hold_status: z.enum(['normal', 'abnormal']),
+  hold_reason: text.nullable(),
+};
+const ticketFields = { contract_no: text.optional(), logistics_no: text.optional() };
 const ticket = {
   route_id: z.uuid().nullable(), plan_date: z.iso.date(),
   urgency: z.enum(['正常', '加急', '可延后']), cargo: required, address: text,
@@ -27,14 +32,16 @@ const dispatch = {
 };
 
 const order = { id: z.uuid() };
-export const dispatchInput = z.discriminatedUnion('intent', [
-  z.object({ intent: z.literal('create'), ...ticket, route_id: z.uuid(), warehouse_code: z.string().trim().min(1).max(40).default('xinlan') }),
-  z.object({ intent: z.enum(['save','send']), ...order, ...ticket }),
+export const dispatchInput = z.union([
+  z.object({ intent: z.literal('create'), ...ticket, ...ticketFields, ...z.object(hold).partial().shape, route_id: z.uuid(), warehouse_code: z.string().trim().min(1).max(40).default('xinlan') }),
+  z.object({ intent: z.enum(['save','send']), ...order, ...ticket, ...ticketFields, ...z.object(hold).partial().shape,
+    plate_no: text.optional(), pallets: quantity.nullable().optional(), purchase_inbound_no: text.optional() }),
+  z.strictObject({ intent: z.literal('save'), ...order, ...dispatch }),
+  z.object({ intent: z.literal('toggle_hold'), ...order, ...hold }),
   z.object({ intent: z.enum(['return','ack']), ...order }),
   z.object({ intent: z.literal('restore'), ...order, version: quantity.min(1) }),
   z.object({ intent: z.literal('warehouse'), ...order, ...dispatch }),
   z.object({ intent: z.literal('archive'), ...order, ...dispatch }),
-  z.object({ intent: z.literal('waybill'), ...order, logistics_no: required }),
 ]);
 
 export const routeInput = z.object({
@@ -62,6 +69,7 @@ export type Revision = { version: number; summary: string; actor: string; create
 export type Attachment = { id: string; kind: AttachmentKind; file_name: string; size_bytes: number };
 export type DispatchOrder = Omit<z.infer<z.ZodObject<typeof ticket>>, 'items' | 'route_id'>
   & Omit<z.infer<z.ZodObject<typeof dispatch>>, 'items'> & {
+  contract_no?: string | null; hold_status?: 'normal' | 'abnormal'; hold_reason?: string | null;
   id: string; ticket_no: string; actual_ship_date: string | null; stage: 'pending' | 'warehouse' | 'archived';
   warehouse_code: string; country: string; carrier: string; clearance: string; channel: string; site: string;
   overseas_warehouse: string | null; inbound_system: string | null;
@@ -70,4 +78,7 @@ export type DispatchOrder = Omit<z.infer<z.ZodObject<typeof ticket>>, 'items' | 
 };
 export type DispatchCapabilities = { canManage: boolean; canWarehouseWork: boolean; canConfirmOutbound: boolean };
 export type DomesticDispatchWarehouse = { code: string; name: string; isActive: boolean };
-export type DispatchData = { capabilities: DispatchCapabilities; domesticWarehouses: DomesticDispatchWarehouse[]; warehouse: string | null; isAdmin: boolean; overseasWarehouses: { country: string; name: string }[]; routes: Route[]; orders: DispatchOrder[]; routeOptions?: RouteOptionSetting[] };
+export type DispatchData = { capabilities: DispatchCapabilities; domesticWarehouses: DomesticDispatchWarehouse[]; warehouse: string | null; isAdmin: boolean; overseasWarehouses: { country: string; name: string }[]; routes: Route[]; orders: DispatchOrder[]; routeOptions?: RouteOptionSetting[]; overseasWarehouseMarks?: OverseasMark[] };
+
+export const overseasMarkInput = z.object({ country: required, overseas_warehouse: required, mark_text: text });
+export type OverseasMark = z.infer<typeof overseasMarkInput>;

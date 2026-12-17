@@ -306,6 +306,7 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, 'db/catalog/082_permissions_v3_core.sql'));
   applied.push(await applySql(owner, 'db/catalog/083_permissions_v3_scm_and_factory.sql'));
   applied.push(await applySql(owner, 'db/catalog/084_permissions_v3_delegated_writes.sql'));
+  applied.push(await applySql(owner, 'db/catalog/085_dispatch_v2_fields_hold_and_overseas_marks.sql'));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

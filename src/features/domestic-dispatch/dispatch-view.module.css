@@ -4,17 +4,17 @@
 .tabs, .controls, .heading, .footer, .attachment, .notice {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
-.workspace button:not([data-search-button], .tabs button), .upload {
+.workspace button:not([data-search-button], [data-segments] button), .upload {
   min-height: var(--ice-ui-control); padding: 0 8px; cursor: pointer; border-radius: var(--r-control);
   border: 1px solid var(--rule-frame); background: var(--sheet-surface); color: var(--ink-primary);
   font: 500 12px/1.35 var(--font-ui); overflow-wrap: anywhere;
 }
-.workspace button:not([data-search-button], .tabs button):hover { border-color: var(--rule-strong); background: var(--row-hover); }
+.workspace button:not([data-search-button], [data-segments] button):hover { border-color: var(--rule-strong); background: var(--row-hover); }
 .workspace .primary {
   color: var(--on-solid); background: var(--tab-crimson); border-color: var(--tab-crimson); opacity: 1; font-weight: 600;
 }
 .workspace .primary:hover { background: var(--tab-crimson-hover); }
-.workspace button:not([data-search-button], .tabs button):disabled { cursor: default; color: var(--ink-secondary); border-color: var(--rule-cell); background: var(--header-tint); }
+.workspace button:not([data-search-button], [data-segments] button):disabled { cursor: default; color: var(--ink-secondary); border-color: var(--rule-cell); background: var(--header-tint); }
 .card, .footer, .mark {
   min-width: 0; padding: 8px; border: 1px solid var(--rule-frame); background: var(--sheet-surface);
 }
@@ -101,23 +101,6 @@
 }
 
 .queue { border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
-.columns, .queue .ticket {
-  display: grid; grid-template-columns: minmax(180px, 1fr) 80px minmax(0, 2fr) 112px 104px 64px;
-  align-items: center; gap: 12px; padding: 0 12px; text-align: left;
-}
-.columns { min-height: 34px; background: var(--header-tint); color: var(--ink-secondary); font: 600 12px/1.3 var(--font-ui); }
-.columns > :nth-child(n+4), .ticket > :nth-child(n+4) { text-align: left; }
-
-.queue .ticket {
-  width: 100%; min-height: 42px; padding-block: 6px; border: 0; border-top: 1px solid var(--rule-cell); border-radius: 0;
-  font: 400 var(--ice-ui-body-size)/1.45 var(--font-ui); overflow-wrap: anywhere;
-}
-.queue .ticket:hover { background: var(--row-hover); }
-.ticket strong, .goods code { font: 500 var(--ice-ui-code-size)/1.4 var(--font-code); }
-.ticket strong, .expand { color: var(--action-cobalt); }
-.goods { display: grid; gap: 4px; }
-.goods code { color: var(--ink-secondary); }
-.expand { display: flex; align-items: center; justify-content: flex-start; gap: 4px; }
 .empty { padding: 16px; text-align: center; color: var(--ink-secondary); }
 .detailDialog[data-slot] {
   width: min(1080px, 100vw - 32px); max-width: none; max-height: 92dvh;
@@ -141,19 +124,8 @@
   .detailDialog .workspace { padding: 4px; }
   .detailHeader { padding: 4px 8px; }
 }
-@media (max-width: 900px) {
-  .columns { display: none; }
-  .queue .ticket { grid-template-columns: 1fr auto auto; gap: 6px 10px; min-height: 44px; }
-  .ticket strong { grid-column: 1 / 3; }
-  .ticket .goods { grid-column: 1 / -1; }
-  .ticket > :nth-child(4) { text-align: left; }
-}
-
 .routeOption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; }
 .routeFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.ticketPreview { padding: 0 12px 8px; }
-.ticketPreview summary { width: fit-content; cursor: pointer; color: var(--action-cobalt); }
-.ticketPreview[open] summary { margin-bottom: 8px; }
 
 .detailDialog[data-slot][data-wide=true] { width: min(1440px, calc(100vw - 32px)); }
 .detailDialog .table[aria-label] { min-width: 900px; }
@@ -168,25 +140,6 @@
 }
 .pasteZone:focus-visible { outline: 2px solid var(--action-cobalt); outline-offset: 2px; }
 .pasteZone .upload { border-style: solid; }
-.ticketPreview { padding: 0 12px 8px; }
-.ticketPreview summary {
-  display: inline-flex; align-items: center; gap: 6px; min-height: var(--ice-ui-control);
-  padding: 0 8px; border: 1px solid var(--rule-frame); border-radius: var(--r-control);
-  background: var(--sheet-surface); color: var(--ink-primary); font: 500 12px/1.35 var(--font-ui);
-}
-.ticketPreview summary::-webkit-details-marker { display: none; }
-.ticketPreview summary:hover { background: var(--row-hover); }
-.ticketPreview summary small { color: var(--ink-secondary); }
-.ticketPreview[open] summary svg { transform: rotate(90deg); }
-.previewFacts {
-  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 8px 12px;
-  background: var(--header-tint); border: 1px solid var(--rule-cell);
-}
-.previewFacts dt { color: var(--ink-secondary); font-size: 11px; }
-.previewFacts dd { margin: 0; }
-.ticketPreview .table { min-width: 630px; }
-.ticketPreview .table :is(th,td) { padding: 6px 8px; }
-.ticketPreview .table :is(th,td):nth-child(n+2):nth-child(-n+5) { text-align: left; white-space: nowrap; }
 
 .routeOption { grid-template-columns: minmax(0, 1fr); font-size: 12px; }
 .routeOption > span { color: var(--ink-secondary); }
@@ -197,3 +150,16 @@
 .optionPopup button { min-height: var(--ice-ui-control); padding: 4px 8px; text-align: left; border-radius: var(--r-control); cursor: pointer; overflow-wrap: anywhere; }
 .optionPopup button:is(:hover,[aria-pressed=true]) { background: var(--row-hover); }
 .optionPopup .optionAdd { width: 100%; border-top: 1px solid var(--rule-cell); color: var(--action-cobalt); }
+
+.queue nav { padding: 8px; }
+.queue td[data-label="票号"] strong { display: block; color: var(--action-cobalt); overflow-wrap: anywhere; }
+.queue tr[data-urgent="true"] { box-shadow: inset 3px 0 var(--signal-danger); }
+.queue tr[data-hold="true"] > td { background: var(--signal-pending-bg); }
+.queue tr[data-hold="true"] > td:first-child { box-shadow: inset 3px 0 var(--signal-pending); }
+.queue tr[data-urgent="true"] > td:first-child { box-shadow: inset 3px 0 var(--signal-danger); }
+.statusMarks { display: flex; align-items: flex-start; flex-direction: column; gap: 4px; }
+.statusBadge[data-tone="danger"] { background: var(--signal-danger-bg); color: var(--signal-danger); }
+.statusBadge[data-tone="pending"] { background: var(--signal-pending-bg); color: var(--signal-pending); border-color: var(--signal-pending-frame); }
+.statusBadge[data-tone="positive"] { background: var(--signal-inbound-bg); color: var(--signal-inbound); }
+.routeDialog[data-slot] { width: min(920px, calc(100vw - 16px)); max-width: none; }
+.routeAddress { white-space: pre-wrap; }

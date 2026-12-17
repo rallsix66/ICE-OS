@@ -119,6 +119,7 @@ const CATALOG_SQL = [
   'db/catalog/082_permissions_v3_core.sql',
   'db/catalog/083_permissions_v3_scm_and_factory.sql',
   'db/catalog/084_permissions_v3_delegated_writes.sql',
+  'db/catalog/085_dispatch_v2_fields_hold_and_overseas_marks.sql',
 ];
 
 async function applyBetterAuthSchema() {
