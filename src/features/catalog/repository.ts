@@ -279,12 +279,12 @@ async function mutation<T>(identity: DbIdentity, requestId: string, action: stri
 
 export const catalogRepository = {
   async originKind(identity: DbIdentity, itemId: string): Promise<'baseline' | 'new_item' | null> {
-    return withAppDb(identity, async (c) => {
-      await c.query('SELECT catalog.require_admin()');
-      const row = (await c.query<{ first_release_id: string | null }>('SELECT first_release_id FROM catalog.catalog_item WHERE id=$1', [itemId])).rows[0];
-      return row ? row.first_release_id === null ? 'new_item' : 'baseline' : null;
-    });
+    return (await this.editItem(identity, itemId))?.origin ?? null;
   },
+  async editItem(identity: DbIdentity, itemId: string): Promise<{ revision: number; origin: 'baseline' | 'new_item' } | null> {
+    return withReadOnlyAppDb(identity, (c) => rpc(c, 'read_catalog_edit_item', [itemId]));
+  },
+
   async listOnClient(
     client: PoolClient,
     identity: DbIdentity,

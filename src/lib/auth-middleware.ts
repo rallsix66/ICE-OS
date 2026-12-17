@@ -9,33 +9,36 @@ export async function updateSession(request: NextRequest) {
   }
 
   const authOrigin = process.env.P0_02_BETTER_AUTH_URL || request.url;
-  let authenticated = false;
-  let warehouseOnly = false;
-  if (loadP002Config()) {
-    const [{ getCurrentActiveUser }, { getP002AuthSessionUser }] = await Promise.all([
+  const user = loadP002Config()
+    ? await (await import('./independent-platform/p0-02-session')).getP002AuthSessionUser(request.headers)
+    : null;
+  if (user && pathname === '/auth/login') {
+    const [{ getCurrentActiveUser }, { getInventoryAccessV3ForIdentity }] = await Promise.all([
       import('./auth'),
-      import('./independent-platform/p0-02-session'),
+      import('@/features/access/server/reads'),
     ]);
-    const user = await getP002AuthSessionUser(request.headers);
-    authenticated = user !== null;
-    const activeUser = user ? await getCurrentActiveUser(user) : null;
-    warehouseOnly = Boolean(activeUser?.domesticWarehouseCode);
+    const actor = await getCurrentActiveUser(user);
+    const access = actor && await getInventoryAccessV3ForIdentity({ profileUserId: actor.id });
+    const permissions: readonly string[] = access ? access.permissions : [];
+    const routes = [
+      ['overview.view', '/dashboard'],
+      ['dispatch.view', '/dashboard/domestic-dispatch'],
+      ['procurement.view', '/dashboard/procurement'],
+      ['inventory.domestic.view', '/dashboard/inventory'],
+      ['inventory.overseas.view', '/dashboard/inventory'],
+      ['shipment.view', '/dashboard/in-transit'],
+      ['catalog.view', '/dashboard/catalog'],
+      ['operations.view_self', '/dashboard/operations'],
+      ['sync.view', '/dashboard/sync'],
+    ];
+    const home = actor?.roleName === 'admin'
+      ? '/dashboard' : routes.find(([permission]) => permissions.includes(permission))?.[1] ?? '/dashboard';
+    return NextResponse.redirect(new URL(home, authOrigin));
   }
-  const warehouseHome = '/dashboard/domestic-dispatch';
-
-  if (authenticated && pathname === '/auth/login') {
-    return NextResponse.redirect(new URL(warehouseOnly ? warehouseHome : '/dashboard', authOrigin));
-  }
-  if (!authenticated && pathname.startsWith('/dashboard')) {
+  if (!user && pathname.startsWith('/dashboard')) {
     const loginUrl = new URL('/auth/login', authOrigin);
     loginUrl.searchParams.set('redirect', pathname);
     return NextResponse.redirect(loginUrl);
-  }
-  if (warehouseOnly && pathname !== warehouseHome) {
-    return new NextResponse('无权访问此页面。', {
-      status: 403,
-      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
-    });
   }
   return NextResponse.next({ request });
 }

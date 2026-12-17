@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/types/common';
 import { appendCatalogNonPriceRevision, assignCatalogInitialCode, checkCatalogRequestOutcome, getCatalogAdminDecisionsPage,
-  getCatalogAdminObservationsPage, getCatalogAmounts, getCatalogDetailArtifacts, getCatalogDetailAudit, getCatalogDetailCore,
+  getCatalogAdminObservationsPage, getCatalogAmounts, getCatalogEditItem, getCatalogDetailArtifacts, getCatalogDetailAudit, getCatalogDetailCore,
   getCatalogDetailHistoryDisplay, getCatalogDetailRevision, getCatalogDetailView, getCatalogItemBsSample, getCatalogRevisionEvidence,
   importCatalogFrozenObservations, prepareCatalogBaseline, publishCatalogBaseline, recoverCatalogNewItemRequest } from './service';
 import { getNewItemDetailPanel } from './new-item/service';
@@ -55,6 +55,7 @@ export async function publishBaselineAction(input: unknown) { return perform(() 
 export async function importFrozenObservationsAction(input: unknown) { return perform(() => importCatalogFrozenObservations(input), true); }
 export async function assignInitialCodeAction(input: unknown) { return perform(() => assignCatalogInitialCode(input), true); }
 export async function appendNonPriceRevisionAction(input: unknown) { return perform(() => appendCatalogNonPriceRevision(input), true); }
+export async function getCatalogEditItemAction(itemId: string) { return perform(() => getCatalogEditItem(itemId)); }
 export async function getCatalogAmountsAction(itemId: string) { return perform(() => getCatalogAmounts(itemId)); }
 export async function recoverCatalogNewItemRequestAction(input: { kind: 'initial_code' | 'nonprice_revision'; input: unknown }) {
   return perform(() => recoverCatalogNewItemRequest(input));

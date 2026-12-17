@@ -56,13 +56,14 @@ export default async function InTransitPage({
   const access = await getMyInventoryAccess().catch(() => null);
   const isAdmin = access?.isAdmin === true;
   const member = !isAdmin;
+  const canEdit = isAdmin || access?.permissions.includes('shipment.edit') === true;
   if (!isAdmin && access?.canViewShipment !== true) {
     return (
       <ShipmentReadFailurePanel
         kind="forbidden"
         backHref="/dashboard/inventory"
         backLabel="返回商品库存"
-        extra={<p>当前账号还没有任何物流市场授权，请联系管理员在「权限设置 → 账号管理」勾选可查看的物流市场。</p>}
+        extra={<p>当前账号还没有任何物流市场授权，请联系管理员在「权限设置 → 角色管理」勾选可查看的物流市场。</p>}
       />
     );
   }
@@ -77,7 +78,7 @@ export default async function InTransitPage({
       .then((value) => ({ ok: true as const, value }))
       .catch((error: unknown) => ({ ok: false as const, error: shortShipmentFailure(error) }))
     : Promise.resolve({ ok: true as const, value: null as ShipmentDetailDto | null });
-  const adminOutcomePromise = isAdmin
+  const adminOutcomePromise = canEdit
     ? Promise.all([
       valueView
         ? getShipmentValuePage(query.market)
@@ -132,6 +133,7 @@ export default async function InTransitPage({
         list={list}
         sourceStatus={list?.sourceStatus ?? valueSourceStatus}
         isAdmin={isAdmin}
+        canEdit={canEdit}
         canViewShipmentValue={access?.canViewShipmentValue === true}
         detail={detailOutcome.ok ? detailOutcome.value : null}
         detailError={detailOutcome.ok ? null : detailOutcome.error}

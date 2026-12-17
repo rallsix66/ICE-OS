@@ -22,6 +22,7 @@ export type ProcurementOrder = Omit<ProcurementProduct, 'itemId' | 'nameCn'> & {
   createdDate: string;
   assigneeName: string;
   nameCn: string | null;
+  unitPrice?: number | null;
   qty: number;
   receivedQty: number;
   factoryName: string | null;
@@ -33,7 +34,8 @@ export type ProcurementOrder = Omit<ProcurementProduct, 'itemId' | 'nameCn'> & {
 };
 
 export type ProcurementData = {
-  role: 'admin' | 'buyer' | 'finance';
+  role: 'admin' | 'buyer' | 'finance' | 'member';
+  capabilities: { canCreate: boolean; canFillDate: boolean; canInvoice: boolean; canViewPrice: boolean };
   buyers: { id: string; name: string }[];
   orders: ProcurementOrder[];
 };

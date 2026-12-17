@@ -181,9 +181,9 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
   </div>;
 }
 
-function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = false, onSaved, preview }: {
+function OrderEditor({ order, routes, overseasWarehouses, domesticWarehouses, capabilities, onSaved, preview }: {
   preview?: boolean;
-  order?: DispatchOrder; routes: Route[]; overseasWarehouses: DispatchData['overseasWarehouses']; warehouse: boolean; isAdmin?: boolean;
+  order?: DispatchOrder; routes: Route[]; overseasWarehouses: DispatchData['overseasWarehouses']; domesticWarehouses: DispatchData['domesticWarehouses']; capabilities: DispatchData['capabilities'];
   onSaved: (intent: string, id: string) => void;
 }) {
   const router = useRouter();
@@ -200,11 +200,15 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
   const [error, setError] = useState('');
   const [busy, start] = useTransition();
   const stage = order?.stage;
-  const operator = !warehouse && stage !== 'archived';
-  const shipper = (warehouse || isAdmin) && stage === 'warehouse';
-  const editWaybill = isAdmin && stage === 'archived' && Boolean(order?.synced_shipment_id);
+  const { canManage, canWarehouseWork, canConfirmOutbound } = capabilities;
+  const operator = canManage && stage !== 'archived';
+  const warehouseName = domesticWarehouses.find(({ code }) => code === order?.warehouse_code)?.name;
+  const targetWarehouses = domesticWarehouses.filter(({ isActive }) => isActive);
+  const defaultWarehouse = targetWarehouses.find(({ code }) => code === 'xinlan') ?? targetWarehouses[0];
+  const shipper = (canWarehouseWork || canConfirmOutbound) && stage === 'warehouse';
+  const editWaybill = canConfirmOutbound && stage === 'archived' && Boolean(order?.synced_shipment_id);
   const orderId = order?.id;
-  const changed = warehouse && order && stage === 'warehouse' && order.current_version !== order.warehouse_ack_version;
+  const changed = canWarehouseWork && order && stage === 'warehouse' && order.current_version !== order.warehouse_ack_version;
   const revisions = changed ? order.revisions.filter((revision) => revision.version > (order.warehouse_ack_version ?? 0)).reverse() : [];
   const diffs = revisions.flatMap((revision) => revision.diffs_json);
   const fieldDiff = (field: string, target = 'order') => {
@@ -259,7 +263,7 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
         if (routeChanged && !route) { setError('请选择完整的货代路线。'); return; }
         submit({
           intent, id: orderId, route_id: route?.id ?? null, address, plan_date: f.get('plan_date'),
-          urgency: f.get('urgency'), cargo: f.get('cargo'), overseas_warehouse: overseasWarehouse || null,
+          warehouse_code: f.get('warehouse_code') ?? undefined, urgency: f.get('urgency'), cargo: f.get('cargo'), overseas_warehouse: overseasWarehouse || null,
           ...Object.fromEntries(marks.map(({ note }) => [note, f.get(note) ?? null])),
           items: lines.map((line, index) => ({ ...line, line_no: index + 1 })),
         });
@@ -275,6 +279,12 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
         }} /> : order && <div className={styles.grid}>{routeFields.map((field) =>
           <Field key={field} label={fieldNames[field]} diff={fieldDiff(field)}><strong>{displayFact(text(order[field]))}</strong></Field>)}</div>}
         <div className={styles.grid}>
+          <Field label="目标国内仓" required={!order}>
+            {order ? <strong>{warehouseName ?? '未提供'}</strong> : <ChoiceField
+              name="warehouse_code" aria-label="目标国内仓" align="start" popupClassName={styles.fieldPopup} required={!order} defaultValue={defaultWarehouse?.code}
+              options={targetWarehouses.map(({ code, name }) => ({ value: code, label: name }))}
+            />}
+          </Field>
           <Field label="计划出库" required={operator} diff={fieldDiff('plan_date')}><SingleDayPicker label="计划出库" name="plan_date" required readOnly={!operator} defaultValue={order?.plan_date} /></Field>
           <Field label="紧急程度" required={operator} diff={fieldDiff('urgency')}>
             <ChoiceField align="start" popupClassName={styles.fieldPopup} aria-label="紧急程度" name="urgency" defaultValue={order?.urgency ?? '正常'} disabled={!operator}>
@@ -364,14 +374,14 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
         {error && !history && <p role="alert" className={styles.error}>{error}</p>}
         <strong>下单 {lines.length} 款 · {lines.some(line => line.boxes == null) ? '箱数待填' : lines.reduce((sum, line) => sum + (line.boxes ?? 0), 0) + ' 箱'} · {lines.some((line) => !line.pack || !line.boxes) ? '件数待填' : total + ' 件'} · 总重 {shipmentMeasure(lines, 'carton_weight')} · 总方数 {shipmentMeasure(lines, 'carton_volume')}</strong>
         <div className={styles.controls}>
-          {operator && <button disabled={busy || !lines.length} type="submit" value={order ? 'save' : 'create'} className={stage === 'warehouse' ? undefined : styles.primary}>
+          {operator && <button disabled={busy || !lines.length || (!order && !defaultWarehouse)} type="submit" value={order ? 'save' : 'create'} className={stage === 'warehouse' ? undefined : styles.primary}>
             {order ? '保存订单资料' : '提交订单'}</button>}
-          {operator && stage === 'pending' && <button disabled={busy || !lines.length} type="submit" value="send" className={styles.primary}>确认并下发昕兰仓</button>}
+          {operator && stage === 'pending' && <button disabled={busy || !lines.length} type="submit" value="send" className={styles.primary}>{warehouseName ? `确认并下发${warehouseName}` : '确认并下发国内仓'}</button>}
           {shipper && <button disabled={busy} type="submit" value="warehouse">保存出库资料</button>}
           {editWaybill && <button disabled={busy} type="submit" value="waybill">保存物流单号</button>}
-          {shipper && isAdmin &&
+          {shipper && canConfirmOutbound &&
             <button disabled={busy} type="submit" value="archive" aria-label="确认出库并同步至物流在途" className={styles.primary}>确认出库并同步在途</button>}
-          {order?.synced_shipment_id && !warehouse && <a href={'/dashboard/in-transit?q=' + encodeURIComponent(order.ticket_no)}>查看物流在途</a>}
+          {order?.synced_shipment_id && canManage && <a href={'/dashboard/in-transit?q=' + encodeURIComponent(order.ticket_no)}>查看物流在途</a>}
         </div>
       </div>
     </form>
@@ -526,9 +536,9 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
   initialHistory?: DispatchArchivedPage | null;
   initialHistoryQuery?: string;
 }) {
-  const warehouse = data.warehouse !== null;
+  const { canManage } = data.capabilities;
   const params = useSearchParams();
-  const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => !warehouse || key === 'warehouse' || key === 'archived');
+  const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => canManage || key === 'warehouse' || key === 'archived');
   const tab = availableTabs.find((key) => key === params.get('tab')) ?? availableTabs[0];
   const selected = params.get('order');
   const [query, setQuery] = useState(initialHistoryQuery);
@@ -630,7 +640,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     </div>
     {!archived && historyError && <p className={styles.empty} role="alert">{historyError}</p>}
     {tab === 'routes' ? <RouteDirectory term={term} onClear={() => changeQuery('')} routes={data.routes} overseasWarehouses={data.overseasWarehouses} routeOptions={data.routeOptions} /> :
-      tab === 'new' ? <OrderEditor key="new" routes={data.routes} overseasWarehouses={data.overseasWarehouses} warehouse={false} onSaved={saved} /> :
+      tab === 'new' ? <OrderEditor key="new" routes={data.routes} overseasWarehouses={data.overseasWarehouses} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved} /> :
       <div className={styles.queue}>
         {visible.length > 0 && <div className={styles.columns} aria-hidden="true">
           <span>票号</span><span>国家</span><span>商品明细</span><span>总重 / 总方数</span>
@@ -667,7 +677,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
               <DialogClose type="button">关闭</DialogClose>
             </header>
             <div className={styles.workspace}>
-              <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} warehouse={warehouse} isAdmin={data.isAdmin} onSaved={saved} />
+              <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved} />
             </div>
           </DialogContent>
         </Dialog>}

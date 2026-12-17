@@ -28,9 +28,8 @@ export const metadata: Metadata = { title: '经营总览' };
 export default async function DashboardHomePage() {
   const actor = await getCurrentActiveUser();
   if (!actor) redirect('/auth/login');
-  if (actor.domesticWarehouseCode) notFound();
 
-  const access = await getMyInventoryAccess().catch(() => null);
+  const access = await getMyInventoryAccess();
   const isAdmin = actor.roleName === 'admin' || access?.isAdmin === true;
   const domesticAlerts = isAdmin || access?.canViewDomesticInventory ? (
     <Suspense fallback={<LoadingRows />}>
@@ -39,15 +38,7 @@ export default async function DashboardHomePage() {
   ) : null;
 
   if (!isAdmin) {
-    if (!access) {
-      return (
-        <MemberOverviewPage
-          canViewInventory={false}
-          canViewShipment={false}
-          accessError="权限读取失败，暂时无法确认可查看的库存与物流范围；请刷新重试。"
-        />
-      );
-    }
+    if (!access?.permissions.includes('overview.view')) notFound();
     const canViewInventory = access.canViewInventory && access.warehouses.length > 0;
     const canViewShipment = access.canViewShipment && access.shipmentMarkets.length > 0;
     if (!access.canViewDomesticInventory && !canViewInventory && !canViewShipment) {

@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
 import { callAppRpc } from '@/lib/database/app-db';
 import type { DbIdentity } from '@/lib/database/app-db';
 import {
@@ -51,6 +52,7 @@ import {
   getItemBindings,
   getSourceBinding,
   requireInventoryAdmin,
+  requireInventoryMappingEditor,
   requireInventoryReader,
   searchInventoryTargetItems,
   searchWarehouseSourceItems,
@@ -738,7 +740,7 @@ export async function confirmInventoryMappingsAction(input: {
   intent?: unknown;
 }): Promise<InventoryActionOutcome> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const parsed = parseConfirmMappings(input.mappings);
     // 解析失败时无法重建完整 mappings payload：不结案，原请求与锁保持。
     if (!parsed.ok) return invalidInputSettled(identity, { requestId: input.requestId }, parsed.message);
@@ -816,7 +818,7 @@ export async function recheckInventoryMappingAction(input: {
   intent?: unknown;
 }): Promise<InventoryActionOutcome> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const mappingId = readString(input.mappingId, 64);
     const expectedVersion = Number(input.expectedVersion);
     const reason = readString(input.reason, 500);
@@ -865,7 +867,7 @@ export async function disableInventoryMappingAction(input: {
   intent?: unknown;
 }): Promise<InventoryActionOutcome> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const mappingId = readString(input.mappingId, 64);
     const expectedVersion = Number(input.expectedVersion);
     const reason = readString(input.reason, 500) || readString(input.note, 500);
@@ -969,7 +971,7 @@ export async function registerInventoryRequestAction(input: {
     message,
   });
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const requestId = resolveRequestId(input?.requestId);
     const action = readString(input?.action, 80);
     const intent = readString(input?.intent, 128);
@@ -1109,7 +1111,7 @@ export async function reconcileInventoryRequestAction(input: {
     return { ok: false, state: 'failed', errorCode: 'INVALID_INPUT', message: '缺少有效的原请求编号，无法核对；请刷新页面后重试。' };
   }
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const loaded = await loadOwnPendingAction(identity, requestId);
     const loadError = loaded.ok ? null : loaded;
     let source: { action: string; intent: string; payload: Record<string, unknown> } | null = loaded.ok
@@ -1235,7 +1237,7 @@ export async function retryInventoryPendingAction(input: {
   originActorId?: unknown;
 }): Promise<InventoryActionOutcome> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const requestId = readString(input.requestId, 64);
     if (!isUuid(requestId)) return invalidInput('缺少有效的原请求编号，无法重试；请刷新页面后重试。');
     const loaded = await loadOwnPendingAction(identity, requestId);
@@ -1469,7 +1471,7 @@ export async function searchMappingTargetItemsAction(input: { search?: unknown }
   message: string;
 }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const search = readString(input?.search, MAX_SEARCH_INPUT);
     if (!search) return { ok: false, items: [], message: '请输入货号、名称或 69 编码后再搜索。' };
     const items = await searchInventoryTargetItems(identity, search, 10);
@@ -1549,7 +1551,7 @@ export async function getItemBindingsAction(input: { itemId?: unknown }): Promis
   message: string | null;
 }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const itemId = readString(input?.itemId, 64);
     if (!isUuid(itemId)) return { ok: false, data: null, message: '商品标识无效；请刷新商品详情后重试。' };
     return { ok: true, data: await getItemBindings(identity, itemId), message: null };
@@ -1564,7 +1566,7 @@ export async function getSourceBindingAction(input: {
   externalSku?: unknown;
 }): Promise<{ ok: boolean; data: SourceBindingDto | null; message: string | null }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const warehouseId = readString(input?.warehouseId, 64);
     const externalSku = readString(input?.externalSku, 200);
     if (!isUuid(warehouseId) || !externalSku) {
@@ -1587,7 +1589,7 @@ export async function searchWarehouseSourceItemsAction(input: {
   search?: unknown;
 }): Promise<{ ok: boolean; items: WarehouseSourceItemDto[]; message: string | null }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const warehouseId = readString(input?.warehouseId, 64);
     const search = readString(input?.search, MAX_SEARCH_INPUT);
     if (!isUuid(warehouseId)) return { ok: false, items: [], message: '请先选择要搜索的仓库。' };
@@ -1672,7 +1674,7 @@ export async function replaceInventoryMappingAction(input: {
   note?: unknown;
 }): Promise<InventoryActionOutcome> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const parsed = parseReplaceMappingInput(input);
     if (!parsed.ok) {
       return invalidInputSettled(identity, { requestId: input.requestId }, parsed.message);
@@ -1749,9 +1751,10 @@ export async function getInventoryPendingBindingsAction(): Promise<{
   message: string | null;
 }> {
   try {
-    const identity = await requireInventoryAdmin();
-    const overview = await getInventorySyncOverview(identity);
-    const data = await getInventoryPendingBindings(identity, overview.scope.warehouseIds);
+    const identity = await requireInventoryMappingEditor();
+    const access = await getInventoryAccessV3ForIdentity(identity);
+    const warehouseIds = access?.isAdmin ? (await getInventorySyncOverview(identity)).scope.warehouseIds : access?.warehouses.map(({ id }) => id) ?? [];
+    const data = await getInventoryPendingBindings(identity, warehouseIds);
     return {
       ok: data.state === 'ok',
       data,
@@ -1771,9 +1774,10 @@ export async function getInventoryPendingBindingCountAction(): Promise<
   { state: 'ok'; count: number } | { state: 'read_failed' }
 > {
   try {
-    const identity = await requireInventoryAdmin();
-    const overview = await getInventorySyncOverview(identity);
-    const result = await getInventoryPendingBindingCount(identity, overview.scope.warehouseIds);
+    const identity = await requireInventoryMappingEditor();
+    const access = await getInventoryAccessV3ForIdentity(identity);
+    const warehouseIds = access?.isAdmin ? (await getInventorySyncOverview(identity)).scope.warehouseIds : access?.warehouses.map(({ id }) => id) ?? [];
+    const result = await getInventoryPendingBindingCount(identity, warehouseIds);
     return result.state === 'ok' ? { state: 'ok', count: result.count } : { state: 'read_failed' };
   } catch {
     return { state: 'read_failed' };
@@ -1789,11 +1793,11 @@ export async function getSkuWarehousePriorBindingsAction(input: {
   externalSku?: unknown;
 }): Promise<{ ok: boolean; candidates: PendingBindingCandidate[]; message: string }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const externalSku = readString(input?.externalSku, 200);
     if (!externalSku) return { ok: false, candidates: [], message: '缺少来源 SKU；请刷新后重试。' };
-    const overview = await getInventorySyncOverview(identity);
-    const warehouses = (overview.warehouses ?? []).filter((warehouse) => Boolean(warehouse.id));
+    const access = await getInventoryAccessV3ForIdentity(identity);
+    const warehouses = access?.isAdmin ? (await getInventorySyncOverview(identity)).warehouses : access?.warehouses ?? [];
     const settled = await Promise.allSettled(warehouses.map(async (warehouse): Promise<PendingBindingPriorBinding | null> => {
       const binding = await getSourceBinding(identity, warehouse.id, externalSku);
       if (!binding || !binding.mapping || binding.mapping.status !== 'confirmed') return null;

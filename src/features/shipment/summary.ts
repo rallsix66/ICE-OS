@@ -81,8 +81,8 @@ export const SHIPMENT_SUMMARY_EXCLUSION_TEXT: Record<ShipmentSummaryExclusion, s
 };
 
 /** 价格字符串 → 定标金额；卡片已校验过格式，非法值按缺价处理（不抛给页面）。 */
-function priceScaled(amountCny: string | null): bigint | null {
-  if (amountCny === null) return null;
+function priceScaled(amountCny: string | null | undefined): bigint | null {
+  if (amountCny == null) return null;
   try {
     return parseMoney(amountCny);
   } catch {
@@ -119,7 +119,7 @@ function summaryItem(
   // 货值统一用「发货时单价」：有 pricing 时以它为准；没附加价格（例如成员无货值权限）才退回卡片当前价口径。
   const price = item.pricing
     ? (item.pricing.state === 'priced' ? priceScaled(item.pricing.amountCny) : null)
-    : (card ? priceScaled(card.unitCost.amountCny) : null);
+    : (card ? priceScaled(card.unitCost?.amountCny) : null);
   const valueScaled = remaining !== null && price !== null
     ? multiplyMoneyByQuantity(price, BigInt(remaining))
     : null;
@@ -585,7 +585,7 @@ export function buildShipmentTicketValue(
     // 货票详情与市场汇总共用同一条「发货时单价」；没有 pricing 时才退回商品卡片当前价。
     const price = item.pricing
       ? (item.pricing.state === 'priced' ? priceScaled(item.pricing.amountCny) : null)
-      : (item.product ? priceScaled(item.product.unitCost.amountCny) : null);
+      : (item.product ? priceScaled(item.product.unitCost?.amountCny) : null);
     if (price === null) continue;
     pricedItemCount += 1;
     totalScaled = (totalScaled ?? BigInt(0)) + multiplyMoneyByQuantity(price, BigInt(remaining));

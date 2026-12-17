@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
 import { requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
 import { catalogRepository } from '@/features/catalog/repository';
 import type { PreparedFinancial } from '@/features/catalog/types';
@@ -304,25 +305,24 @@ export async function getShipmentDetail(
   options: { member?: boolean; withValue?: boolean } = {},
 ): Promise<ShipmentDetailDto | null> {
   const identity = await requireShipmentReader();
-  const member = options.member === true;
-  // 026 详情主数据与 029 的人工索引/历史并行读；人工两路失败只降级人工字段。
-  const [raw, manualIndex, manualHistory, dispatchOrderId] = await Promise.all([
-    callReadRpc<unknown>(identity, 'catalog.read_shipment_detail', [shipmentId]),
-    readManualIndex(identity),
-    member ? Promise.resolve([]) : readManualHistory(identity, shipmentId),
-    member ? Promise.resolve(null) : callReadRpc<string | null>(identity, 'catalog.read_shipment_dispatch_order', [shipmentId]),
-  ]);
+  const access = await getInventoryAccessV3ForIdentity(identity);
+  const member = access?.isAdmin !== true;
+  const canEdit = !member || access?.permissions.includes('shipment.edit') === true;
+  const withValue = !member || (options.withValue !== false && access?.permissions.includes('shipment.view_value') === true);
+  const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_detail', [shipmentId]);
   const detail = normalizeDetail(raw);
   if (!detail) return null;
+  const [manualIndex, manualHistory, dispatchOrderId] = await Promise.all([
+    readManualIndex(identity),
+    canEdit ? readManualHistory(identity, shipmentId) : Promise.resolve([]),
+    canEdit ? callReadRpc<string | null>(identity, 'catalog.read_shipment_dispatch_order', [shipmentId]) : Promise.resolve(null),
+  ]);
   const merged = { ...mergeManualDetail(detail, manualIndex, manualHistory), dispatchOrderId };
-  const withValue = !member || options.withValue === true;
   if (!withValue) return merged;
   const withCards = await attachProductCards(identity, merged, { withPricing: true, memberValue: member });
   return {
     ...withCards,
     ticketValue: buildShipmentTicketValue(withCards.items),
-    // 成员即使能看货值也不再提供人工修正历史（写入仍只管理员）。
-    manualRevisions: member ? [] : withCards.manualRevisions,
   };
 }
 
@@ -566,7 +566,7 @@ export async function getShipmentValuePage(selectedMarket: string): Promise<Ship
  * 只读 026 详情，找不到该明细返回 null（由动作返回结构化错误）。
  */
 export async function getShipmentItemRevision(shipmentId: string, itemId: string): Promise<number | null> {
-  const identity = await requireShipmentAdmin();
+  const identity = await requireShipmentReader();
   const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_detail', [shipmentId]);
   const detail = normalizeDetail(raw);
   if (!detail) return null;
@@ -636,7 +636,7 @@ export async function getProductShipmentInTransit(itemId: string): Promise<Produ
 
 /** 关联编辑用的商品搜索（货号/名称/条码），返回商品主档行，不返回库存/价格。 */
 export async function searchProductsForShipment(q: string, limit = 10): Promise<ProductSearchRowDto[]> {
-  const identity = await requireShipmentAdmin();
+  const identity = await requireShipmentReader();
   const raw = await callReadRpc<unknown>(identity, 'catalog.search_products_for_shipment', [
     q.trim() || null,
     Math.max(1, Math.min(Math.trunc(limit) || 10, 20)),
@@ -659,7 +659,7 @@ export async function getShipmentAssociationRulePreview(
   const id = typeof itemId === 'string' ? itemId.trim() : '';
   const product = typeof productId === 'string' ? productId.trim() : '';
   if (!isUuid(id) || !isUuid(product)) return null;
-  const identity = await requireShipmentAdmin();
+  const identity = await requireShipmentReader();
   const raw = await callReadRpc<unknown>(
     identity,
     'catalog.read_shipment_association_rule_preview_for_product',
@@ -694,7 +694,7 @@ export async function getShipmentGroupingContext(): Promise<ShipmentGroupingCont
 
 /** 第十二轮：页面「待复核」与生效中人工分组（恢复按飞书判断的入口）。 */
 export async function getShipmentGroupingReviews(): Promise<ShipmentGroupingReviewsDto> {
-  const identity = await requireShipmentAdmin();
+  const identity = await requireShipmentReader();
   const [grouping, duplicates] = await Promise.all([
     callReadRpc<unknown>(identity, 'catalog.read_shipment_grouping_reviews', []),
     callReadRpc<unknown>(identity, 'catalog.read_shipment_duplicate_reviews', []),
@@ -707,7 +707,7 @@ export async function getShipmentGroupingReviews(): Promise<ShipmentGroupingRevi
  * 不存在时返回 null，由动作返回结构化错误，不伪造复核。
  */
 export async function getShipmentGroupingReview(reviewId: string): Promise<ShipmentGroupingReviewDto | null> {
-  const identity = await requireShipmentAdmin();
+  const identity = await requireShipmentReader();
   const raw = await callReadRpc<unknown>(identity, 'catalog.read_shipment_grouping_review', [reviewId]);
   return normalizeGroupingReviewDetail(raw);
 }

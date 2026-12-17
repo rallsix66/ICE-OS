@@ -522,6 +522,22 @@
   transform: rotate(45deg);
 }
 
+.checkboxInput:indeterminate + .checkboxBox {
+  border-color: var(--tab-crimson);
+  background: var(--tab-crimson);
+}
+
+.checkboxInput:indeterminate + .checkboxBox::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--on-solid);
+}
+
 .checkboxInput:focus-visible + .checkboxBox {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--action-cobalt) 16%, transparent);
 }

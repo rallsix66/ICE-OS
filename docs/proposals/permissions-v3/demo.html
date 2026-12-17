@@ -1,0 +1,1795 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ICEOS · 权限设置 v3 交互原型</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas-ground: #F1F3F5;
+    --sheet-surface: #FFFFFF;
+    --header-tint: #F7F8FA;
+    --inset-control: #FAFBFD;
+    --row-hover: #F4F7FB;
+    --row-selected: #EDF3FC;
+    --rule-frame: #CFD5DC;
+    --rule-cell: #E6EAEF;
+    --rule-strong: #AEB7C2;
+    --ink-primary: #181C20;
+    --ink-secondary: #47505A;
+    --ink-tertiary: #6E7884;
+    --ink-disabled: #9AA3AE;
+    --tab-crimson: #B9241E;
+    --tab-crimson-hover: #9C1D18;
+    --tab-ink: #232830;
+    --action-cobalt: #1D56C4;
+    --action-cobalt-hover: #1746A2;
+    --action-cobalt-soft: #EDF3FC;
+    --signal-danger: #991B1B;
+    --signal-danger-bg: #FEF2F2;
+    --signal-danger-frame: #F2B8B5;
+    --signal-pending: #8A5000;
+    --signal-pending-bg: #FFF7DF;
+    --signal-pending-frame: #E8C778;
+    --signal-inbound: #17613E;
+    --signal-inbound-bg: #EAF7F0;
+    --signal-inbound-frame: #B5DFC7;
+    --on-solid: #FFFFFF;
+    --overlay-shadow: 0 10px 30px rgba(24, 28, 32, 0.16);
+    --menu-shadow: 0 6px 20px rgba(24, 28, 32, 0.12);
+    --r-tag: 2px;
+    --r-control: 4px;
+    --r-overlay: 6px;
+    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --font-code: "JetBrains Mono", "SF Mono", Consolas, monospace;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .dark {
+    color-scheme: dark;
+    --canvas-ground: #101317;
+    --sheet-surface: #171B21;
+    --header-tint: #1E232B;
+    --inset-control: #14181E;
+    --row-hover: #222932;
+    --row-selected: #283547;
+    --rule-frame: rgba(255, 255, 255, 0.13);
+    --rule-cell: rgba(255, 255, 255, 0.07);
+    --rule-strong: #596474;
+    --ink-primary: #E8ECF2;
+    --ink-secondary: #9DA7B5;
+    --ink-tertiary: #7B8696;
+    --ink-disabled: #687382;
+    --tab-crimson: #D93832;
+    --tab-crimson-hover: #B9241E;
+    --tab-ink: #343D48;
+    --action-cobalt: #78A9FF;
+    --action-cobalt-hover: #96BCFF;
+    --action-cobalt-soft: rgba(120, 169, 255, 0.14);
+    --signal-danger: #FFD4D2;
+    --signal-danger-bg: #4A1818;
+    --signal-danger-frame: #8F3230;
+    --signal-pending: #F2BA49;
+    --signal-pending-bg: #362A14;
+    --signal-pending-frame: #795725;
+    --signal-inbound: #6AD29E;
+    --signal-inbound-bg: #143326;
+    --signal-inbound-frame: #275E45;
+    --overlay-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+    --menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--canvas-ground); color: var(--ink-primary); font: 14px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+  :focus-visible { outline: 2px solid var(--action-cobalt); outline-offset: 1px; }
+
+  /* Shell */
+  .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100dvh; }
+  .nav-rail { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; background: var(--canvas-ground); border-right: 1px solid var(--rule-frame); }
+  .brand { height: 46px; display: flex; align-items: center; gap: 8px; padding-inline: 6px; font-size: 16px; font-weight: 700; letter-spacing: 0.6px; }
+  .brand-mark { width: 22px; height: 22px; display: grid; place-items: center; background: var(--tab-ink); color: var(--on-solid); font-size: 12px; font-weight: 700; }
+  .nav-scroll { flex: 1; overflow-y: auto; }
+  .nav-section + .nav-section { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--rule-frame); }
+  .nav-section h2 { margin: 0 0 2px; padding: 4px 8px; font-size: 12px; font-weight: 500; color: var(--ink-tertiary); }
+  .nav-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-control); background: transparent; color: var(--ink-secondary); font-size: 13.5px; font-weight: 500; text-align: left; }
+  .nav-item:hover:not(:disabled) { background: var(--row-hover); }
+  .nav-item[aria-current="page"] { border-color: var(--rule-frame); background: var(--sheet-surface); color: var(--ink-primary); font-weight: 600; }
+  .nav-dot { width: 6px; height: 6px; flex-shrink: 0; }
+  .nav-item[aria-current="page"] .nav-dot { background: var(--tab-crimson); }
+  .rail-foot { border-top: 1px solid var(--rule-frame); padding-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .rail-btn { height: 30px; padding: 0 10px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--sheet-surface); font-size: 12px; color: var(--ink-secondary); }
+  .rail-btn:hover { background: var(--row-hover); color: var(--ink-primary); }
+
+  /* Workspace & Topbar with Account Dropdown */
+  .workspace { min-width: 0; display: flex; flex-direction: column; }
+  .topbar { position: sticky; top: 0; z-index: 30; height: 46px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--sheet-surface); border-bottom: 1px solid var(--rule-frame); }
+  .topbar-title { margin: 0; font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .demo-pill { font-size: 11.5px; font-weight: 500; padding: 1px 6px; border-radius: var(--r-tag); background: var(--signal-pending-bg); color: var(--signal-pending); border: 1px solid var(--signal-pending-frame); }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .topbar-meta { font-size: 12px; color: var(--ink-tertiary); }
+
+  .account-menu-wrap { position: relative; }
+  .account-trigger { height: 32px; padding: 0 10px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--header-tint); color: var(--ink-primary); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .account-trigger:hover { background: var(--row-hover); border-color: var(--rule-strong); }
+  .account-trigger-role { font-size: 12px; color: var(--ink-tertiary); }
+  .account-dropdown { position: absolute; top: calc(100% + 5px); right: 0; min-width: 210px; background: var(--sheet-surface); border: 1px solid var(--rule-frame); border-radius: var(--r-overlay); box-shadow: var(--menu-shadow); padding: 6px; z-index: 40; display: none; flex-direction: column; gap: 2px; }
+  .account-dropdown.open { display: flex; animation: menuIn 130ms var(--ease-out); }
+  @keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+  .account-dropdown-head { padding: 6px 8px 8px; border-bottom: 1px solid var(--rule-cell); margin-bottom: 4px; }
+  .account-dropdown-head strong { display: block; font-size: 13px; }
+  .account-dropdown-head span { font-size: 12px; color: var(--ink-tertiary); font-family: var(--font-code); }
+  .dropdown-item { width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink-primary); font-size: 13px; text-align: left; display: flex; align-items: center; justify-content: space-between; }
+  .dropdown-item:hover { background: var(--row-hover); }
+  .dropdown-item.danger { color: var(--signal-danger); }
+  .dropdown-item.danger:hover { background: var(--signal-danger-bg); }
+
+  .main { padding: 12px; display: flex; flex-direction: column; gap: 10px; max-width: 1460px; width: 100%; }
+
+  /* Top level segmented tabs */
+  .page-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .segments { display: inline-flex; background: var(--sheet-surface); border: 1px solid var(--rule-frame); border-radius: var(--r-control); padding: 2px; gap: 2px; }
+  .seg-btn { height: 30px; padding: 0 14px; border: 0; border-radius: 3px; background: transparent; color: var(--ink-secondary); font-size: 13.5px; font-weight: 500; transition: background 140ms var(--ease-out), color 140ms var(--ease-out); }
+  .seg-btn:hover:not([aria-selected="true"]) { background: var(--row-hover); color: var(--ink-primary); }
+  .seg-btn[aria-selected="true"] { background: var(--tab-crimson); color: var(--on-solid); font-weight: 600; }
+
+  /* Common controls */
+  .btn-primary { height: 32px; padding: 0 13px; border: 1px solid var(--action-cobalt); border-radius: var(--r-control); background: var(--action-cobalt); color: var(--on-solid); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: transform 110ms var(--ease-out), background 140ms ease; }
+  .btn-primary:hover:not(:disabled) { background: var(--action-cobalt-hover); }
+  .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled), .btn-danger:active:not(:disabled) { transform: scale(0.98); }
+  .btn-secondary { height: 32px; padding: 0 11px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--sheet-surface); color: var(--ink-primary); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .btn-secondary:hover:not(:disabled) { background: var(--row-hover); border-color: var(--rule-strong); }
+  .btn-danger { height: 32px; padding: 0 11px; border: 1px solid var(--signal-danger-frame); border-radius: var(--r-control); background: var(--signal-danger-bg); color: var(--signal-danger); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .btn-danger-solid { height: 32px; padding: 0 13px; border: 1px solid var(--tab-crimson); border-radius: var(--r-control); background: var(--tab-crimson); color: var(--on-solid); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .btn-danger-solid:hover:not(:disabled) { background: var(--tab-crimson-hover); }
+  .btn-sm { height: 28px; padding: 0 9px; font-size: 12.5px; }
+  .btn-link { border: 0; background: transparent; color: var(--action-cobalt); padding: 2px 5px; font-size: 13px; font-weight: 500; }
+  .btn-link:hover:not(:disabled) { text-decoration: underline; }
+  .btn-link.danger { color: var(--signal-danger); }
+
+  .input, .select { height: 32px; width: 100%; padding: 0 9px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--inset-control); font-size: 13.5px; }
+  .input:focus, .select:focus { border-color: var(--action-cobalt); outline: none; background: var(--sheet-surface); }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field-label { font-size: 12.5px; font-weight: 500; color: var(--ink-secondary); }
+  .required::after { content: " *"; color: var(--tab-crimson); }
+  .input-group { display: flex; gap: 6px; }
+  .input-group .input { flex: 1; font-family: var(--font-code); font-size: 13px; }
+
+  /* Badges */
+  .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-tag); font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .badge-admin { background: var(--tab-ink); color: var(--on-solid); }
+  .badge-internal { background: var(--action-cobalt-soft); color: var(--action-cobalt); border: 1px solid rgba(29, 86, 196, 0.24); }
+  .badge-warehouse { background: var(--signal-inbound-bg); color: var(--signal-inbound); border: 1px solid var(--signal-inbound-frame); }
+  .badge-factory { background: var(--signal-pending-bg); color: var(--signal-pending); border: 1px solid var(--signal-pending-frame); }
+  .badge-money { background: var(--signal-danger-bg); color: var(--signal-danger); border: 1px solid var(--signal-danger-frame); font-size: 11px; height: 18px; padding: 0 5px; }
+  .badge-stock { background: var(--signal-pending-bg); color: var(--signal-pending); border: 1px solid var(--signal-pending-frame); font-size: 11px; height: 18px; padding: 0 5px; }
+  .warn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tab-crimson); display: inline-block; margin-left: 5px; vertical-align: middle; }
+
+  /* Role workspace */
+  .role-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--sheet-surface); border: 1px solid var(--rule-frame); min-height: calc(100dvh - 118px); }
+  .role-sidebar { background: var(--header-tint); border-right: 1px solid var(--rule-frame); padding: 10px 8px; display: flex; flex-direction: column; gap: 9px; }
+  .role-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px; }
+  .role-sidebar-head h2 { margin: 0; font-size: 14px; font-weight: 650; }
+  .role-search { height: 29px; font-size: 12.5px; }
+  .role-group-label { margin: 3px 6px 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-tertiary); display: flex; align-items: center; justify-content: space-between; }
+  .role-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+  .role-btn { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 7px 8px; border: 1px solid transparent; border-radius: var(--r-control); background: transparent; text-align: left; }
+  .role-btn:hover:not([aria-current="true"]) { background: var(--row-hover); }
+  .role-btn[aria-current="true"] { background: var(--sheet-surface); border-color: var(--rule-frame); }
+  .role-btn-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .role-btn-meta { font-size: 11.5px; color: var(--ink-tertiary); }
+  .role-btn-sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+  /* Role editor */
+  .role-editor { display: flex; flex-direction: column; min-width: 0; }
+  .editor-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--rule-cell); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .editor-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .editor-title-row h2 { margin: 0; font-size: 15.5px; font-weight: 700; }
+  .editor-sub { margin: 3px 0 0; font-size: 12px; color: var(--ink-tertiary); }
+  .editor-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  .meta-form { padding: 12px 14px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 10px 14px; border-bottom: 1px solid var(--rule-cell); }
+  .type-row { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 2px; }
+  .type-picker { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .type-card { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--inset-control); font-size: 13px; font-weight: 500; }
+  .type-card[aria-pressed="true"] { border-color: var(--action-cobalt); background: var(--action-cobalt-soft); color: var(--action-cobalt); font-weight: 600; }
+  .type-card[disabled] { opacity: .68; }
+  .fence-banner { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--r-control); font-size: 12.5px; border: 1px solid var(--rule-frame); background: var(--header-tint); color: var(--ink-secondary); }
+  .fence-banner.external { border-color: var(--signal-pending-frame); background: var(--signal-pending-bg); color: var(--signal-pending); }
+
+  /* Sub tabs */
+  .sub-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--rule-frame); background: var(--header-tint); }
+  .sub-tab-list { display: flex; gap: 2px; }
+  .sub-tab { position: relative; height: 36px; padding: 0 14px; border: 0; background: transparent; color: var(--ink-secondary); font-size: 13.5px; font-weight: 500; }
+  .sub-tab:hover { color: var(--ink-primary); }
+  .sub-tab[aria-selected="true"] { background: var(--sheet-surface); color: var(--ink-primary); font-weight: 650; border-left: 1px solid var(--rule-frame); border-right: 1px solid var(--rule-frame); margin-bottom: -1px; padding-bottom: 1px; }
+  .sub-tab[aria-selected="true"]::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--tab-crimson); }
+  .tree-tools { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-tertiary); }
+
+  /* 3-column permission tree */
+  .tree-body { padding: 12px 14px 16px; flex: 1; }
+  .tree-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .tree-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .mod-card { border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
+  .mod-head { display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: var(--header-tint); border-bottom: 1px solid var(--rule-cell); user-select: none; }
+  .mod-card.collapsed .mod-head { border-bottom: 0; }
+  .collapse-btn { width: 20px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--ink-tertiary); display: grid; place-items: center; border-radius: 3px; }
+  .collapse-btn:hover { background: var(--row-hover); color: var(--ink-primary); }
+  .mod-title { font-size: 13.5px; font-weight: 650; flex: 1; cursor: pointer; }
+  .mod-count { font-size: 11.5px; color: var(--ink-tertiary); }
+
+  .perm-list { padding: 4px 0; }
+  .mod-card.collapsed .perm-list { display: none; }
+  .perm-subgroup { padding: 5px 10px 3px 28px; font-size: 11.5px; font-weight: 600; color: var(--ink-tertiary); border-top: 1px solid var(--rule-cell); margin-top: 3px; }
+  .perm-subgroup:first-child { border-top: 0; margin-top: 0; }
+  .perm-row { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 28px; min-height: 30px; cursor: pointer; font-size: 13px; }
+  .perm-row.child { padding-left: 44px; font-size: 12.5px; color: var(--ink-secondary); }
+  .perm-row:hover { background: var(--row-hover); }
+  .perm-row.checked { color: var(--ink-primary); }
+  .perm-row input[type="checkbox"], .mod-head input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--action-cobalt); margin: 0; flex-shrink: 0; cursor: pointer; }
+  .perm-name { flex: 1; min-width: 0; }
+
+  /* Role Data Scope panel (unified concrete selectors!) */
+  .scope-stack { display: flex; flex-direction: column; gap: 12px; }
+  .scope-card { border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
+  .scope-card-head { padding: 8px 12px; background: var(--header-tint); border-bottom: 1px solid var(--rule-cell); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .scope-card-head h3 { margin: 0; font-size: 13.5px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .scope-card-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .mode-switch { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .mode-btn { height: 28px; padding: 0 10px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--sheet-surface); font-size: 12.5px; font-weight: 500; color: var(--ink-secondary); }
+  .mode-btn[aria-pressed="true"] { border-color: var(--action-cobalt); background: var(--action-cobalt-soft); color: var(--action-cobalt); font-weight: 600; }
+  .market-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .market-box { border: 1px solid var(--rule-cell); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .market-box-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 650; color: var(--ink-secondary); }
+  .check-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .check-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .check-item { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid var(--rule-cell); border-radius: var(--r-control); cursor: pointer; font-size: 13px; }
+  .check-item:hover { background: var(--row-hover); }
+  .check-item input { accent-color: var(--action-cobalt); margin: 0; }
+  .inline-add { display: flex; gap: 6px; max-width: 420px; }
+  .inline-add .input { flex: 1; }
+  .fail-closed-alert { padding: 7px 10px; border: 1px solid var(--signal-danger-frame); background: var(--signal-danger-bg); color: var(--signal-danger); font-size: 12.5px; border-radius: var(--r-control); }
+  .scope-empty { padding: 24px 16px; text-align: center; border: 1px dashed var(--rule-frame); color: var(--ink-tertiary); font-size: 13px; }
+  .scope-note { margin: 0; font-size: 12.5px; color: var(--ink-secondary); line-height: 1.5; }
+
+  /* Sticky editor footer */
+  .editor-foot { position: sticky; bottom: 0; z-index: 5; margin-top: auto; padding: 9px 14px; border-top: 1px solid var(--rule-frame); background: var(--sheet-surface); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .status-msg { font-size: 12.5px; color: var(--ink-tertiary); }
+  .status-msg.ok { color: var(--signal-inbound); font-weight: 500; }
+  .status-msg.dirty { color: var(--signal-pending); font-weight: 500; }
+
+  /* Accounts panel */
+  .panel { background: var(--sheet-surface); border: 1px solid var(--rule-frame); }
+  .panel-head { padding: 10px 12px; border-bottom: 1px solid var(--rule-cell); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .panel-head h2 { margin: 0; font-size: 14.5px; font-weight: 650; }
+  .toolbar { padding: 9px 12px; border-bottom: 1px solid var(--rule-frame); background: var(--header-tint); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar .input { width: 220px; }
+  .toolbar .select { width: 190px; }
+  .toolbar-count { margin-left: auto; font-size: 12px; color: var(--ink-tertiary); }
+  .page-notice { margin: 10px 12px 0; padding: 8px 11px; border-radius: var(--r-control); font-size: 13px; border: 1px solid var(--signal-inbound-frame); background: var(--signal-inbound-bg); color: var(--signal-inbound); display: flex; align-items: center; justify-content: space-between; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid var(--rule-cell); text-align: left; font-size: 13.5px; vertical-align: middle; }
+  thead th { background: var(--header-tint); font-size: 12px; font-weight: 600; color: var(--ink-secondary); white-space: nowrap; }
+  tbody tr:hover { background: var(--row-hover); }
+  .acc-name { font-weight: 600; display: block; }
+  .acc-phone { font-size: 12px; color: var(--ink-tertiary); font-family: var(--font-code); }
+  .scope-summary { display: flex; flex-wrap: wrap; gap: 4px; }
+  .scope-chip { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: var(--r-tag); font-size: 12px; background: var(--header-tint); border: 1px solid var(--rule-frame); color: var(--ink-secondary); }
+  .scope-chip.warn { background: var(--signal-danger-bg); border-color: var(--signal-danger-frame); color: var(--signal-danger); }
+
+  /* ICEOS System Dialogs */
+  .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(16, 19, 23, 0.48); display: none; place-items: center; padding: 16px; }
+  .modal-backdrop.open { display: grid; }
+  .modal-backdrop.top-layer { z-index: 70; }
+  .modal { width: min(680px, 100%); max-height: 88dvh; background: var(--sheet-surface); border: 1px solid var(--rule-frame); border-radius: var(--r-overlay); box-shadow: var(--overlay-shadow); display: flex; flex-direction: column; overflow: hidden; animation: modalIn 150ms var(--ease-out); }
+  .modal.compact { width: min(440px, 100%); }
+  @keyframes modalIn { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+  .modal-head { padding: 11px 16px; border-bottom: 1px solid var(--rule-frame); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .modal-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .modal-tabs { padding: 8px 16px 0; border-bottom: 1px solid var(--rule-frame); background: var(--header-tint); display: flex; gap: 4px; }
+  .modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  #modalBasicPanel, #modalPasswordPanel { display: flex; flex-direction: column; gap: 12px; }
+  .modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .modal-foot { padding: 10px 16px; border-top: 1px solid var(--rule-frame); background: var(--header-tint); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .modal-foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .dialog-error { padding: 7px 10px; border: 1px solid var(--signal-danger-frame); background: var(--signal-danger-bg); color: var(--signal-danger); border-radius: var(--r-control); font-size: 12.5px; }
+  .dialog-ok { padding: 7px 10px; border: 1px solid var(--signal-inbound-frame); background: var(--signal-inbound-bg); color: var(--signal-inbound); border-radius: var(--r-control); font-size: 12.5px; }
+  .confirm-text { margin: 0; font-size: 13.5px; color: var(--ink-primary); line-height: 1.55; }
+  .confirm-detail { margin: 0; font-size: 12.5px; color: var(--ink-secondary); line-height: 1.5; background: var(--header-tint); border: 1px solid var(--rule-cell); padding: 8px 10px; border-radius: var(--r-control); }
+
+  /* Collapsible Tree + Scope Preview inside Account Dialog */
+  .tree-preview { border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
+  .tree-preview-toggle { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 0; background: var(--header-tint); text-align: left; font-size: 13px; flex-wrap: wrap; }
+  .tree-preview-toggle:hover { background: var(--row-hover); }
+  .tree-preview-caret { width: 14px; color: var(--ink-tertiary); flex-shrink: 0; text-align: center; }
+  .tree-preview-title { font-weight: 600; color: var(--ink-primary); }
+  .tree-preview-stats { font-size: 12px; color: var(--ink-secondary); margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .tree-preview-body { padding: 10px 12px; border-top: 1px solid var(--rule-cell); display: flex; flex-direction: column; gap: 10px; }
+  .preview-scope-bar { padding: 7px 9px; background: var(--header-tint); border: 1px solid var(--rule-cell); font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .preview-tree-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .preview-mod-name { font-size: 12.5px; font-weight: 650; color: var(--ink-primary); margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+  .preview-mod-list { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 1px solid var(--rule-frame); display: flex; flex-direction: column; gap: 3px; }
+  .preview-mod-list li { font-size: 12px; color: var(--ink-secondary); display: flex; align-items: center; gap: 5px; }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 1180px) {
+    .tree-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    .nav-rail { display: none; }
+    .role-shell { grid-template-columns: 1fr; }
+    .role-sidebar { border-right: 0; border-bottom: 1px solid var(--rule-frame); }
+    .tree-columns, .meta-form, .modal-grid, .market-groups, .check-grid, .check-grid.cols-2, .preview-tree-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- ICEOS 左侧导航壳（底栏干净清爽，不放改密） -->
+  <aside class="nav-rail" aria-label="主导航">
+    <div class="brand"><span class="brand-mark">I</span><span>ICEOS</span></div>
+    <nav class="nav-scroll">
+      <section class="nav-section">
+        <h2>运营</h2>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>经营总览</button>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>商品库存</button>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>物流在途</button>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>ICE 商品库</button>
+      </section>
+      <section class="nav-section">
+        <h2>国内供应链</h2>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>采购下单</button>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>国内发货</button>
+      </section>
+      <section class="nav-section">
+        <h2>系统</h2>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>操作记录</button>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>数据同步</button>
+        <button type="button" class="nav-item" disabled><span class="nav-dot"></span>接口管理</button>
+        <button type="button" class="nav-item" aria-current="page"><span class="nav-dot"></span>权限设置</button>
+      </section>
+    </nav>
+    <div class="rail-foot">
+      <button type="button" class="rail-btn" id="themeToggle">深色模式</button>
+    </div>
+  </aside>
+
+  <!-- 主工作区 -->
+  <div class="workspace">
+    <header class="topbar">
+      <h1 class="topbar-title">
+        <span id="topbarLabel">权限设置 · 角色管理</span>
+        <span class="demo-pill">交互原型 · 虚构数据</span>
+      </h1>
+      <div class="topbar-right">
+        <span class="topbar-meta" id="summaryCounters"></span>
+        <!-- 右上角账号下拉菜单（修改密码 + 退出登录） -->
+        <div class="account-menu-wrap" id="accountMenuWrap">
+          <button type="button" class="account-trigger" id="accountMenuBtn" aria-expanded="false" aria-haspopup="menu">
+            <span>主管理员</span>
+            <span class="account-trigger-role">系统管理员</span>
+            <span style="font-size:11px;color:var(--ink-tertiary)">▾</span>
+          </button>
+          <div class="account-dropdown" id="accountDropdown" role="menu">
+            <div class="account-dropdown-head">
+              <strong>主管理员（示例）</strong>
+              <span>13800000000 · 系统管理员</span>
+            </div>
+            <button type="button" class="dropdown-item" role="menuitem" id="menuChangePwdBtn">修改密码</button>
+            <button type="button" class="dropdown-item danger" role="menuitem" id="menuLogoutBtn">退出登录</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="page-bar">
+        <div class="segments" role="tablist" aria-label="权限设置页签">
+          <button type="button" class="seg-btn" role="tab" id="viewTabRoles" aria-selected="true">角色管理</button>
+          <button type="button" class="seg-btn" role="tab" id="viewTabAccounts" aria-selected="false">账号管理</button>
+        </div>
+      </div>
+
+      <!-- 视图 1：角色管理（统一管理功能权限 + 具体数据范围） -->
+      <section id="rolesView" class="role-shell">
+        <aside class="role-sidebar" aria-label="角色列表">
+          <div class="role-sidebar-head">
+            <h2>角色列表</h2>
+            <button type="button" class="btn-secondary btn-sm" id="createRoleBtn">+ 新增角色</button>
+          </div>
+          <input class="input role-search" id="roleSearchInput" placeholder="搜索角色名称" />
+          <div>
+            <div class="role-group-label"><span>公司内部</span><span id="internalRoleCount">0</span></div>
+            <ul class="role-list" id="internalRoleList"></ul>
+          </div>
+          <div>
+            <div class="role-group-label"><span>外部合作方</span><span id="externalRoleCount">0</span></div>
+            <ul class="role-list" id="externalRoleList"></ul>
+          </div>
+        </aside>
+
+        <form class="role-editor" id="roleForm">
+          <header class="editor-head">
+            <div>
+              <div class="editor-title-row">
+                <h2 id="editorTitle">负责人</h2>
+                <span id="editorTypeBadge" class="badge badge-internal">公司内部</span>
+              </div>
+              <p class="editor-sub" id="editorSub"></p>
+            </div>
+            <div class="editor-actions">
+              <button type="button" class="btn-secondary btn-sm" id="cloneRoleBtn">复制角色</button>
+              <button type="button" class="btn-secondary btn-sm" id="jumpAccountsBtn">查看账号</button>
+              <button type="button" class="btn-danger btn-sm" id="deleteRoleBtn">删除角色</button>
+            </div>
+          </header>
+
+          <div class="meta-form">
+            <label class="field">
+              <span class="field-label required">角色名称</span>
+              <input class="input" id="roleNameInput" maxlength="20" placeholder="例如：泰国运营 / 美研厂" />
+            </label>
+            <label class="field">
+              <span class="field-label">角色说明</span>
+              <input class="input" id="roleDescInput" maxlength="200" placeholder="写清这个角色负责什么" />
+            </label>
+            <div class="type-row">
+              <div class="field">
+                <span class="field-label required">角色主体类型</span>
+                <div class="type-picker" role="group" aria-label="角色主体类型" id="roleTypePicker">
+                  <button type="button" class="type-card" data-role-type="internal">公司内部</button>
+                  <button type="button" class="type-card" data-role-type="domestic_warehouse">外部·国内仓</button>
+                  <button type="button" class="type-card" data-role-type="factory">外部·源头工厂</button>
+                </div>
+              </div>
+              <div id="fenceBanner" class="fence-banner"></div>
+            </div>
+          </div>
+
+          <div class="sub-tabs">
+            <div class="sub-tab-list" role="tablist">
+              <button type="button" class="sub-tab" role="tab" id="subTabPerms" aria-selected="true">功能权限</button>
+              <button type="button" class="sub-tab" role="tab" id="subTabScope" aria-selected="false">数据范围<span id="scopeWarnDot" class="warn-dot hidden"></span></button>
+            </div>
+            <div class="tree-tools" id="treeTools">
+              <span id="permSelectedCounter">已选 0 项</span>
+              <button type="button" class="btn-link" id="toggleAllCollapseBtn">全部折叠</button>
+            </div>
+          </div>
+
+          <div class="tree-body" id="permsPanel">
+            <div class="tree-columns" id="permTreeGrid"></div>
+          </div>
+
+          <div class="tree-body hidden" id="scopePanel">
+            <div class="scope-stack" id="roleScopeStack"></div>
+          </div>
+
+          <footer class="editor-foot">
+            <span class="status-msg" id="editorStatus"></span>
+            <div class="editor-actions">
+              <button type="button" class="btn-secondary" id="resetRoleBtn">还原修改</button>
+              <button type="submit" class="btn-primary" id="saveRoleBtn">保存权限</button>
+            </div>
+          </footer>
+        </form>
+      </section>
+
+      <!-- 视图 2：账号管理（极简：无数据范围页签、无停用，只管人 + 角色 + 密码 + 删除） -->
+      <section id="accountsView" class="panel hidden">
+        <div class="panel-head">
+          <h2>账号列表</h2>
+          <button type="button" class="btn-primary" id="createAccountBtn">+ 新增账号</button>
+        </div>
+        <div class="toolbar">
+          <input class="input" id="accountSearch" placeholder="搜索姓名 / 手机号" />
+          <select class="select" id="accountRoleFilter"></select>
+          <span class="toolbar-count" id="accountCountLabel">共 0 个账号</span>
+        </div>
+        <div id="accountPageNotice" class="page-notice hidden">
+          <span id="accountPageNoticeText"></span>
+          <button type="button" class="btn-link" id="dismissAccountNotice">关闭</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>姓名 / 手机号</th>
+                <th>角色与主体</th>
+                <th>生效数据范围（随角色）</th>
+                <th>敏感权限</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="accountTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- 系统弹窗 1：新增 / 编辑账号（彻底去掉数据范围页签） -->
+<div class="modal-backdrop" id="accountModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <header class="modal-head">
+      <h3 id="modalTitle">新增账号</h3>
+      <button type="button" class="btn-secondary btn-sm" id="closeModalBtn">关闭</button>
+    </header>
+    <div class="modal-tabs" id="accountModalTabs">
+      <button type="button" class="sub-tab" id="modalTabBasic" aria-selected="true">账号与角色</button>
+      <button type="button" class="sub-tab" id="modalTabPassword" aria-selected="false">重置密码</button>
+    </div>
+    <div class="modal-body">
+      <div id="accountModalFeedback" class="hidden"></div>
+
+      <div id="modalBasicPanel">
+        <div class="modal-grid">
+          <label class="field">
+            <span class="field-label required">姓名</span>
+            <input class="input" id="accNameInput" maxlength="60" placeholder="例如：张工（美研厂）" />
+          </label>
+          <label class="field">
+            <span class="field-label required">手机号</span>
+            <input class="input" id="accPhoneInput" maxlength="11" placeholder="11 位大陆手机号" />
+          </label>
+          <label class="field" id="accInitPwdField">
+            <span class="field-label required">初始密码（至少 8 位）</span>
+            <div class="input-group">
+              <input class="input" id="accInitPwdInput" type="text" placeholder="设置初始登录密码" autocomplete="new-password" />
+              <button type="button" class="btn-secondary btn-sm" id="genInitPwdBtn">随机生成</button>
+            </div>
+          </label>
+          <label class="field">
+            <span class="field-label required">分配角色</span>
+            <select class="select" id="accRoleSelect"></select>
+          </label>
+        </div>
+
+        <!-- 默认收缩的树状权限 + 生效范围预览 -->
+        <div class="tree-preview" id="accRolePreview"></div>
+      </div>
+
+      <div id="modalPasswordPanel" class="hidden">
+        <label class="field">
+          <span class="field-label required">新密码（至少 8 位）</span>
+          <div class="input-group">
+            <input class="input" id="resetPwdInput" type="text" placeholder="输入或随机生成新密码" autocomplete="new-password" />
+            <button type="button" class="btn-secondary btn-sm" id="genResetPwdBtn">随机生成</button>
+          </div>
+        </label>
+        <p class="scope-note">重置后立即生效，请将新密码线下告知本人；本人登录后可在右上角账号菜单自行修改密码。</p>
+      </div>
+    </div>
+    <footer class="modal-foot">
+      <span class="status-msg" id="modalFootHint"></span>
+      <div class="modal-foot-actions">
+        <button type="button" class="btn-secondary" id="cancelModalBtn">取消</button>
+        <button type="button" class="btn-primary" id="saveAccountBtn">创建账号</button>
+        <button type="button" class="btn-primary hidden" id="submitResetPwdBtn">重置密码</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- 系统弹窗 2：本人修改密码（从右上角账号下拉菜单打开） -->
+<div class="modal-backdrop" id="selfPwdBackdrop" role="dialog" aria-modal="true" aria-labelledby="selfPwdTitle">
+  <div class="modal compact">
+    <header class="modal-head">
+      <h3 id="selfPwdTitle">修改当前账号密码</h3>
+      <button type="button" class="btn-secondary btn-sm" id="closeSelfPwdBtn">关闭</button>
+    </header>
+    <form id="selfPwdForm">
+      <div class="modal-body">
+        <div id="selfPwdFeedback" class="hidden"></div>
+        <label class="field">
+          <span class="field-label required">当前原密码</span>
+          <input class="input" id="oldPwdInput" type="password" placeholder="输入当前登录密码" autocomplete="current-password" />
+        </label>
+        <label class="field">
+          <span class="field-label required">新密码（至少 8 位）</span>
+          <input class="input" id="newPwdInput" type="password" placeholder="设置新密码" autocomplete="new-password" />
+        </label>
+        <label class="field">
+          <span class="field-label required">确认新密码</span>
+          <input class="input" id="confirmPwdInput" type="password" placeholder="再次输入新密码" autocomplete="new-password" />
+        </label>
+      </div>
+      <footer class="modal-foot">
+        <div class="modal-foot-actions">
+          <button type="button" class="btn-secondary" id="cancelSelfPwdBtn">取消</button>
+          <button type="submit" class="btn-primary">确认修改</button>
+        </div>
+      </footer>
+    </form>
+  </div>
+</div>
+
+<!-- 系统弹窗 3：统一确认弹窗（全程零原生 confirm/alert） -->
+<div class="modal-backdrop top-layer" id="confirmBackdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal compact">
+    <header class="modal-head">
+      <h3 id="confirmTitle">确认操作</h3>
+    </header>
+    <div class="modal-body">
+      <p class="confirm-text" id="confirmMessage"></p>
+      <p class="confirm-detail hidden" id="confirmDetail"></p>
+    </div>
+    <footer class="modal-foot">
+      <div class="modal-foot-actions">
+        <button type="button" class="btn-secondary" id="confirmCancelBtn">取消</button>
+        <button type="button" class="btn-primary" id="confirmOkBtn">确定</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<script>
+// ========== 24 项固定权限码目录（与 spec.md 100% 一致；库存严格仅限内部） ==========
+const ROLE_TYPES = {
+  internal: { label: '公司内部', badge: 'badge-internal', fence: '内部角色可自由组合业务版块与数据范围；金额与库存带敏感标识，系统管理归系统管理员。' },
+  domestic_warehouse: { label: '外部·国内仓', badge: 'badge-warehouse', fence: '外部硬隔离：仅开放国内发货与商品基础规格，禁止查看库存、金额及内部数据；未绑国内仓返回 0 条。' },
+  factory: { label: '外部·源头工厂', badge: 'badge-factory', fence: '外部硬隔离：仅开放本厂采购单（单价可独立开关）与本厂商品基础规格，禁止查看库存与成本；未绑工厂返回 0 条。' },
+};
+
+const MODULES = [
+  {
+    id: 'overview', col: 0, title: '经营总览',
+    items: [
+      { code: 'overview.view', label: '查看经营总览', requires: null, sensitive: null, types: ['internal'] },
+    ],
+  },
+  {
+    id: 'catalog', col: 0, title: 'ICE 商品库',
+    items: [
+      { code: 'catalog.view', label: '查看商品基础资料', requires: null, sensitive: null, types: ['internal', 'domestic_warehouse', 'factory'] },
+      { code: 'catalog.view_cost', label: '查看商品成本价', requires: 'catalog.view', sensitive: 'money', types: ['internal'] },
+      { code: 'catalog.edit', label: '维护商品资料（编辑与采用新品）', requires: 'catalog.view', sensitive: null, types: ['internal'] },
+    ],
+  },
+  {
+    id: 'procurement', col: 0, title: '采购下单',
+    items: [
+      { code: 'procurement.view', label: '查看采购单', requires: null, sensitive: null, types: ['internal', 'factory'] },
+      { code: 'procurement.create', label: '新建采购单', requires: 'procurement.view', sensitive: null, types: ['internal'] },
+      { code: 'procurement.fill_date', label: '填写预计交期', requires: 'procurement.view', sensitive: null, types: ['internal', 'factory'] },
+      { code: 'procurement.invoice', label: '维护开票状态', requires: 'procurement.view', sensitive: null, types: ['internal'] },
+      { code: 'procurement.view_price', label: '查看采购单价', requires: 'procurement.view', sensitive: 'money', types: ['internal', 'factory'] },
+    ],
+  },
+  {
+    id: 'inventory', col: 1, title: '商品库存',
+    items: [
+      { code: 'inventory.domestic.view', label: '国内库存·查看与历史快照', subgroup: '国内库存', requires: null, sensitive: 'stock', types: ['internal'] },
+      { code: 'inventory.domestic.value', label: '国内库存·查看货值', requires: 'inventory.domestic.view', sensitive: 'money', types: ['internal'] },
+      { code: 'inventory.overseas.view', label: '海外库存·查看与历史快照', subgroup: '海外库存', requires: null, sensitive: 'stock', types: ['internal'] },
+      { code: 'inventory.overseas.value', label: '海外库存·查看货值', requires: 'inventory.overseas.view', sensitive: 'money', types: ['internal'] },
+      { code: 'inventory.overseas.suggest_mapping', label: '提交 SKU 对应建议', requires: 'inventory.overseas.view', sensitive: null, types: ['internal'] },
+      { code: 'inventory.overseas.confirm_mapping', label: '确认 SKU 对应', requires: 'inventory.overseas.view', sensitive: null, types: ['internal'] },
+    ],
+  },
+  {
+    id: 'dispatch', col: 2, title: '国内发货',
+    items: [
+      { code: 'dispatch.view', label: '查看发货单与历史', requires: null, sensitive: null, types: ['internal', 'domestic_warehouse'] },
+      { code: 'dispatch.manage', label: '建单、修改、下发与维护路线', requires: 'dispatch.view', sensitive: null, types: ['internal'] },
+      { code: 'dispatch.warehouse_work', label: '仓库作业（确认版本/填出库/传送货单）', requires: 'dispatch.view', sensitive: null, types: ['internal', 'domestic_warehouse'] },
+      { code: 'dispatch.confirm_outbound', label: '确认出库同步在途与补录运单号', requires: 'dispatch.view', sensitive: null, types: ['internal'] },
+    ],
+  },
+  {
+    id: 'shipment', col: 2, title: '物流在途',
+    items: [
+      { code: 'shipment.view', label: '查看在途货票', requires: null, sensitive: null, types: ['internal'] },
+      { code: 'shipment.view_value', label: '查看在途单价与货值', requires: 'shipment.view', sensitive: 'money', types: ['internal'] },
+      { code: 'shipment.edit', label: '编辑货票资料、关联商品与合票', requires: 'shipment.view', sensitive: null, types: ['internal'] },
+    ],
+  },
+  {
+    id: 'system_read', col: 2, title: '记录与同步',
+    items: [
+      { code: 'operations.view_self', label: '查看本人操作记录', requires: null, sensitive: null, types: ['internal'] },
+      { code: 'sync.view', label: '查看数据同步状态', requires: null, sensitive: null, types: ['internal'] },
+    ],
+  },
+];
+
+const ALL_ITEMS = MODULES.flatMap(m => m.items);
+const ITEM_MAP = Object.fromEntries(ALL_ITEMS.map(i => [i.code, i]));
+
+// ========== 虚构演示目录与数据 ==========
+const OVERSEAS_WAREHOUSES = [
+  { id: 'w-th-1', market: '泰国', name: '龙仔厝一号仓' },
+  { id: 'w-th-2', market: '泰国', name: '曼谷南仓' },
+  { id: 'w-vn-1', market: '越南', name: '胡志明一仓' },
+  { id: 'w-ph-1', market: '菲律宾', name: '马尼拉北仓' },
+  { id: 'w-my-1', market: '马来西亚', name: '吉隆坡仓' },
+];
+const LOGISTICS_MARKETS = ['泰国', '越南', '菲律宾', '马来西亚', '印尼'];
+let DOMESTIC_WAREHOUSES = [
+  { code: 'xinlan', name: '广州昕兰仓' },
+  { code: 'dongguan_2', name: '东莞二号仓（演示）' },
+];
+let FACTORIES = ['广州美研日化厂（虚构）', '佛山精工包材厂（虚构）', '义乌鑫达塑业（虚构）'];
+
+let roles = [
+  {
+    id: 'r-lead', preset: 'lead', name: '负责人', desc: '全站业务负责人，看全部海外仓与市场、可看金额与确认出库。',
+    roleType: 'internal', overseasScope: 'all', logisticsScope: 'all', procurementScope: 'all', dispatchScope: 'all',
+    warehouseIds: [], markets: [], domesticWh: [], factories: [],
+    permissions: [
+      'overview.view', 'catalog.view', 'catalog.view_cost', 'catalog.edit',
+      'procurement.view', 'procurement.create', 'procurement.fill_date', 'procurement.view_price',
+      'inventory.domestic.view', 'inventory.domestic.value',
+      'inventory.overseas.view', 'inventory.overseas.value', 'inventory.overseas.confirm_mapping',
+      'dispatch.view', 'dispatch.manage', 'dispatch.confirm_outbound',
+      'shipment.view', 'shipment.view_value', 'shipment.edit',
+      'operations.view_self', 'sync.view',
+    ],
+  },
+  {
+    id: 'r-vn-ops', preset: null, name: '越南运营', desc: '负责越南仓与越南物流在途跟进，不看成本与货值。',
+    roleType: 'internal', overseasScope: 'assigned', logisticsScope: 'assigned', procurementScope: 'assigned', dispatchScope: 'all',
+    warehouseIds: ['w-vn-1'], markets: ['越南'], domesticWh: [], factories: [],
+    permissions: [
+      'overview.view', 'catalog.view', 'inventory.domestic.view',
+      'inventory.overseas.view', 'inventory.overseas.suggest_mapping',
+      'dispatch.view', 'dispatch.manage', 'shipment.view', 'operations.view_self',
+    ],
+  },
+  {
+    id: 'r-buyer', preset: 'buyer', name: '采购负责人', desc: '跟进指派给自己的采购单并回填交期。',
+    roleType: 'internal', overseasScope: 'all', logisticsScope: 'assigned', procurementScope: 'assigned', dispatchScope: 'all',
+    warehouseIds: [], markets: [], domesticWh: [], factories: [],
+    permissions: ['overview.view', 'catalog.view', 'inventory.domestic.view', 'inventory.overseas.view', 'procurement.view', 'procurement.fill_date', 'procurement.view_price'],
+  },
+  {
+    id: 'r-finance', preset: 'finance', name: '财务', desc: '维护全部采购单开票状态与核对采购单价（不涉库存与物流）。',
+    roleType: 'internal', overseasScope: 'assigned', logisticsScope: 'assigned', procurementScope: 'all', dispatchScope: 'all',
+    warehouseIds: [], markets: [], domesticWh: [], factories: [],
+    permissions: ['overview.view', 'procurement.view', 'procurement.invoice', 'procurement.view_price'],
+  },
+  {
+    id: 'r-wh-xinlan', preset: 'domestic_warehouse', name: '广州昕兰仓', desc: '仅看下发到广州昕兰仓的发货单与商品基础规格，不可看库存与金额。',
+    roleType: 'domestic_warehouse', overseasScope: 'assigned', logisticsScope: 'assigned', procurementScope: 'assigned', dispatchScope: 'warehouse',
+    warehouseIds: [], markets: [], domesticWh: ['xinlan'], factories: [],
+    permissions: ['dispatch.view', 'dispatch.warehouse_work', 'catalog.view'],
+  },
+  {
+    id: 'r-fac-meiyan', preset: 'factory', name: '源头工厂 · 美研厂', desc: '仅看美研厂采购单与商品基础规格，不可看库存，采购单价默认关闭。',
+    roleType: 'factory', overseasScope: 'assigned', logisticsScope: 'assigned', procurementScope: 'factory', dispatchScope: 'warehouse',
+    warehouseIds: [], markets: [], domesticWh: [], factories: ['广州美研日化厂（虚构）'],
+    permissions: ['procurement.view', 'procurement.fill_date', 'catalog.view'],
+  },
+  {
+    id: 'r-fac-empty', preset: null, name: '待绑工厂示例', desc: '演示未绑定具体工厂时的零数据提醒。',
+    roleType: 'factory', overseasScope: 'assigned', logisticsScope: 'assigned', procurementScope: 'factory', dispatchScope: 'warehouse',
+    warehouseIds: [], markets: [], domesticWh: [], factories: [],
+    permissions: ['procurement.view', 'procurement.fill_date', 'catalog.view'],
+  },
+];
+
+let accounts = [
+  { id: 'a-0', name: '主管理员（示例）', phone: '13800000000', roleId: 'admin', isSystemAdmin: true, hasHistory: true },
+  { id: 'a-1', name: '林主管（示例）', phone: '13800000001', roleId: 'r-lead', isSystemAdmin: false, hasHistory: true },
+  { id: 'a-2', name: '陈运营（示例）', phone: '13800000002', roleId: 'r-vn-ops', isSystemAdmin: false, hasHistory: true },
+  { id: 'a-3', name: '明新（示例）', phone: '13800000003', roleId: 'r-buyer', isSystemAdmin: false, hasHistory: true },
+  { id: 'a-4', name: '王财务（示例）', phone: '13800000004', roleId: 'r-finance', isSystemAdmin: false, hasHistory: true },
+  { id: 'a-5', name: '昕兰仓作业员（示例）', phone: '13800000005', roleId: 'r-wh-xinlan', isSystemAdmin: false, hasHistory: true },
+  { id: 'a-6', name: '美研厂跟单（示例）', phone: '13800000006', roleId: 'r-fac-meiyan', isSystemAdmin: false, hasHistory: true },
+  { id: 'a-7', name: '测试新建号（无历史）', phone: '13800000007', roleId: 'r-fac-empty', isSystemAdmin: false, hasHistory: false },
+];
+
+// ========== 状态 ==========
+let currentView = 'roles';
+let selectedRoleId = roles[0].id;
+let creatingRole = false;
+let roleDraft = null;
+let currentSubTab = 'perms';
+let collapsedMods = new Set();
+let editorNotice = '';
+let editingAccountId = null;
+let accountDraft = null;
+let modalTab = 'basic';
+let previewExpanded = false;
+let confirmCallback = null;
+
+const $ = (id) => document.getElementById(id);
+const roleAccountCount = (roleId) => accounts.filter(a => a.roleId === roleId).length;
+const getRole = (id) => roles.find(r => r.id === id);
+
+function genPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 10; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function showConfirm({ title, message, detail = '', okText = '确定', danger = false, onConfirm }) {
+  $('confirmTitle').textContent = title;
+  $('confirmMessage').textContent = message;
+  const det = $('confirmDetail');
+  det.textContent = detail;
+  det.classList.toggle('hidden', !detail);
+  const okBtn = $('confirmOkBtn');
+  okBtn.textContent = okText;
+  okBtn.className = danger ? 'btn-danger-solid' : 'btn-primary';
+  confirmCallback = onConfirm;
+  $('confirmBackdrop').classList.add('open');
+  okBtn.focus();
+}
+function closeConfirm() { $('confirmBackdrop').classList.remove('open'); confirmCallback = null; }
+
+function cloneRole(r) {
+  return {
+    id: r.id, preset: r.preset || null, name: r.name, desc: r.desc || '', roleType: r.roleType,
+    overseasScope: r.overseasScope || 'assigned', logisticsScope: r.logisticsScope || 'assigned',
+    procurementScope: r.procurementScope || 'assigned', dispatchScope: r.dispatchScope || 'all',
+    warehouseIds: [...(r.warehouseIds || [])], markets: [...(r.markets || [])],
+    domesticWh: [...(r.domesticWh || [])], factories: [...(r.factories || [])],
+    permissions: [...r.permissions],
+  };
+}
+
+function emptyRoleDraft() {
+  return {
+    id: null, preset: null, name: '', desc: '', roleType: 'internal',
+    overseasScope: 'assigned', logisticsScope: 'assigned', procurementScope: 'assigned', dispatchScope: 'all',
+    warehouseIds: [], markets: [], domesticWh: [], factories: [],
+    permissions: ['overview.view'],
+  };
+}
+
+function allowedItemsFor(roleType) { return ALL_ITEMS.filter(i => i.types.includes(roleType)); }
+
+function sanitizeDraftForType(draft, nextType) {
+  const allowed = new Set(allowedItemsFor(nextType).map(i => i.code));
+  draft.roleType = nextType;
+  draft.permissions = draft.permissions.filter(c => allowed.has(c));
+  if (nextType === 'domestic_warehouse') {
+    draft.overseasScope = 'assigned'; draft.logisticsScope = 'assigned'; draft.warehouseIds = []; draft.markets = []; draft.factories = [];
+    draft.dispatchScope = 'warehouse';
+    if (draft.permissions.length === 0) draft.permissions = ['dispatch.view', 'dispatch.warehouse_work'];
+  } else if (nextType === 'factory') {
+    draft.overseasScope = 'assigned'; draft.logisticsScope = 'assigned'; draft.warehouseIds = []; draft.markets = []; draft.domesticWh = [];
+    draft.procurementScope = 'factory';
+    if (draft.permissions.length === 0) draft.permissions = ['procurement.view', 'procurement.fill_date', 'catalog.view'];
+  } else {
+    draft.factories = [];
+    if (draft.procurementScope === 'factory') draft.procurementScope = 'assigned';
+  }
+}
+
+function arrEq(a, b) { return [...(a || [])].sort().join('\0') === [...(b || [])].sort().join('\0'); }
+function isDirty() {
+  if (creatingRole) return true;
+  const o = getRole(selectedRoleId);
+  if (!o || !roleDraft) return false;
+  return o.name !== roleDraft.name || (o.desc || '') !== roleDraft.desc || o.roleType !== roleDraft.roleType
+    || o.overseasScope !== roleDraft.overseasScope || o.logisticsScope !== roleDraft.logisticsScope
+    || o.procurementScope !== roleDraft.procurementScope || o.dispatchScope !== roleDraft.dispatchScope
+    || !arrEq(o.permissions, roleDraft.permissions) || !arrEq(o.warehouseIds, roleDraft.warehouseIds)
+    || !arrEq(o.markets, roleDraft.markets) || !arrEq(o.domesticWh, roleDraft.domesticWh)
+    || !arrEq(o.factories, roleDraft.factories);
+}
+
+function guardRoleLeave(action) {
+  if (!isDirty()) { action(); return; }
+  showConfirm({
+    title: '放弃未保存的修改？',
+    message: creatingRole ? '当前正在新增角色，离开后已填写的内容不会保存。' : `角色「${roleDraft.name || '未命名'}」有未保存的修改，确定放弃？`,
+    okText: '放弃修改', danger: true, onConfirm: action,
+  });
+}
+
+function roleHasScopeWarning(r) {
+  const has = (c) => r.permissions.includes(c);
+  if (r.roleType === 'internal') {
+    if (has('inventory.overseas.view') && r.overseasScope === 'assigned' && r.warehouseIds.length === 0) return true;
+    if (has('shipment.view') && r.logisticsScope === 'assigned' && r.markets.length === 0) return true;
+    if (has('dispatch.view') && r.dispatchScope === 'warehouse' && r.domesticWh.length === 0) return true;
+  } else if (r.roleType === 'domestic_warehouse') {
+    if (r.domesticWh.length === 0) return true;
+  } else if (r.roleType === 'factory') {
+    if (r.factories.length === 0) return true;
+  }
+  return false;
+}
+
+function roleScopeChips(r) {
+  const has = (c) => r.permissions.includes(c);
+  const chips = [];
+  if (r.roleType === 'internal') {
+    if (has('inventory.overseas.view')) {
+      chips.push(r.overseasScope === 'all'
+        ? { text: '全部海外仓', warn: false }
+        : r.warehouseIds.length ? { text: `海外仓 ${r.warehouseIds.length}`, warn: false } : { text: '未选海外仓（0）', warn: true });
+    }
+    if (has('shipment.view')) {
+      chips.push(r.logisticsScope === 'all'
+        ? { text: '全部物流市场', warn: false }
+        : r.markets.length ? { text: `${r.markets.join('、')}物流`, warn: false } : { text: '未选物流市场（0）', warn: true });
+    }
+    if (has('procurement.view')) {
+      chips.push({ text: r.procurementScope === 'all' ? '全部采购单' : '本人采购单', warn: false });
+    }
+    if (has('dispatch.view')) {
+      chips.push(r.dispatchScope === 'all'
+        ? { text: '全部国内发货', warn: false }
+        : r.domesticWh.length ? { text: `国内仓 ${r.domesticWh.length}`, warn: false } : { text: '未绑国内仓（0）', warn: true });
+    }
+  } else if (r.roleType === 'domestic_warehouse') {
+    if (r.domesticWh.length) {
+      r.domesticWh.forEach(c => {
+        const w = DOMESTIC_WAREHOUSES.find(x => x.code === c);
+        chips.push({ text: w ? w.name : c, warn: false });
+      });
+    } else chips.push({ text: '未绑国内仓（0 单）', warn: true });
+  } else {
+    if (r.factories.length) r.factories.forEach(f => chips.push({ text: f, warn: false }));
+    else chips.push({ text: '未绑工厂（0 单）', warn: true });
+  }
+  return chips;
+}
+
+function sensitiveBadgeHtml(s) {
+  if (s === 'money') return '<span class="badge badge-money">金额</span>';
+  if (s === 'stock') return '<span class="badge badge-stock">库存</span>';
+  return '';
+}
+
+function togglePermission(code, checked) {
+  const set = new Set(roleDraft.permissions);
+  if (checked) {
+    set.add(code);
+    let cur = ITEM_MAP[code];
+    while (cur && cur.requires) { set.add(cur.requires); cur = ITEM_MAP[cur.requires]; }
+  } else {
+    set.delete(code);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const item of ALL_ITEMS) {
+        if (item.requires && !set.has(item.requires) && set.has(item.code)) { set.delete(item.code); changed = true; }
+      }
+    }
+  }
+  roleDraft.permissions = [...set];
+  editorNotice = '';
+  renderRoleEditor();
+}
+
+function toggleModule(modId, checked) {
+  const mod = MODULES.find(m => m.id === modId);
+  if (!mod) return;
+  const set = new Set(roleDraft.permissions);
+  for (const item of mod.items.filter(i => i.types.includes(roleDraft.roleType))) {
+    if (checked) set.add(item.code); else set.delete(item.code);
+  }
+  roleDraft.permissions = [...set];
+  editorNotice = '';
+  renderRoleEditor();
+}
+
+// ========== 渲染 ==========
+function renderShell() {
+  $('summaryCounters').textContent = `${roles.length} 个角色 · ${accounts.length} 个账号`;
+  $('topbarLabel').textContent = currentView === 'roles' ? '权限设置 · 角色管理' : '权限设置 · 账号管理';
+  $('viewTabRoles').setAttribute('aria-selected', String(currentView === 'roles'));
+  $('viewTabAccounts').setAttribute('aria-selected', String(currentView === 'accounts'));
+  $('rolesView').classList.toggle('hidden', currentView !== 'roles');
+  $('accountsView').classList.toggle('hidden', currentView !== 'accounts');
+}
+
+function renderRoleList() {
+  const q = $('roleSearchInput').value.trim().toLowerCase();
+  const match = (r) => !q || r.name.toLowerCase().includes(q) || (r.factories || []).some(f => f.toLowerCase().includes(q));
+  const internals = roles.filter(r => r.roleType === 'internal' && match(r));
+  const externals = roles.filter(r => r.roleType !== 'internal' && match(r));
+  $('internalRoleCount').textContent = internals.length;
+  $('externalRoleCount').textContent = externals.length;
+
+  const renderGroup = (el, list) => {
+    el.innerHTML = '';
+    for (const r of list) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'role-btn';
+      btn.setAttribute('aria-current', String(!creatingRole && r.id === selectedRoleId));
+      const t = ROLE_TYPES[r.roleType];
+      const warn = roleHasScopeWarning(r);
+      btn.innerHTML = `
+        <span class="role-btn-name">${r.name}${warn ? '<span class="warn-dot" title="未配置完整数据范围"></span>' : ''}</span>
+        <span class="role-btn-meta">${roleAccountCount(r.id)} 人</span>
+        <span class="role-btn-sub">
+          <span class="badge ${t.badge}">${t.label}</span>
+          <span class="role-btn-meta">${r.permissions.length} 项</span>
+        </span>
+      `;
+      btn.onclick = () => {
+        if (!creatingRole && r.id === selectedRoleId) return;
+        guardRoleLeave(() => { creatingRole = false; selectedRoleId = r.id; roleDraft = cloneRole(r); editorNotice = ''; renderAll(); });
+      };
+      li.appendChild(btn);
+      el.appendChild(li);
+    }
+  };
+  renderGroup($('internalRoleList'), internals);
+  renderGroup($('externalRoleList'), externals);
+}
+
+function renderRoleEditor() {
+  if (!roleDraft) roleDraft = creatingRole ? emptyRoleDraft() : cloneRole(getRole(selectedRoleId) || roles[0]);
+  const t = ROLE_TYPES[roleDraft.roleType];
+
+  $('editorTitle').textContent = creatingRole ? '新增角色' : roleDraft.name || '未命名角色';
+  const badge = $('editorTypeBadge');
+  badge.className = `badge ${t.badge}`;
+  badge.textContent = t.label;
+  $('editorSub').textContent = creatingRole
+    ? '先选主体类型，再配置功能权限与数据范围；保存后直接分配给账号即可生效。'
+    : '该角色的功能权限与数据范围一处配置，保存后立即应用于名下全部账号。';
+
+  $('roleNameInput').value = roleDraft.name;
+  $('roleDescInput').value = roleDraft.desc;
+
+  document.querySelectorAll('#roleTypePicker .type-card').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.roleType === roleDraft.roleType));
+    btn.disabled = !creatingRole;
+  });
+
+  const banner = $('fenceBanner');
+  banner.className = `fence-banner ${roleDraft.roleType === 'internal' ? '' : 'external'}`;
+  banner.textContent = t.fence;
+
+  const orig = !creatingRole ? getRole(selectedRoleId) : null;
+  $('cloneRoleBtn').classList.toggle('hidden', creatingRole);
+  $('jumpAccountsBtn').classList.toggle('hidden', creatingRole);
+  $('deleteRoleBtn').classList.toggle('hidden', creatingRole);
+  if (orig) {
+    const locked = Boolean(orig.preset) || roleAccountCount(orig.id) > 0;
+    $('deleteRoleBtn').disabled = locked;
+    $('deleteRoleBtn').title = orig.preset ? '预置角色不可删除' : (roleAccountCount(orig.id) > 0 ? '请先移除或更换名下账号' : '');
+  }
+
+  $('subTabPerms').setAttribute('aria-selected', String(currentSubTab === 'perms'));
+  $('subTabScope').setAttribute('aria-selected', String(currentSubTab === 'scope'));
+  $('scopeWarnDot').classList.toggle('hidden', !roleHasScopeWarning(roleDraft));
+  $('permsPanel').classList.toggle('hidden', currentSubTab !== 'perms');
+  $('scopePanel').classList.toggle('hidden', currentSubTab !== 'scope');
+  $('treeTools').classList.toggle('hidden', currentSubTab !== 'perms');
+
+  renderPermTree();
+  renderRoleDataScope();
+
+  const dirty = isDirty();
+  const statusEl = $('editorStatus');
+  if (editorNotice) { statusEl.textContent = editorNotice; statusEl.className = 'status-msg ok'; }
+  else if (dirty) { statusEl.textContent = creatingRole ? '填写角色名称并配好权限与数据范围后保存' : '有未保存的修改'; statusEl.className = 'status-msg dirty'; }
+  else { statusEl.textContent = ''; statusEl.className = 'status-msg'; }
+
+  $('resetRoleBtn').disabled = !dirty || creatingRole;
+  $('saveRoleBtn').textContent = creatingRole ? '创建角色' : '保存权限';
+  $('saveRoleBtn').disabled = !roleDraft.name.trim() || (!creatingRole && !dirty);
+}
+
+function renderPermTree() {
+  const grid = $('permTreeGrid');
+  grid.innerHTML = '';
+  const selectedSet = new Set(roleDraft.permissions);
+  const allowedTotal = allowedItemsFor(roleDraft.roleType).length;
+  $('permSelectedCounter').textContent = `已选 ${roleDraft.permissions.length} / ${allowedTotal} 项`;
+
+  const visibleMods = MODULES
+    .map(m => ({ ...m, visibleItems: m.items.filter(i => i.types.includes(roleDraft.roleType)) }))
+    .filter(m => m.visibleItems.length > 0);
+
+  const colCount = visibleMods.length <= 2 ? visibleMods.length : 3;
+  grid.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
+  const cols = Array.from({ length: colCount }, () => { const el = document.createElement('div'); el.className = 'tree-col'; grid.appendChild(el); return el; });
+
+  visibleMods.forEach((mod, idx) => {
+    const targetCol = visibleMods.length <= 3 ? cols[idx] : cols[mod.col % colCount];
+    const checkedCount = mod.visibleItems.filter(i => selectedSet.has(i.code)).length;
+    const allChecked = checkedCount === mod.visibleItems.length;
+    const someChecked = checkedCount > 0 && !allChecked;
+    const isCollapsed = collapsedMods.has(mod.id);
+
+    const card = document.createElement('section');
+    card.className = `mod-card ${isCollapsed ? 'collapsed' : ''}`;
+    const head = document.createElement('div');
+    head.className = 'mod-head';
+
+    const colBtn = document.createElement('button');
+    colBtn.type = 'button'; colBtn.className = 'collapse-btn'; colBtn.textContent = isCollapsed ? '▸' : '▾';
+    colBtn.onclick = () => { if (collapsedMods.has(mod.id)) collapsedMods.delete(mod.id); else collapsedMods.add(mod.id); renderPermTree(); };
+
+    const masterCb = document.createElement('input');
+    masterCb.type = 'checkbox'; masterCb.checked = allChecked; masterCb.indeterminate = someChecked;
+    masterCb.onchange = () => toggleModule(mod.id, masterCb.checked);
+
+    const title = document.createElement('span');
+    title.className = 'mod-title'; title.textContent = mod.title;
+    title.onclick = () => toggleModule(mod.id, !allChecked);
+
+    const count = document.createElement('span');
+    count.className = 'mod-count'; count.textContent = `${checkedCount}/${mod.visibleItems.length}`;
+
+    head.append(colBtn, masterCb, title, count);
+    card.appendChild(head);
+
+    const list = document.createElement('div');
+    list.className = 'perm-list';
+    for (const item of mod.visibleItems) {
+      if (item.subgroup) {
+        const sg = document.createElement('div'); sg.className = 'perm-subgroup'; sg.textContent = item.subgroup; list.appendChild(sg);
+      }
+      const isChecked = selectedSet.has(item.code);
+      const row = document.createElement('label');
+      row.className = `perm-row ${item.requires ? 'child' : ''} ${isChecked ? 'checked' : ''}`;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = isChecked; cb.onchange = () => togglePermission(item.code, cb.checked);
+      const text = document.createElement('span');
+      text.className = 'perm-name'; text.textContent = item.label;
+      row.append(cb, text);
+      if (item.sensitive) { const w = document.createElement('span'); w.innerHTML = sensitiveBadgeHtml(item.sensitive); row.appendChild(w.firstElementChild); }
+      list.appendChild(row);
+    }
+    card.appendChild(list);
+    targetCol.appendChild(card);
+  });
+
+  $('toggleAllCollapseBtn').textContent = collapsedMods.size >= visibleMods.length ? '全部展开' : '全部折叠';
+}
+
+// ===== 角色管理「数据范围」页签：按勾选的功能动态显示具体实体选择 =====
+function renderRoleDataScope() {
+  const stack = $('roleScopeStack');
+  stack.innerHTML = '';
+  const has = (c) => roleDraft.permissions.includes(c);
+  const type = roleDraft.roleType;
+  let blockCount = 0;
+
+  // 1. 海外仓库（仅内部且勾选了海外库存时出现）
+  if (type === 'internal' && has('inventory.overseas.view')) {
+    blockCount++;
+    const card = document.createElement('section');
+    card.className = 'scope-card';
+    card.innerHTML = `
+      <div class="scope-card-head">
+        <h3>海外仓库 <span class="role-btn-meta">${roleDraft.overseasScope === 'all' ? '全部已确认海外仓' : `已选 ${roleDraft.warehouseIds.length} 个仓`}</span></h3>
+        <div class="mode-switch">
+          <button type="button" class="mode-btn" data-os="all" aria-pressed="${roleDraft.overseasScope === 'all'}">全部海外仓</button>
+          <button type="button" class="mode-btn" data-os="assigned" aria-pressed="${roleDraft.overseasScope === 'assigned'}">指定海外仓</button>
+        </div>
+      </div>
+    `;
+    card.querySelectorAll('[data-os]').forEach(b => { b.onclick = () => { roleDraft.overseasScope = b.dataset.os; renderRoleEditor(); }; });
+    const body = document.createElement('div');
+    body.className = 'scope-card-body';
+    if (roleDraft.overseasScope === 'all') {
+      body.innerHTML = `<p class="scope-note">该角色名下账号可查看全公司全部已确认海外仓（含后续新增海外仓）。</p>`;
+    } else {
+      if (roleDraft.warehouseIds.length === 0) {
+        body.innerHTML += `<div class="fail-closed-alert">尚未勾选海外仓：该角色账号打开海外库存时将看到 0 条数据。</div>`;
+      }
+      const grouped = {};
+      for (const w of OVERSEAS_WAREHOUSES) (grouped[w.market] ||= []).push(w);
+      const wrap = document.createElement('div');
+      wrap.className = 'market-groups';
+      for (const [mk, list] of Object.entries(grouped)) {
+        const allIn = list.every(w => roleDraft.warehouseIds.includes(w.id));
+        const box = document.createElement('div');
+        box.className = 'market-box';
+        box.innerHTML = `<div class="market-box-head"><span>${mk}</span><button type="button" class="btn-link" style="font-size:12px">${allIn ? '取消本市场' : '全选本市场'}</button></div>`;
+        box.querySelector('button').onclick = () => {
+          const ids = list.map(w => w.id);
+          if (allIn) roleDraft.warehouseIds = roleDraft.warehouseIds.filter(x => !ids.includes(x));
+          else roleDraft.warehouseIds = [...new Set([...roleDraft.warehouseIds, ...ids])];
+          renderRoleEditor();
+        };
+        for (const w of list) {
+          const lb = document.createElement('label');
+          lb.className = 'check-item';
+          lb.innerHTML = `<input type="checkbox" ${roleDraft.warehouseIds.includes(w.id) ? 'checked' : ''}><span>${w.name}</span>`;
+          lb.querySelector('input').onchange = (e) => {
+            if (e.target.checked) roleDraft.warehouseIds.push(w.id);
+            else roleDraft.warehouseIds = roleDraft.warehouseIds.filter(x => x !== w.id);
+            renderRoleEditor();
+          };
+          box.appendChild(lb);
+        }
+        wrap.appendChild(box);
+      }
+      body.appendChild(wrap);
+    }
+    card.appendChild(body);
+    stack.appendChild(card);
+  }
+
+  // 2. 物流市场（仅内部且勾选了物流在途时出现）
+  if (type === 'internal' && has('shipment.view')) {
+    blockCount++;
+    const card = document.createElement('section');
+    card.className = 'scope-card';
+    card.innerHTML = `
+      <div class="scope-card-head">
+        <h3>物流在途市场 <span class="role-btn-meta">${roleDraft.logisticsScope === 'all' ? '全部物流市场' : `已选 ${roleDraft.markets.length} 个市场`}</span></h3>
+        <div class="mode-switch">
+          <button type="button" class="mode-btn" data-ls="all" aria-pressed="${roleDraft.logisticsScope === 'all'}">全部物流市场</button>
+          <button type="button" class="mode-btn" data-ls="assigned" aria-pressed="${roleDraft.logisticsScope === 'assigned'}">指定物流市场</button>
+        </div>
+      </div>
+    `;
+    card.querySelectorAll('[data-ls]').forEach(b => { b.onclick = () => { roleDraft.logisticsScope = b.dataset.ls; renderRoleEditor(); }; });
+    const body = document.createElement('div');
+    body.className = 'scope-card-body';
+    if (roleDraft.logisticsScope === 'all') {
+      body.innerHTML = `<p class="scope-note">该角色名下账号可查看全部国家的在途货票。</p>`;
+    } else {
+      if (roleDraft.markets.length === 0) {
+        body.innerHTML += `<div class="fail-closed-alert">尚未勾选物流市场：该角色账号打开物流在途将看到 0 票。</div>`;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'check-grid';
+      for (const mk of LOGISTICS_MARKETS) {
+        const lb = document.createElement('label');
+        lb.className = 'check-item';
+        lb.innerHTML = `<input type="checkbox" ${roleDraft.markets.includes(mk) ? 'checked' : ''}><span>${mk}物流</span>`;
+        lb.querySelector('input').onchange = (e) => {
+          if (e.target.checked) roleDraft.markets.push(mk);
+          else roleDraft.markets = roleDraft.markets.filter(x => x !== mk);
+          renderRoleEditor();
+        };
+        grid.appendChild(lb);
+      }
+      body.appendChild(grid);
+    }
+    card.appendChild(body);
+    stack.appendChild(card);
+  }
+
+  // 3. 采购单范围（勾选采购下单，或工厂主体）
+  if (has('procurement.view') || type === 'factory') {
+    blockCount++;
+    const card = document.createElement('section');
+    card.className = 'scope-card';
+    if (type === 'factory') {
+      card.innerHTML = `
+        <div class="scope-card-head">
+          <h3>绑定生产工厂 <span class="badge badge-factory">外部锁定</span></h3>
+          <span class="role-btn-meta">已选 ${roleDraft.factories.length} 家</span>
+        </div>
+      `;
+      const body = document.createElement('div');
+      body.className = 'scope-card-body';
+      if (roleDraft.factories.length === 0) {
+        body.innerHTML += `<div class="fail-closed-alert">未绑定工厂时，该角色名下账号在采购下单与商品库中均返回 0 条数据。</div>`;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'check-grid cols-2';
+      for (const f of FACTORIES) {
+        const lb = document.createElement('label');
+        lb.className = 'check-item';
+        lb.innerHTML = `<input type="checkbox" ${roleDraft.factories.includes(f) ? 'checked' : ''}><span>${f}</span>`;
+        lb.querySelector('input').onchange = (e) => {
+          if (e.target.checked) roleDraft.factories.push(f);
+          else roleDraft.factories = roleDraft.factories.filter(x => x !== f);
+          renderRoleEditor();
+        };
+        grid.appendChild(lb);
+      }
+      body.appendChild(grid);
+      const add = document.createElement('div');
+      add.className = 'inline-add';
+      add.innerHTML = `<input class="input" placeholder="补充新合作工厂名称" /><button type="button" class="btn-secondary">添加并勾选</button>`;
+      add.querySelector('button').onclick = () => {
+        const v = add.querySelector('input').value.trim();
+        if (!v) return;
+        if (!FACTORIES.includes(v)) FACTORIES.push(v);
+        if (!roleDraft.factories.includes(v)) roleDraft.factories.push(v);
+        renderRoleEditor();
+      };
+      body.appendChild(add);
+      card.appendChild(body);
+    } else {
+      card.innerHTML = `
+        <div class="scope-card-head">
+          <h3>采购单范围</h3>
+          <div class="mode-switch">
+            <button type="button" class="mode-btn" data-ps="all" aria-pressed="${roleDraft.procurementScope === 'all'}">全部采购单</button>
+            <button type="button" class="mode-btn" data-ps="assigned" aria-pressed="${roleDraft.procurementScope === 'assigned'}">仅指派给本人</button>
+          </div>
+        </div>
+        <div class="scope-card-body">
+          <p class="scope-note">${roleDraft.procurementScope === 'all' ? '查看和跟进全公司全部采购单（适合负责人、财务）。' : '每个账号仅查看指派给自己的采购单（适合采购负责人明新、大胡）。'}</p>
+        </div>
+      `;
+      card.querySelectorAll('[data-ps]').forEach(b => { b.onclick = () => { roleDraft.procurementScope = b.dataset.ps; renderRoleEditor(); }; });
+    }
+    stack.appendChild(card);
+  }
+
+  // 4. 国内发货范围（勾选国内发货，或外协国内仓主体）
+  if (has('dispatch.view') || type === 'domestic_warehouse') {
+    blockCount++;
+    const card = document.createElement('section');
+    card.className = 'scope-card';
+    const locked = type === 'domestic_warehouse';
+    card.innerHTML = `
+      <div class="scope-card-head">
+        <h3>国内发货仓库 ${locked ? '<span class="badge badge-warehouse">外部锁定</span>' : ''}</h3>
+        ${locked ? `<span class="role-btn-meta">已选 ${roleDraft.domesticWh.length} 个仓</span>` : `
+          <div class="mode-switch">
+            <button type="button" class="mode-btn" data-ds="all" aria-pressed="${roleDraft.dispatchScope === 'all'}">全部国内仓</button>
+            <button type="button" class="mode-btn" data-ds="warehouse" aria-pressed="${roleDraft.dispatchScope === 'warehouse'}">指定国内仓</button>
+          </div>
+        `}
+      </div>
+    `;
+    card.querySelectorAll('[data-ds]').forEach(b => { b.onclick = () => { roleDraft.dispatchScope = b.dataset.ds; renderRoleEditor(); }; });
+    const body = document.createElement('div');
+    body.className = 'scope-card-body';
+    if (!locked && roleDraft.dispatchScope === 'all') {
+      body.innerHTML = `<p class="scope-note">查看全部国内仓的待安排、仓库处理中与历史发货单。</p>`;
+    } else {
+      if (roleDraft.domesticWh.length === 0) {
+        body.innerHTML += `<div class="fail-closed-alert">未绑定国内仓时，该角色名下账号将看到 0 条发货单。</div>`;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'check-grid cols-2';
+      for (const w of DOMESTIC_WAREHOUSES) {
+        const lb = document.createElement('label');
+        lb.className = 'check-item';
+        lb.innerHTML = `<input type="checkbox" ${roleDraft.domesticWh.includes(w.code) ? 'checked' : ''}><span>${w.name}</span>`;
+        lb.querySelector('input').onchange = (e) => {
+          if (e.target.checked) roleDraft.domesticWh.push(w.code);
+          else roleDraft.domesticWh = roleDraft.domesticWh.filter(x => x !== w.code);
+          renderRoleEditor();
+        };
+        grid.appendChild(lb);
+      }
+      body.appendChild(grid);
+      const add = document.createElement('div');
+      add.className = 'inline-add';
+      add.innerHTML = `<input class="input" placeholder="新增国内仓名称（如：义乌直发仓）" /><button type="button" class="btn-secondary">添加仓库</button>`;
+      add.querySelector('button').onclick = () => {
+        const v = add.querySelector('input').value.trim();
+        if (!v) return;
+        const code = 'wh_' + (DOMESTIC_WAREHOUSES.length + 1);
+        DOMESTIC_WAREHOUSES.push({ code, name: v });
+        roleDraft.domesticWh.push(code);
+        renderRoleEditor();
+      };
+      body.appendChild(add);
+    }
+    card.appendChild(body);
+    stack.appendChild(card);
+  }
+
+  if (blockCount === 0) {
+    stack.innerHTML = `<div class="scope-empty">当前勾选的功能权限无需单独配置数据范围；勾选海外库存、物流在途、采购下单或国内发货后，对应范围选项会自动出现在此处。</div>`;
+  }
+}
+
+// ========== 账号管理（极简，无数据范围按钮/页签） ==========
+function renderAccountFilters() {
+  const sel = $('accountRoleFilter');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">全部角色</option><option value="admin">系统管理员</option>'
+    + roles.map(r => `<option value="${r.id}">${r.name}（${ROLE_TYPES[r.roleType].label}）</option>`).join('');
+  sel.value = prev;
+}
+
+function showAccountNotice(text) {
+  $('accountPageNoticeText').textContent = text;
+  $('accountPageNotice').classList.remove('hidden');
+}
+
+function renderAccountsTable() {
+  const q = $('accountSearch').value.trim().toLowerCase();
+  const rf = $('accountRoleFilter').value;
+  const list = accounts.filter(a => (!q || a.name.toLowerCase().includes(q) || a.phone.includes(q)) && (!rf || a.roleId === rf));
+  $('accountCountLabel').textContent = `共 ${list.length} 个账号`;
+  const tbody = $('accountTableBody');
+  tbody.innerHTML = '';
+
+  for (const a of list) {
+    const tr = document.createElement('tr');
+    if (a.isSystemAdmin) {
+      tr.innerHTML = `
+        <td><span class="acc-name">${a.name}</span><span class="acc-phone">${a.phone}</span></td>
+        <td><span class="badge badge-admin">系统管理员</span></td>
+        <td><div class="scope-summary"><span class="scope-chip">全站全部数据</span></div></td>
+        <td><span class="badge badge-money">全部可见</span></td>
+        <td>
+          <button type="button" class="btn-link" data-edit="${a.id}" data-tab="basic">编辑</button>
+          <button type="button" class="btn-link" data-edit="${a.id}" data-tab="password">重置密码</button>
+        </td>
+      `;
+    } else {
+      const r = getRole(a.roleId) || roles[0];
+      const t = ROLE_TYPES[r.roleType];
+      const chips = roleScopeChips(r).map(c => `<span class="scope-chip ${c.warn ? 'warn' : ''}">${c.text}</span>`).join('') || '<span class="role-btn-meta">—</span>';
+      const moneyCnt = r.permissions.filter(c => ITEM_MAP[c]?.sensitive === 'money').length;
+      const stockCnt = r.permissions.filter(c => ITEM_MAP[c]?.sensitive === 'stock').length;
+      const sensHtml = [
+        moneyCnt ? `<span class="badge badge-money">金额 ${moneyCnt}</span>` : '',
+        stockCnt ? `<span class="badge badge-stock">库存 ${stockCnt}</span>` : '',
+      ].filter(Boolean).join('') || '<span class="role-btn-meta">无</span>';
+
+      tr.innerHTML = `
+        <td><span class="acc-name">${a.name}</span><span class="acc-phone">${a.phone}</span></td>
+        <td>${r.name} <span class="badge ${t.badge}">${t.label}</span></td>
+        <td><div class="scope-summary">${chips}</div></td>
+        <td><div class="scope-summary">${sensHtml}</div></td>
+        <td>
+          <button type="button" class="btn-link" data-edit="${a.id}" data-tab="basic">编辑</button>
+          <button type="button" class="btn-link" data-edit="${a.id}" data-tab="password">重置密码</button>
+          <button type="button" class="btn-link danger" data-del="${a.id}">删除</button>
+        </td>
+      `;
+    }
+    tbody.appendChild(tr);
+  }
+
+  tbody.querySelectorAll('[data-edit]').forEach(b => { b.onclick = () => openAccountModal(b.dataset.edit, b.dataset.tab); });
+  tbody.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => requestDeleteAccount(b.dataset.del); });
+}
+
+function requestDeleteAccount(accountId) {
+  const acc = accounts.find(a => a.id === accountId);
+  if (!acc || acc.isSystemAdmin) return;
+  showConfirm({
+    title: `删除账号「${acc.name}」？`,
+    message: '删除后该账号立即无法登录，原手机号释放可供重新开户，账号从列表中彻底移除。',
+    detail: acc.hasHistory
+      ? '该账号存在历史业务或操作记录：底层将销毁登录凭据并销户归档，历史采购单、发货单和操作记录中的姓名仍保留不断链。'
+      : '该账号暂无历史业务记录：将直接彻底物理删除。',
+    okText: '确认删除', danger: true,
+    onConfirm: () => {
+      accounts = accounts.filter(a => a.id !== accountId);
+      renderAll();
+      showAccountNotice(acc.hasHistory ? `已删除账号「${acc.name}」（已销户归档并释放手机号，历史单据保留）。` : `已彻底删除账号「${acc.name}」。`);
+    },
+  });
+}
+
+// ========== 账号弹窗（无数据范围页签） ==========
+function setModalFeedback(type, text) {
+  const el = $('accountModalFeedback');
+  if (!text) { el.className = 'hidden'; el.textContent = ''; return; }
+  el.className = type === 'ok' ? 'dialog-ok' : 'dialog-error';
+  el.textContent = text;
+}
+
+function openAccountModal(accountId, tab = 'basic') {
+  editingAccountId = accountId;
+  const orig = accountId ? accounts.find(a => a.id === accountId) : null;
+  accountDraft = orig
+    ? { ...orig, initPwd: '' }
+    : { id: null, name: '', phone: '', initPwd: '', roleId: roles[0].id, isSystemAdmin: false, hasHistory: false };
+  modalTab = orig ? tab : 'basic';
+  previewExpanded = false;
+  setModalFeedback(null, '');
+  $('resetPwdInput').value = '';
+  $('modalTitle').textContent = orig ? `编辑账号 · ${orig.name}` : '新增账号';
+  $('accRoleSelect').innerHTML = `<option value="admin">系统管理员（全站最高权限）</option>`
+    + roles.map(r => `<option value="${r.id}">${r.name}（${ROLE_TYPES[r.roleType].label}）</option>`).join('');
+  renderAccountModal();
+  $('accountModalBackdrop').classList.add('open');
+}
+function closeAccountModal() { $('accountModalBackdrop').classList.remove('open'); }
+
+function renderAccountTreePreview() {
+  const box = $('accRolePreview');
+  if (accountDraft.roleId === 'admin') {
+    box.innerHTML = `
+      <button type="button" class="tree-preview-toggle" disabled>
+        <span class="tree-preview-caret">•</span>
+        <span class="tree-preview-title">系统管理员</span>
+        <span class="badge badge-admin">全站最高权限</span>
+        <span class="tree-preview-stats">含全部业务、接口管理、权限设置与全量数据</span>
+      </button>
+    `;
+    return;
+  }
+  const r = getRole(accountDraft.roleId) || roles[0];
+  const t = ROLE_TYPES[r.roleType];
+  const moneyCnt = r.permissions.filter(c => ITEM_MAP[c]?.sensitive === 'money').length;
+  const stockCnt = r.permissions.filter(c => ITEM_MAP[c]?.sensitive === 'stock').length;
+  const sensBadges = [
+    moneyCnt ? `<span class="badge badge-money">金额 ${moneyCnt}</span>` : '',
+    stockCnt ? `<span class="badge badge-stock">库存 ${stockCnt}</span>` : '',
+  ].join('');
+
+  const scopeChipsHtml = roleScopeChips(r).map(c => `<span class="scope-chip ${c.warn ? 'warn' : ''}">${c.text}</span>`).join('') || '<span class="role-btn-meta">无额外范围限制</span>';
+  const groupedHtml = MODULES.map(m => {
+    const enabled = m.items.filter(i => r.permissions.includes(i.code));
+    if (enabled.length === 0) return '';
+    return `
+      <div>
+        <div class="preview-mod-name">${m.title} <span class="role-btn-meta">${enabled.length}</span></div>
+        <ul class="preview-mod-list">
+          ${enabled.map(i => `<li><span>${i.label}</span>${sensitiveBadgeHtml(i.sensitive)}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+  }).filter(Boolean).join('');
+
+  box.innerHTML = `
+    <button type="button" class="tree-preview-toggle" id="togglePreviewTreeBtn" aria-expanded="${previewExpanded}">
+      <span class="tree-preview-caret">${previewExpanded ? '▾' : '▸'}</span>
+      <span class="tree-preview-title">权限与范围预览 · ${r.name}</span>
+      <span class="badge ${t.badge}">${t.label}</span>
+      <span class="tree-preview-stats">
+        <span>已开 ${r.permissions.length} 项</span>
+        ${sensBadges}
+        <span style="color:var(--action-cobalt)">${previewExpanded ? '收起' : '展开查看'}</span>
+      </span>
+    </button>
+    <div class="tree-preview-body ${previewExpanded ? '' : 'hidden'}">
+      <div class="preview-scope-bar"><strong>数据范围：</strong>${scopeChipsHtml}</div>
+      <div class="preview-tree-grid">${groupedHtml || '<span class="role-btn-meta">该角色暂未开启任何功能权限</span>'}</div>
+    </div>
+  `;
+  $('togglePreviewTreeBtn').onclick = () => { previewExpanded = !previewExpanded; renderAccountTreePreview(); };
+}
+
+function renderAccountModal() {
+  const isEditing = Boolean(editingAccountId);
+  $('accountModalTabs').classList.toggle('hidden', !isEditing); // 新增账号无多余页签
+  $('modalTabBasic').setAttribute('aria-selected', String(modalTab === 'basic'));
+  $('modalTabPassword').setAttribute('aria-selected', String(modalTab === 'password'));
+
+  $('modalBasicPanel').classList.toggle('hidden', modalTab !== 'basic');
+  $('modalPasswordPanel').classList.toggle('hidden', modalTab !== 'password');
+  $('accInitPwdField').classList.toggle('hidden', isEditing);
+
+  $('accNameInput').value = accountDraft.name;
+  $('accPhoneInput').value = accountDraft.phone;
+  $('accInitPwdInput').value = accountDraft.initPwd || '';
+  $('accRoleSelect').value = accountDraft.roleId;
+  $('accRoleSelect').disabled = isEditing && accountDraft.isSystemAdmin;
+
+  $('saveAccountBtn').classList.toggle('hidden', modalTab === 'password');
+  $('saveAccountBtn').textContent = isEditing ? '保存账号' : '创建账号';
+  $('submitResetPwdBtn').classList.toggle('hidden', modalTab !== 'password');
+  $('modalFootHint').textContent = isEditing && accountDraft.isSystemAdmin ? '系统管理员不可降权或删除' : '';
+
+  renderAccountTreePreview();
+}
+
+function renderAll() {
+  renderShell();
+  renderRoleList();
+  renderRoleEditor();
+  renderAccountFilters();
+  renderAccountsTable();
+}
+
+// ========== 事件绑定（全程零 window.confirm / window.alert） ==========
+$('themeToggle').onclick = () => {
+  const isDark = document.documentElement.classList.toggle('dark');
+  $('themeToggle').textContent = isDark ? '浅色模式' : '深色模式';
+};
+
+// 右上角账号下拉菜单
+const toggleAccountMenu = (force) => {
+  const dd = $('accountDropdown');
+  const next = typeof force === 'boolean' ? force : !dd.classList.contains('open');
+  dd.classList.toggle('open', next);
+  $('accountMenuBtn').setAttribute('aria-expanded', String(next));
+};
+$('accountMenuBtn').onclick = (e) => { e.stopPropagation(); toggleAccountMenu(); };
+document.addEventListener('click', (e) => { if (!$('accountMenuWrap').contains(e.target)) toggleAccountMenu(false); });
+
+$('menuChangePwdBtn').onclick = () => {
+  toggleAccountMenu(false);
+  $('selfPwdFeedback').className = 'hidden';
+  $('oldPwdInput').value = ''; $('newPwdInput').value = ''; $('confirmPwdInput').value = '';
+  $('selfPwdBackdrop').classList.add('open');
+  $('oldPwdInput').focus();
+};
+$('menuLogoutBtn').onclick = () => {
+  toggleAccountMenu(false);
+  showConfirm({
+    title: '退出当前登录？',
+    message: '退出后需使用手机号与密码重新登录 ICEOS。',
+    okText: '退出登录', danger: true,
+    onConfirm: () => { editorNotice = '（演示）已模拟退出登录流程。'; renderRoleEditor(); },
+  });
+};
+
+$('viewTabRoles').onclick = () => { currentView = 'roles'; renderShell(); };
+$('viewTabAccounts').onclick = () => {
+  guardRoleLeave(() => {
+    if (creatingRole) { creatingRole = false; roleDraft = cloneRole(getRole(selectedRoleId)); }
+    currentView = 'accounts';
+    renderAll();
+  });
+};
+
+$('roleSearchInput').oninput = renderRoleList;
+
+$('createRoleBtn').onclick = () => {
+  if (creatingRole) return;
+  guardRoleLeave(() => {
+    creatingRole = true; roleDraft = emptyRoleDraft(); currentSubTab = 'perms'; editorNotice = '';
+    renderAll(); $('roleNameInput').focus();
+  });
+};
+
+$('cloneRoleBtn').onclick = () => {
+  const orig = getRole(selectedRoleId);
+  if (!orig) return;
+  guardRoleLeave(() => {
+    creatingRole = true;
+    roleDraft = cloneRole(orig);
+    roleDraft.id = null;
+    roleDraft.preset = null;
+    roleDraft.name = (orig.name + '（副本）').slice(0, 20);
+    currentSubTab = 'scope'; // 复制工厂/市场角色后最常改的就是数据范围
+    editorNotice = `已复制「${orig.name}」，请修改角色名称和对应数据范围后创建。`;
+    renderAll();
+    $('roleNameInput').select();
+  });
+};
+
+$('roleNameInput').oninput = (e) => { roleDraft.name = e.target.value; editorNotice = ''; renderRoleEditor(); };
+$('roleDescInput').oninput = (e) => { roleDraft.desc = e.target.value; editorNotice = ''; renderRoleEditor(); };
+
+document.querySelectorAll('#roleTypePicker .type-card').forEach(btn => {
+  btn.onclick = () => {
+    if (!creatingRole) return;
+    sanitizeDraftForType(roleDraft, btn.dataset.roleType);
+    editorNotice = '';
+    renderRoleEditor();
+  };
+});
+
+$('subTabPerms').onclick = () => { currentSubTab = 'perms'; renderRoleEditor(); };
+$('subTabScope').onclick = () => { currentSubTab = 'scope'; renderRoleEditor(); };
+
+$('toggleAllCollapseBtn').onclick = () => {
+  const visible = MODULES.filter(m => m.items.some(i => i.types.includes(roleDraft.roleType)));
+  if (collapsedMods.size >= visible.length) collapsedMods.clear();
+  else visible.forEach(m => collapsedMods.add(m.id));
+  renderPermTree();
+};
+
+$('resetRoleBtn').onclick = () => { roleDraft = cloneRole(getRole(selectedRoleId)); editorNotice = ''; renderRoleEditor(); };
+
+$('roleForm').onsubmit = (e) => {
+  e.preventDefault();
+  const name = roleDraft.name.trim();
+  if (!name) return;
+  if (creatingRole) {
+    const next = { ...cloneRole(roleDraft), id: 'r-' + Date.now(), name };
+    roles.push(next);
+    creatingRole = false;
+    selectedRoleId = next.id;
+    roleDraft = cloneRole(next);
+    editorNotice = `已新增角色「${name}」。`;
+  } else {
+    const idx = roles.findIndex(r => r.id === selectedRoleId);
+    roles[idx] = { ...cloneRole(roleDraft), id: selectedRoleId, name };
+    roleDraft = cloneRole(roles[idx]);
+    editorNotice = `已保存角色「${name}」的功能权限与数据范围。`;
+  }
+  renderAll();
+};
+
+$('deleteRoleBtn').onclick = () => {
+  const r = getRole(selectedRoleId);
+  if (!r || r.preset || roleAccountCount(r.id) > 0) return;
+  showConfirm({
+    title: `删除角色「${r.name}」？`,
+    message: '删除后该角色不可恢复，操作将记入操作记录。',
+    okText: '确认删除', danger: true,
+    onConfirm: () => {
+      roles = roles.filter(x => x.id !== r.id);
+      selectedRoleId = roles[0].id;
+      roleDraft = cloneRole(roles[0]);
+      editorNotice = `已删除角色「${r.name}」。`;
+      renderAll();
+    },
+  });
+};
+
+$('jumpAccountsBtn').onclick = () => {
+  guardRoleLeave(() => { currentView = 'accounts'; renderAll(); $('accountRoleFilter').value = selectedRoleId; renderAccountsTable(); });
+};
+
+$('accountSearch').oninput = renderAccountsTable;
+$('accountRoleFilter').onchange = renderAccountsTable;
+$('dismissAccountNotice').onclick = () => $('accountPageNotice').classList.add('hidden');
+$('createAccountBtn').onclick = () => openAccountModal(null, 'basic');
+$('closeModalBtn').onclick = closeAccountModal;
+$('cancelModalBtn').onclick = closeAccountModal;
+$('modalTabBasic').onclick = () => { modalTab = 'basic'; setModalFeedback(null, ''); renderAccountModal(); };
+$('modalTabPassword').onclick = () => { modalTab = 'password'; setModalFeedback(null, ''); renderAccountModal(); };
+
+$('accNameInput').oninput = (e) => { accountDraft.name = e.target.value; };
+$('accPhoneInput').oninput = (e) => { accountDraft.phone = e.target.value; };
+$('accInitPwdInput').oninput = (e) => { accountDraft.initPwd = e.target.value; };
+$('genInitPwdBtn').onclick = () => { accountDraft.initPwd = genPassword(); $('accInitPwdInput').value = accountDraft.initPwd; };
+$('genResetPwdBtn').onclick = () => { $('resetPwdInput').value = genPassword(); };
+
+$('accRoleSelect').onchange = (e) => {
+  accountDraft.roleId = e.target.value;
+  accountDraft.isSystemAdmin = e.target.value === 'admin';
+  previewExpanded = false;
+  renderAccountModal();
+};
+
+$('saveAccountBtn').onclick = () => {
+  const name = accountDraft.name.trim();
+  const phone = accountDraft.phone.trim();
+  if (!name) { setModalFeedback('err', '请填写姓名。'); return; }
+  if (!/^1[3-9]\d{9}$/.test(phone)) { setModalFeedback('err', '请输入 11 位中国大陆手机号。'); return; }
+  if (!editingAccountId && (!accountDraft.initPwd || accountDraft.initPwd.length < 8)) {
+    setModalFeedback('err', '开户初始密码至少需要 8 位。'); return;
+  }
+  const dup = accounts.find(a => a.phone === phone && a.id !== editingAccountId);
+  if (dup) { setModalFeedback('err', `手机号 ${phone} 已被账号「${dup.name}」使用。`); return; }
+
+  const isAdmin = accountDraft.roleId === 'admin';
+  if (editingAccountId) {
+    const idx = accounts.findIndex(a => a.id === editingAccountId);
+    accounts[idx] = { ...accountDraft, name, phone, isSystemAdmin: isAdmin };
+    showAccountNotice(`已保存「${name}」的账号设置。`);
+  } else {
+    accounts.push({ ...accountDraft, id: 'a-' + Date.now(), name, phone, isSystemAdmin: isAdmin, hasHistory: false });
+    showAccountNotice(`已开户「${name}」（${isAdmin ? '系统管理员' : getRole(accountDraft.roleId)?.name}），请将手机号与初始密码线下发给本人。`);
+  }
+  closeAccountModal();
+  renderAll();
+};
+
+$('submitResetPwdBtn').onclick = () => {
+  const pwd = $('resetPwdInput').value;
+  if (pwd.length < 8) { setModalFeedback('err', '新密码至少需要 8 位。'); return; }
+  $('resetPwdInput').value = '';
+  setModalFeedback('ok', '密码已重置并立即生效，请将新密码线下告知本人（已记入操作记录）。');
+};
+
+// 本人修改密码弹窗
+const closeSelfPwd = () => $('selfPwdBackdrop').classList.remove('open');
+$('closeSelfPwdBtn').onclick = closeSelfPwd;
+$('cancelSelfPwdBtn').onclick = closeSelfPwd;
+$('selfPwdForm').onsubmit = (e) => {
+  e.preventDefault();
+  const fb = $('selfPwdFeedback');
+  const oldP = $('oldPwdInput').value, newP = $('newPwdInput').value, cfP = $('confirmPwdInput').value;
+  if (!oldP) { fb.className = 'dialog-error'; fb.textContent = '请输入当前原密码。'; return; }
+  if (newP.length < 8) { fb.className = 'dialog-error'; fb.textContent = '新密码至少需要 8 位。'; return; }
+  if (newP !== cfP) { fb.className = 'dialog-error'; fb.textContent = '两次输入的新密码不一致。'; return; }
+  fb.className = 'dialog-ok';
+  fb.textContent = '密码修改成功，下次登录请使用新密码（已写入个人改密记录）。';
+  $('oldPwdInput').value = ''; $('newPwdInput').value = ''; $('confirmPwdInput').value = '';
+};
+
+$('confirmCancelBtn').onclick = closeConfirm;
+$('confirmOkBtn').onclick = () => { const fn = confirmCallback; closeConfirm(); if (fn) fn(); };
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  toggleAccountMenu(false);
+  if ($('confirmBackdrop').classList.contains('open')) closeConfirm();
+  else if ($('selfPwdBackdrop').classList.contains('open')) closeSelfPwd();
+  else if ($('accountModalBackdrop').classList.contains('open')) closeAccountModal();
+});
+
+roleDraft = cloneRole(roles[0]);
+renderAll();
+</script>
+</body>
+</html>

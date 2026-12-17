@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { callAppRpc } from '@/lib/database/app-db';
+import { requireCatalogPermission } from '../authorization';
 import { requireAccessAdmin } from '@/features/access/server/reads';
 import { downloadPriceImage, PriceSheetError, readPriceSheet } from './feishu-price-reader';
 import { importPriceSheet, type ImportPriceResult } from './import';
@@ -56,7 +57,7 @@ export async function getItemPriceHistoryAction(input: { itemId?: unknown }): Pr
   message: string | null;
 }> {
   try {
-    const actor = await requireAccessAdmin();
+    const actor = await requireCatalogPermission('catalog.view_cost');
     const itemId = typeof input?.itemId === 'string' ? input.itemId.trim() : '';
     if (!/^[0-9a-f-]{36}$/i.test(itemId)) return { ok: false, data: null, message: '商品标识无效。' };
     return { ok: true, data: await getItemPriceHistory(actor, itemId), message: null };

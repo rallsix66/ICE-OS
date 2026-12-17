@@ -23,6 +23,7 @@
  * Only writes inside the new run root; never touches 3011/3021/3022/3031/50499/59532/3033/53442.
  */
 import crypto from 'node:crypto';
+import { catalogSqlForReplay } from '../catalog/replay-catalog-sql.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -86,7 +87,7 @@ function hashFile(relative) {
 }
 
 async function applySql(owner, relative) {
-  const sql = fs.readFileSync(path.join(REPO_ROOT, relative), 'utf8');
+  const sql = await catalogSqlForReplay(owner, relative, fs.readFileSync(path.join(REPO_ROOT, relative), 'utf8'));
   await owner.query(sql);
   await owner.query('RESET ROLE; RESET ALL');
   return { path: relative, sha256: hashFile(relative) };
@@ -302,6 +303,9 @@ async function ensureSchema(owner, evidence) {
   applied.push(await applySql(owner, 'db/catalog/079_domestic_shipment_details.sql'));
   applied.push(await applySql(owner, 'db/catalog/080_performance_v2_indexes_and_reads.sql'));
   applied.push(await applySql(owner, 'db/catalog/081_inventory_excel_import_fixes.sql'));
+  applied.push(await applySql(owner, 'db/catalog/082_permissions_v3_core.sql'));
+  applied.push(await applySql(owner, 'db/catalog/083_permissions_v3_scm_and_factory.sql'));
+  applied.push(await applySql(owner, 'db/catalog/084_permissions_v3_delegated_writes.sql'));
   const structureSha = hashFile(v6File);
   const functionsSha = hashFile(functionsFile);
   await owner.query(

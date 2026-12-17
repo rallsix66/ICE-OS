@@ -1,4 +1,5 @@
 import 'server-only';
+import { permissionsCatalog } from '../permissions-catalog';
 import { cache } from 'react';
 
 import { getCurrentActiveUser, requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
@@ -10,7 +11,9 @@ import type {
   AccessAccountDto,
   AccessMarketOptionDto,
   AccessRoleDto,
+  AccessRoleScope,
   AccessWarehouseOptionDto,
+  MyInventoryAccessV3Dto,
   MyInventoryAccessDto,
   RolePermissions,
 } from '../types';
@@ -78,6 +81,21 @@ function normalizeRolePermissions(row: Record<string, unknown>): RolePermissions
   };
 }
 
+function normalizeRoleScope(row: Record<string, unknown>): AccessRoleScope {
+  return {
+    roleType: row.roleType === 'internal' || row.roleType === 'domestic_warehouse' || row.roleType === 'factory' ? row.roleType : null,
+    permissions: permissionsCatalog.map(({ code }) => code).filter((code) => asArray(row.permissions).includes(code)),
+    overseasScope: row.overseasScope === 'all' || row.overseasScope === 'assigned' ? row.overseasScope : null,
+    logisticsScope: row.logisticsScope === 'all' || row.logisticsScope === 'assigned' ? row.logisticsScope : null,
+    procurementScope: row.procurementScope === 'all' || row.procurementScope === 'assigned' || row.procurementScope === 'factory' ? row.procurementScope : null,
+    dispatchScope: row.dispatchScope === 'all' || row.dispatchScope === 'warehouse' ? row.dispatchScope : null,
+    warehouseIds: asArray(row.warehouseIds).map(text),
+    logisticsMarkets: asArray(row.logisticsMarkets).map(text),
+    domesticWarehouses: asArray(row.domesticWarehouses).map(text),
+    factories: asArray(row.factories).map(text),
+  };
+}
+
 function normalizeRole(raw: unknown): AccessRoleDto | null {
   const row = asRecord(raw);
   const roleId = text(row.roleId);
@@ -87,6 +105,7 @@ function normalizeRole(raw: unknown): AccessRoleDto | null {
     name: text(row.name),
     description: textOrNull(row.description),
     ...normalizeRolePermissions(row),
+    ...normalizeRoleScope(row),
     presetKey: textOrNull(row.presetKey),
     accountCount: int(row.accountCount),
     updatedAt: textOrNull(row.updatedAt),
@@ -99,6 +118,7 @@ function normalizeAccount(raw: unknown): AccessAccountDto | null {
   if (!profileId) return null;
   return {
     profileId,
+    roleSummary: row.roleId ? normalizeRoleScope(asRecord(row.roleSummary)) : null,
     displayName: text(row.displayName),
     email: textOrNull(row.email),
     phone: textOrNull(row.phone),
@@ -148,16 +168,20 @@ export async function requireSupplyChainMenu(menu: 'procurement' | 'domestic_dis
 }
 
 /** 当前会话的菜单、金额与范围权限。 */
-export async function getMyInventoryAccess(): Promise<MyInventoryAccessDto | null> {
+export async function getMyInventoryAccess(): Promise<MyInventoryAccessV3Dto | null> {
   const actor = await requireActiveAuth();
-  return getInventoryAccessForIdentity({ profileUserId: actor.id });
+  return getInventoryAccessV3ForIdentity({ profileUserId: actor.id });
 }
 
 export async function getInventoryAccessForIdentity(identity: DbIdentity): Promise<MyInventoryAccessDto | null> {
+  return getInventoryAccessV3ForIdentity(identity);
+}
+
+export async function getInventoryAccessV3ForIdentity(identity: DbIdentity): Promise<MyInventoryAccessV3Dto | null> {
   return readInventoryAccess(identity.profileUserId);
 }
 
-const readInventoryAccess = cache(async (profileUserId: string): Promise<MyInventoryAccessDto | null> => {
+const readInventoryAccess = cache(async (profileUserId: string): Promise<MyInventoryAccessV3Dto | null> => {
   const raw = await callReadRpc<unknown>({ profileUserId }, 'catalog.read_my_inventory_access', []);
   const row = asRecord(raw);
   if (!bool(row.signedIn)) return null;
@@ -165,6 +189,7 @@ const readInventoryAccess = cache(async (profileUserId: string): Promise<MyInven
     signedIn: true,
     isAdmin: bool(row.isAdmin),
     ...normalizeRolePermissions(row),
+    ...normalizeRoleScope(row),
     roleName: textOrNull(row.roleName),
     warehouseCount: int(row.warehouseCount),
     scopeEmpty: bool(row.scopeEmpty),
@@ -255,4 +280,15 @@ export async function getAccessAccount(profileId: string): Promise<AccessAccount
   const identity = await requireAccessAdmin();
   const raw = await callReadRpc<unknown>(identity, 'catalog.read_access_account', [profileId]);
   return normalizeAccountDetail(raw);
+}
+
+
+export async function getAccessDomesticWarehouseOptions() {
+  return callReadRpc<{ code: string; name: string; isActive: boolean }[]>(
+    await requireAccessAdmin(), 'catalog.read_access_domestic_warehouse_options', [],
+  );
+}
+
+export async function getAccessFactoryOptions() {
+  return callReadRpc<string[]>(await requireAccessAdmin(), 'catalog.read_access_factory_options', []);
 }

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { callAppRpc } from '@/lib/database/app-db';
 import { isUuid } from '../model';
-import { requireInventoryAdmin, requireInventoryReader } from './reads';
+import { requireInventoryMappingEditor, requireInventoryReader } from './reads';
 import {
   getMyInventorySuggestionTargets,
   getPendingInventorySuggestions,
@@ -96,7 +96,7 @@ export async function getPendingInventorySuggestionsAction(): Promise<{
   message: string | null;
 }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     return { ok: true, suggestions: await getPendingInventorySuggestions(identity), message: null };
   } catch (error) {
     return { ok: false, suggestions: [], message: error instanceof Error ? error.message : '建议读取失败' };
@@ -109,7 +109,7 @@ export async function decideInventorySuggestionAction(input: {
   note?: unknown;
 }): Promise<{ ok: boolean; message: string }> {
   try {
-    const identity = await requireInventoryAdmin();
+    const identity = await requireInventoryMappingEditor();
     const suggestionId = typeof input?.suggestionId === 'string' ? input.suggestionId.trim() : '';
     const decision = input?.decision === 'approve' ? 'approve' : input?.decision === 'reject' ? 'reject' : '';
     const note = typeof input?.note === 'string' ? input.note.trim().slice(0, 200) : '';

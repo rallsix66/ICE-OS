@@ -101,12 +101,10 @@ export const productSourceRepository = {
   /** 按 requestId 取真实回执（不要求 intent 一致；只用于核对，不用于重放不同意图）。 */
   receiptByRequest(identity: DbIdentity, requestId: string, action: string): Promise<ApplyReceipt | null> {
     return withAppDb(identity, async (client) => {
-      const result = await client.query<{ result: ApplyReceipt }>(
-        `SELECT result FROM catalog.product_source_request
-         WHERE request_id=$1 AND action=$2 AND actor_id=$3`,
-        [requestId, action, identity.profileUserId],
+      const { rows } = await client.query<{ result: ApplyReceipt | null }>(
+        'SELECT catalog.read_product_source_edit_receipt($1,NULL,$2) AS result', [requestId, action],
       );
-      return result.rows[0]?.result ?? null;
+      return rows[0]?.result ?? null;
     });
   },
   async applyWithIntent(
@@ -137,12 +135,10 @@ export const productSourceRepository = {
   },
   receipt(identity: DbIdentity, requestId: string, intent: string, action: string): Promise<ApplyReceipt | null> {
     return withAppDb(identity, async (client) => {
-      const result = await client.query<{ result: ApplyReceipt }>(
-        `SELECT result FROM catalog.product_source_request
-         WHERE request_id=$1 AND intent_sha256=$2 AND action=$3 AND actor_id=$4`,
-        [requestId, intent, action, identity.profileUserId],
+      const { rows } = await client.query<{ result: ApplyReceipt | null }>(
+        'SELECT catalog.read_product_source_edit_receipt($1,$2,$3) AS result', [requestId, intent, action],
       );
-      return result.rows[0]?.result ?? null;
+      return rows[0]?.result ?? null;
     });
   },
   async apply(
@@ -195,7 +191,7 @@ export const productSourceRepository = {
    */
   issueDecisionContext(identity: DbIdentity, issueId: string): Promise<SourceIssueDecisionContext | null> {
     return withAppDb(identity, async (client) => {
-      const result = await client.query<{
+      type IssueRow = {
         id: string;
         batch_id: string;
         snapshot_key: string;
@@ -211,26 +207,11 @@ export const productSourceRepository = {
           cells: Record<string, string> | null;
           fields: Record<string, SourceCell> | null;
         }> | null;
-      }>(
-        `SELECT i.id, i.batch_id, b.snapshot_key, b.collection, i.source_key, i.issue_kind, i.item_id,
-                i.detail, i.review_state,
-                (SELECT jsonb_agg(jsonb_build_object(
-                          'rowNumber', r.row_number,
-                          'rowSha256', r.row_sha256,
-                          'cells', r.cells,
-                          'fields', r.fields) ORDER BY r.row_number)
-                 FROM catalog.product_source_row r
-                 WHERE r.batch_id = i.batch_id
-                   AND r.is_empty = false
-                   AND i.source_key LIKE 'code:%'
-                   AND r.ice_code_raw = split_part(i.source_key, ':', 2)) AS rows
-         FROM catalog.product_source_issue i
-         JOIN catalog.product_source_batch b ON b.id = i.batch_id
-         JOIN catalog.product_source_profile p ON p.id = b.profile_id
-         WHERE i.id = $1 AND p.profile_key = $2`,
-        [issueId, SOURCE_PROFILE_KEY],
+      };
+      const result = await client.query<{ context: IssueRow | null }>(
+        'SELECT catalog.read_product_source_issue_context($1,$2) AS context', [issueId, SOURCE_PROFILE_KEY],
       );
-      const row = result.rows[0];
+      const row = result.rows[0]?.context;
       if (!row) return null;
       return {
         issueId: row.id,

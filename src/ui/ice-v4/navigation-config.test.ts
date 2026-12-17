@@ -52,17 +52,15 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
     expect(shellSrc).toContain('data-nav-primary="true"');
   });
 
-  it('权限设置是仅管理员可见的入口，成员可见经营总览与自身业务入口', () => {
+  it('管理员可见系统管理入口，成员导航按权限码显示', () => {
     expect(ICE_V4_ADMIN_NAV_HREFS).toEqual(['/dashboard/integrations', '/dashboard/permissions']);
     for (const href of ICE_V4_ADMIN_NAV_HREFS) {
       expect(navBlock).toContain(`href: '${href}'`);
       expect(ICE_V4_ACTIVE_NAV_HREFS).not.toContain(href);
     }
-    // 成员经营总览 v1：/dashboard 对全部启用账号可见，由页面自身按授权渲染；
-    // 权限设置是管理员入口，其它菜单按各自授权显示。
     const dashboardItem = navBlock.match(/\{\s*href: '\/dashboard',[\s\S]*?\n  \},/)?.[0] ?? '';
     expect(dashboardItem).toContain("label: '经营总览'");
-    expect(dashboardItem).not.toContain("requires: 'admin'");
+    expect(dashboardItem).toContain("requires: 'overview'");
     expect(navBlock).toMatch(/href: '\/dashboard\/permissions',[\s\S]*?requires: 'admin'/);
     expect(navBlock).toMatch(/href: '\/dashboard\/integrations',[\s\S]*?requires: 'admin'/);
     expect(navBlock).toMatch(/href: '\/dashboard\/inventory',[\s\S]*?requires: 'inventory'/);
@@ -73,23 +71,22 @@ describe('ICE v4 导航合同（U7 / R9）', () => {
     expect(shellSrc).toContain("requires !== 'admin' && menus[requires]");
 
     const layout = fs.readFileSync(DASHBOARD_LAYOUT, 'utf8');
-    expect(layout).toContain('inventory: access?.canViewInventory === true || access?.canViewDomesticInventory === true');
-    expect(layout).toContain('shipment: access?.canViewShipment === true');
-    expect(layout).toContain('catalog: access?.canViewCatalog === true');
-    expect(layout).toContain('operations: access?.canViewOperations === true');
-    expect(layout).toContain('sync: access?.canViewSync === true');
+    expect(layout).toContain("overview: isAdmin || access?.permissions.includes('overview.view')");
+    expect(layout).toContain("permissions.includes('inventory.overseas.view')");
+    expect(layout).toContain("permissions.includes('inventory.domestic.view')");
+    expect(layout).toContain("shipment: isAdmin || access?.permissions.includes('shipment.view')");
+    expect(layout).toContain("catalog: isAdmin || access?.permissions.includes('catalog.view')");
+    expect(layout).toContain("operations: isAdmin || access?.permissions.includes('operations.view_self')");
+    expect(layout).toContain("sync: isAdmin || access?.permissions.includes('sync.view')");
   });
 
-  it('账户区不再出现数据维护等内部入口', () => {
-    expect(shellSrc).not.toContain('ice-v4-maintenance-entry');
-    expect(shellSrc).not.toContain('ICE_V4_DATA_MAINTENANCE_HREF');
-    expect(shellSrc).not.toContain('ice-v4-account-menu');
-    expect(shellSrc).not.toContain('accountPanel');
-    expect(shellSrc).toContain('data-testid="ice-v4-account"');
-    // 账户区只剩身份 + 退出，不再有下拉说明。
-    for (const removed of ['amount:read', '原始权限标识', 'role.name', '受限原始证据', '已封存', '数据维护入口']) {
-      expect(shellSrc).not.toContain(removed);
-    }
+  it('右上角账号菜单收口改密与退出', () => {
+    expect(shellSrc).toContain('<WorkspaceAccountMenu');
+    expect(shellSrc).not.toContain('<LogoutButton');
+    const menu = fs.readFileSync('src/ui/ice-v4/workspace-account-menu.tsx', 'utf8');
+    expect(menu).toContain('data-testid="ice-v4-account"');
+    expect(menu).toContain('修改密码');
+    expect(menu).toContain('退出登录');
   });
 
   it('来源工作台可达且不占用常驻导航', () => {

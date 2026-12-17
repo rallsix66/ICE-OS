@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "**/.pytest_cache/**",
     "**/__pycache__/**",
     ".local/**",
+    ".agents/**",
+    ".codex/**",
     // P0-02 acceptance tests run via vitest.config.p0-02.mts + scripts/p0-02/*
     "tests/p0-02/**",
     "archive/**",

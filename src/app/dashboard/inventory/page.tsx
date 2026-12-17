@@ -29,6 +29,7 @@ import {
   getMemberItemAmounts,
   getSourceBinding,
   requireInventoryReader,
+  getInventoryMappingAccount,
 } from '@/features/inventory/server/reads';
 import { getInventoryForecastRows } from '@/features/inventory/server/forecast';
 import { getInventoryProductTransit } from '@/features/shipment/server/reads';
@@ -360,11 +361,13 @@ export default async function InventoryPage({
   // 「待处理」入口不再在此同步读清单或计数：徽标数量由客户端挂载后异步读取，
   // 完整清单由弹窗打开时懒加载。这样切换「仓库明细 / 商品汇总」时先看到视图和数据，
   // 不会为 5 页队列读取（约 1s）等待。绑定/待处理都是管理员维护动作，成员不渲染入口。
-  const viewer = isAdmin ? { actorId: identity.profileUserId, accountId: overview?.account.accountId ?? '' } : null;
-  const pendingEntry = isAdmin ? (
+  const canConfirmMapping = includeOverseas && (isAdmin || reader.access.permissions.includes('inventory.overseas.confirm_mapping'));
+  const mappingAccount = canConfirmMapping ? overview?.account.accountId ?? await getInventoryMappingAccount(identity) : null;
+  const viewer = mappingAccount ? { actorId: identity.profileUserId, accountId: mappingAccount } : null;
+  const pendingEntry = canConfirmMapping ? (
     <InventoryPendingEntry
       key="inventory-pending"
-      viewer={{ actorId: identity.profileUserId, accountId: overview?.account.accountId ?? '' }}
+      viewer={viewer}
       pendingLocked={pendingBlocksWrites(overview?.pendingAction ?? null)}
       autoOpen={query.pending === 'open'}
       batchVersion={JSON.stringify([overview?.scope.version, overview?.mappingQueueTotal,
@@ -464,7 +467,7 @@ export default async function InventoryPage({
 
   // 仓库行详情：读取固定来源（仓 + 原 SKU）的当前绑定，供详情内直接绑定/更换商品。
   // 国内行只读冻结快照，不提供 BigSeller 绑定；读取失败显示“可重试”，不当作“未绑定”。
-  const bindingTarget = isAdmin && detailRow && detailRow.source === 'bigseller' && detailRow.warehouseId
+  const bindingTarget = canConfirmMapping && detailRow && detailRow.source === 'bigseller' && detailRow.warehouseId
     ? detailRow : null;
   let sourceBinding: SourceBindingDto | null = null;
   let sourceBindingError: string | null = null;

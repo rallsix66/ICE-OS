@@ -33,17 +33,21 @@ export function PageHeading({
 export function SearchField({
   value,
   onChange,
+  onClear,
   placeholder,
   ariaLabel,
   testId,
+  name,
   submit = false,
   pending = false,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onClear?: () => void;
   placeholder: string;
   ariaLabel: string;
   testId?: string;
+  name?: string;
   submit?: boolean;
   pending?: boolean;
 }) {
@@ -64,6 +68,7 @@ export function SearchField({
       <input
         className={styles.searchInput}
         type="search"
+        name={name}
         value={value}
         placeholder={placeholder}
         aria-label={ariaLabel}
@@ -78,7 +83,7 @@ export function SearchField({
           className={styles.searchClear}
           data-search-button=""
           aria-label="清空搜索"
-          onClick={() => onChange('')}
+          onClick={() => { onChange(''); onClear?.(); }}
         >
           <X size={14} strokeWidth={2} aria-hidden />
         </button>
@@ -130,6 +135,7 @@ export function SelectMenu({
 
 export function Checkbox({
   checked,
+  indeterminate = false,
   onChange,
   label,
   ariaLabel,
@@ -137,6 +143,7 @@ export function Checkbox({
   disabled = false,
 }: {
   checked: boolean;
+  indeterminate?: boolean;
   onChange: (checked: boolean) => void;
   label?: ReactNode;
   ariaLabel?: string;
@@ -149,6 +156,7 @@ export function Checkbox({
         type="checkbox"
         className={styles.checkboxInput}
         checked={checked}
+        ref={(input) => { if (input) input.indeterminate = indeterminate; }}
         disabled={disabled}
         aria-label={ariaLabel}
         data-testid={testId}

@@ -139,9 +139,7 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
   const [formError, setFormError] = useState('');
   const [tableError, setTableError] = useState('');
   const [saving, startSave] = useTransition();
-  const canCreate = data.role === 'admin';
-  const canFill = data.role !== 'finance';
-  const canInvoice = data.role !== 'buyer';
+  const { canCreate, canFillDate: canFill, canInvoice, canViewPrice } = data.capabilities;
   const term = searchInput.trim().toLowerCase();
   const orders = (history ? data.doneOrders : data.activeOrders.filter(filter.matches)).filter(order =>
     (history && !previewProducts) || !term ||
@@ -238,7 +236,7 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
           <thead>
             <tr>
               <th>采购单号</th><th>批次号</th><th>指派人</th><th>对接工厂</th><th>商品</th><th>需求 / 已入库</th>
-              <th>预计交期</th><th>状态</th><th>财务开票</th>
+              {canViewPrice && <th>采购单价</th>}<th>预计交期</th><th>状态</th><th>财务开票</th>
             </tr>
           </thead>
           <tbody>
@@ -254,6 +252,17 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
                   {order.remark && <small>{order.remark}</small>}
                 </td>
                 <td data-label="需求与已入库">{quantity.format(order.qty)}<small>已入 {quantity.format(order.receivedQty)}</small></td>
+                {canViewPrice && <td data-label="采购单价">{canCreate ? (
+                  <form key={order.unitPrice ?? 'empty'} onSubmit={(event) => { event.preventDefault(); save(new FormData(event.currentTarget)); }}>
+                    <input type="hidden" name="intent" value="price" />
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <fieldset className={styles.priceField} disabled={saving || paging}>
+                      <Input aria-label={`采购单价 ${order.orderNo}`} name="unitPrice" type="number" min={0} max={99999999.9999}
+                        step="0.0001" defaultValue={order.unitPrice ?? ''} placeholder="未提供" />
+                      <Button type="submit" size="sm" variant="outline">保存单价</Button>
+                    </fieldset>
+                  </form>
+                ) : order.unitPrice ?? '未提供'}</td>}
                 <td data-label="预计交期" data-deadline={order.deadline}>{canFill ? (
                   <ExpectedDateField key={order.expectedDate} order={order} saving={saving || paging} onSave={save} />
                 ) : order.expectedDate ?? '待填'}</td>
@@ -272,7 +281,7 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
                 ) : invoiceLabels[order.invoiceStatus]}</td>
               </tr>
             ))}
-            {!orders.length && <tr><td className={styles.empty} colSpan={9}>
+            {!orders.length && <tr><td className={styles.empty} colSpan={canViewPrice ? 10 : 9}>
               {paging ? '读取中' : (history && !previewProducts ? historyQuery : term) ? <>暂无匹配的采购单 <Button variant="outline" onClick={() => changeSearch('')}>清空搜索</Button></> : history ? '暂无已全部入库采购单' : filter.id === 'all' ? '暂无未到齐采购单' : <>{filter.label} · 无记录 <Button variant="outline" onClick={() => setFilter(filters[0])}>清空筛选</Button></>}
             </td></tr>}
           </tbody>
@@ -305,9 +314,9 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
                     <ProcurementSelect label="采购负责人" name="assigneeId"
                       options={data.buyers.map((buyer) => ({ value: buyer.id, label: buyer.name }))} />
                   </div>
-                  <div className={styles.field}><span className="required-label">开票初始状态</span>
+                  {canInvoice ? <div className={styles.field}><span className="required-label">开票初始状态</span>
                     <ProcurementSelect label="开票初始状态" name="invoiceStatus" defaultValue="pending" options={invoiceOptions} />
-                  </div>
+                  </div> : <input type="hidden" name="invoiceStatus" value="pending" />}
                   <label className={styles.wide}><span className="required-label">批次号</span>
                     <Textarea className={styles.batchInput} name="batchNo" maxLength={120} rows={2}
                       placeholder={'LOT:151226E1\nEXP:14/12/2029'} />

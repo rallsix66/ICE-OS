@@ -1,3 +1,4 @@
+import { permissionsCatalog } from '@/features/access/permissions-catalog';
 /**
  * 「操作记录」页面模型（纯函数：URL 解析、分页、动作文案、已保存依据的展示投影）。
  *
@@ -194,7 +195,9 @@ const ACTION_LABELS: Record<string, string> = {
   access_role_updated: '修改角色权限',
   access_role_deleted: '删除角色',
   access_account_created: '新增账号',
-  access_account_updated: '修改账号权限与范围',
+  access_account_updated: '编辑账号',
+  access_account_deleted: '删除账号',
+  access_account_self_password_changed: '本人修改密码',
   access_account_enabled: '启用账号',
   access_account_disabled: '停用账号',
   access_account_password_reset: '重置账号密码',
@@ -372,6 +375,11 @@ function accessResultText(record: OperationRecordDto): string {
     return `已删除角色「${target}」。`;
   }
   if (record.action === 'access_role_updated') {
+    const beforeDetail = asRecord(detail.before);
+    const afterDetail = asRecord(detail.after);
+    if (Array.isArray(beforeDetail?.permissions) && Array.isArray(afterDetail?.permissions)) {
+      return `已保存角色「${target}」。`;
+    }
     const { before, after } = accessRolePermissionHistory(detail);
     const changed = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] !== null && before[entry.key] !== after[entry.key]);
     const fresh = ACCESS_PERMISSION_LABELS.filter((entry) => before[entry.key] === null && after[entry.key] !== null);
@@ -412,6 +420,8 @@ function accessResultText(record: OperationRecordDto): string {
   }
   if (record.action === 'access_account_enabled') return `已启用账号「${target}」。`;
   if (record.action === 'access_account_disabled') return `已停用账号「${target}」；该账号下次请求即被拦截。`;
+  if (record.action === 'access_account_deleted') return detail.mode === 'archived' ? `已归档账号「${target}」。` : `已删除账号「${target}」。`;
+  if (record.action === 'access_account_self_password_changed') return `「${target}」已修改本人密码。`;
   if (record.action === 'access_account_password_reset') return `已重置账号「${target}」的登录密码；记录不含密码或哈希。`;
   if (record.action === 'inventory_mapping_suggested') {
     return `成员建议把 ${asString(detail.externalSku) ?? '该 SKU'} 对应到商品；等待管理员确认。`;
@@ -731,9 +741,26 @@ function accessDetailView(record: OperationRecordDto): OperationDetailView {
   const changedAccountStatus = record.action === 'access_account_enabled' || record.action === 'access_account_disabled';
 
   if (kind === '角色') {
+    for (const [key, added] of [['permissionCodesAdded', true], ['permissionCodesRemoved', false]] as const) {
+      const codes = detail[key];
+      if (!Array.isArray(codes)) continue;
+      for (const { code, label } of permissionsCatalog) {
+        if (codes.includes(code)) changes.push({ field: label, before: added ? '未授权' : '已授权',
+          after: added ? '已授权' : '未授权', kind: added ? 'added' : 'removed' });
+      }
+    }
+    for (const [field, beforeKey, afterKey] of [
+      ['海外仓库', 'beforeWarehouses', 'afterWarehouses'], ['物流市场', 'beforeMarkets', 'afterMarkets'],
+      ['国内仓库', 'beforeDomesticWarehouses', 'afterDomesticWarehouses'], ['生产工厂', 'beforeFactories', 'afterFactories'],
+    ]) {
+      const before = Array.isArray(detail[beforeKey]) ? detail[beforeKey].join('、') : '';
+      const after = Array.isArray(detail[afterKey]) ? detail[afterKey].join('、') : '';
+      if (before !== after) changes.push({ field, before: before || '未授权', after: after || '未授权', kind: 'modified' });
+    }
     const { before, after } = accessRolePermissionHistory(detail);
     const deleted = record.action === 'access_role_deleted';
-    for (const entry of ACCESS_PERMISSION_LABELS) {
+    const v3 = Array.isArray(asRecord(detail.before)?.permissions) || Array.isArray(asRecord(detail.after)?.permissions);
+    for (const entry of v3 ? [] : ACCESS_PERMISSION_LABELS) {
       const beforeValue = before[entry.key];
       const afterValue = after[entry.key];
       if (beforeValue === null && afterValue === null) continue;
@@ -744,8 +771,8 @@ function accessDetailView(record: OperationRecordDto): OperationDetailView {
         kind: deleted ? 'removed' : beforeValue === null ? 'added' : 'modified',
       });
     }
-    if (changes.length === 0) notes.push('这条角色记录没有保存权限前后值。');
-    if (record.action === 'access_role_updated') {
+    if (!v3 && changes.length === 0) notes.push('这条角色记录没有保存权限前后值。');
+    if (!v3 && record.action === 'access_role_updated') {
       notes.push('「历史未保存」表示该次变更前的权限没有写进审计；新记录会保存前后值。');
     }
     links.push({ label: '打开权限管理', href: '/dashboard/permissions' });
@@ -789,6 +816,12 @@ function accessDetailView(record: OperationRecordDto): OperationDetailView {
         after: afterMk.length > 0 ? afterMk.join('、') : '未授权',
         kind: 'modified',
       });
+    }
+    if (record.action === 'access_account_deleted') {
+      changes.push({ field: '账号', before: '存在', after: detail.mode === 'archived' ? '已归档' : '已删除', kind: 'removed' });
+    }
+    if (record.action === 'access_account_self_password_changed') {
+      changes.push({ field: '登录密码', before: '未记录', after: '已修改', kind: 'modified' });
     }
     if (record.action === 'access_account_password_reset') {
       changes.push({ field: '登录密码', before: '未记录', after: '已重置', kind: 'modified' });

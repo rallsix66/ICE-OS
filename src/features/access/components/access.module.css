@@ -15,7 +15,6 @@
 .tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--ice-ui-line);
 }
 
 .tab {
@@ -25,14 +24,11 @@
   padding: 0 14px;
   font-size: var(--ice-ui-label-size);
   color: var(--ice-ui-muted);
-  border-bottom: 2px solid transparent;
-  border-radius: 7px 7px 0 0;
   text-decoration: none;
 }
 
 .tabActive {
   color: var(--ice-ui-text, #1f2733);
-  border-bottom-color: var(--ice-ui-accent, #2563eb);
   font-weight: 500;
 }
 

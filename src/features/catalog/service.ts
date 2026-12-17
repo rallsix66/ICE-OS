@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireCatalogAdmin } from './authorization';
+import { requireCatalogAdmin, requireCatalogPermission } from './authorization';
 import { catalogRepository, intentHash } from './repository';
 import { prepareBaseline } from './sources/baseline-adapter';
 import { loadFrozenFeishu } from './sources/frozen-feishu-adapter';
@@ -451,7 +451,7 @@ export async function importCatalogFrozenObservations(input: unknown) {
 }
 
 export async function assignCatalogInitialCode(input: unknown) {
-  const identity = await requireCatalogAdmin('catalog:write');
+  const identity = await requireCatalogPermission('catalog.edit');
   const parsed = assignInitialCodeSchema.parse(input);
   if (await catalogRepository.originKind(identity, parsed.itemId) === 'new_item') {
     const context = await getNewItemWriteContext(parsed.itemId);
@@ -463,7 +463,7 @@ export async function assignCatalogInitialCode(input: unknown) {
 }
 
 export async function appendCatalogNonPriceRevision(input: unknown) {
-  const identity = await requireCatalogAdmin('catalog:write');
+  const identity = await requireCatalogPermission('catalog.edit');
   const parsed = appendNonPriceRevisionSchema.parse(input);
   if (await catalogRepository.originKind(identity, parsed.itemId) === 'new_item') {
     const context = await getNewItemWriteContext(parsed.itemId);
@@ -487,9 +487,16 @@ export async function recoverCatalogNewItemRequest(request: { kind: 'initial_cod
     input: { ...fields, scopeId: context.scopeId, privateReason: reason } });
 }
 
-export async function getCatalogAmounts(itemId: string) {
-  const identity = await requireCatalogAdmin('amount:read');
+export async function getCatalogEditItem(itemId: string) {
+  const identity = await requireCatalogPermission('catalog.edit');
   if (!/^[a-f\d-]{36}$/i.test(itemId)) throw new Error('CATALOG_INVALID_INPUT');
+  return catalogRepository.editItem(identity, itemId);
+}
+
+export async function getCatalogAmounts(itemId: string) {
+  const identity = await requireCatalogPermission('catalog.view_cost');
+  if (!/^[a-f\d-]{36}$/i.test(itemId)) throw new Error('CATALOG_INVALID_INPUT');
+  if (!identity.isAdmin) return { adopted: await catalogRepository.amounts(identity, itemId), observations: [] };
   const item = await catalogRepository.get(identity, itemId);
   if (!item) throw new Error('CATALOG_NOT_FOUND');
   const adopted = await catalogRepository.amounts(identity, itemId);
