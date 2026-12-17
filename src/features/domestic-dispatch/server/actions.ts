@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import { getDispatchActor, readDispatchArchivedPage } from './reads';
-import { dispatchInput, routeInput, routeOptionInput, type Product } from './orders';
+import { dispatchInput, routeInput, routeOptionInput, overseasMarkInput, type Product } from './orders';
 
 export async function searchDispatchProducts(value: unknown) {
   const actor = await getDispatchActor();
@@ -32,13 +32,19 @@ export async function updateDispatch(value: unknown) {
   const id = 'id' in input.data ? input.data.id : null;
   try {
     const result = await withAppDb({ profileUserId: actor.id }, async (client) => {
-      if (intent === 'send') await client.query('SELECT catalog.save_domestic_dispatch($1,$2,$3)', ['save', id, input.data]);
-      return (await client.query<{ id: string }>('SELECT catalog.save_domestic_dispatch($1,$2,$3) AS id',
-        [intent, id, input.data])).rows[0].id;
+      const { rows } = await client.query<{ id: string }>(
+        'SELECT catalog.save_domestic_dispatch($1,$2,$3) AS id', [intent, id, input.data],
+      );
+      if (intent !== 'create') return { ...rows[0], ticketNo: undefined };
+      const created = await client.query<{ ticket_no: string }>(
+        "SELECT o->>'ticket_no' AS ticket_no FROM jsonb_array_elements(catalog.read_domestic_dispatch_active()->'orders') o WHERE o->>'id'=$1",
+        [rows[0].id],
+      );
+      return { ...rows[0], ticketNo: created.rows[0].ticket_no };
     });
     revalidatePath('/dashboard/domestic-dispatch');
-    if (intent === 'archive' || intent === 'waybill') revalidatePath('/dashboard/in-transit');
-    return { id: result };
+    if (intent === 'archive') revalidatePath('/dashboard/in-transit');
+    return result;
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
       if (error.code === '42501') return { error: '无权操作此订单。' };
@@ -99,4 +105,22 @@ export async function loadDispatchArchivedPageAction(value: unknown) {
   if (!input.success) return { error: '请检查搜索词与页码。' };
   const { q, page, limit, orderId } = input.data;
   return { data: await readDispatchArchivedPage({ profileUserId: actor.id }, q, page, limit, orderId) };
+}
+
+export async function updateOverseasMark(value: unknown) {
+  const actor = await getDispatchActor();
+  if (!actor) return { error: '无权修改海外仓箱唛。' };
+  const input = overseasMarkInput.safeParse(value);
+  if (!input.success) return { error: '请检查国家、海外仓与箱唛文字。' };
+  const { country, overseas_warehouse, mark_text } = input.data;
+  try {
+    await withAppDb({ profileUserId: actor.id }, client =>
+      client.query('SELECT catalog.save_overseas_warehouse_mark($1,$2,$3)', [country, overseas_warehouse, mark_text]),
+    );
+    revalidatePath('/dashboard/domestic-dispatch');
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === '42501') return { error: '无权修改海外仓箱唛。' };
+    throw error;
+  }
 }

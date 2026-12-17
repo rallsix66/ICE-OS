@@ -320,6 +320,8 @@ const DEPENDENT_SQL = [
     requiresFunctions: ['catalog.read_procurement_orders_page(integer,integer,text)'] },
   { path: 'db/catalog/084_permissions_v3_delegated_writes.sql', requires: ['catalog.shipment', 'catalog.inventory_sku_mapping', 'catalog.access_role'],
     requiresFunctions: ['catalog.scm_procurement_scope()', 'catalog.save_shipment_item_association_with_mapping(uuid,uuid,integer,text,boolean)'] },
+  { path: 'db/catalog/085_dispatch_v2_fields_hold_and_overseas_marks.sql', requires: ['catalog.scm_dispatch_order'],
+    requiresFunctions: ['catalog.scm_dispatch_scope()'] },
 ];
 
 async function applyCatalogSql(run) {
