@@ -9,6 +9,7 @@ export type InvoiceStatus = 'pending' | 'need_invoice' | 'invoiced' | 'no_invoic
 
 export type ProcurementProduct = {
   itemId: string;
+  defaultUnitPrice?: number | null;
   iceCode: string | null;
   nameCn: string;
   specification: string | null;
@@ -27,6 +28,11 @@ export type ProcurementOrder = Omit<ProcurementProduct, 'itemId' | 'nameCn'> & {
   receivedQty: number;
   factoryName: string | null;
   expectedDate: string | null;
+  expectedDateLocked?: boolean;
+  progressNote?: string | null;
+  closedManually?: boolean;
+  receipts?: { id: string; qty: number; note: string | null; fileName: string | null; createdAt: string }[];
+  logs?: { action: string; detail: { old?: string | number | boolean | null; new?: string | number | boolean | null; reason?: string | null }; actorName: string; createdAt: string }[];
   invoiceStatus: InvoiceStatus;
   status: 'wait_buyer' | 'producing' | 'done';
   remark: string | null;
@@ -35,7 +41,7 @@ export type ProcurementOrder = Omit<ProcurementProduct, 'itemId' | 'nameCn'> & {
 
 export type ProcurementData = {
   role: 'admin' | 'buyer' | 'finance' | 'member';
-  capabilities: { canCreate: boolean; canFillDate: boolean; canInvoice: boolean; canViewPrice: boolean };
+  capabilities: { isAdmin?: boolean; canCreate: boolean; canFillDate: boolean; canInvoice: boolean; canViewPrice: boolean };
   buyers: { id: string; name: string }[];
   orders: ProcurementOrder[];
 };
