@@ -2,14 +2,16 @@ import path from 'node:path';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { readAttachment, removeAttachment, storeAttachment } from '@/features/domestic-dispatch/server/attachments';
-import { attachmentKind } from '@/features/domestic-dispatch/server/orders';
+import { attachmentKind, outboundImageExtensions } from '@/features/domestic-dispatch/server/orders';
 import { getDispatchActor } from '@/features/domestic-dispatch/server/reads';
 
-const image = /\.(jpe?g|png|webp|gif)$/i;
+const outboundMime = /^image\/(jpeg|png|webp|gif)$/;
 const fileSchema = z.object({
   order: z.uuid(), kind: attachmentKind,
   file: z.file().min(1).max(20 * 1024 * 1024),
-}).refine(({ kind, file }) => image.test(file.name) || (kind !== 'delivery_slip' && /\.pdf$/i.test(file.name)));
+}).refine(({ kind, file }) => kind === 'outbound_doc'
+  ? outboundImageExtensions.test(file.name) && outboundMime.test(file.type)
+  : outboundImageExtensions.test(file.name) || (kind !== 'delivery_slip' && /\.pdf$/i.test(file.name)));
 const printMime: Record<string, string> = {
   '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
   const actor = await getDispatchActor();
   if (!actor) return Response.json({ error: '无权访问国内发货。' }, { status: 403 });
   const data = fileSchema.safeParse(Object.fromEntries(await request.formData()));
-  if (!data.success) return Response.json({ error: '请选择不超过 20 MB 的 PDF 或图片。送货单仅支持图片。' }, { status: 400 });
+  if (!data.success) return Response.json({ error: '请选择不超过 20 MB 的 PDF 或图片。送货单和出库图片仅支持 JPG、PNG、WebP 或 GIF。' }, { status: 400 });
   const { order, kind, file } = data.data;
   try {
     await storeAttachment(actor, order, kind, file);

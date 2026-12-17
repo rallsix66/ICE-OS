@@ -113,11 +113,11 @@
   background: var(--sheet-surface); padding: 6px 12px; border-bottom: 1px solid var(--rule-frame);
 }
 .detailHeader h2 { font: 600 var(--ice-ui-section-size)/1.4 var(--font-ui); overflow-wrap: anywhere; }
-.detailHeader button {
+.detailHeader button:not([data-slot="button"]) {
   flex: none; min-height: var(--ice-ui-control); padding: 0 12px;
   border: 1px solid var(--rule-frame); border-radius: var(--r-control); cursor: pointer;
 }
-.detailHeader button:hover { background: var(--row-hover); }
+.detailHeader button:not([data-slot="button"]):hover { background: var(--row-hover); }
 .detailDialog .workspace { display: block; overflow: auto; overscroll-behavior: contain; padding: 8px; }
 @media (max-width: 900px) {
   .detailDialog[data-slot] { width: calc(100vw - 12px); max-height: calc(100dvh - 16px); }
