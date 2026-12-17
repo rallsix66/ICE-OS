@@ -47,10 +47,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../src/features/catalog/authorization', () => ({
   requireCatalogAdmin: async () => ({ profileUserId: ADMIN }),
+  requireCatalogPermission: async () => ({ profileUserId: ADMIN, isAdmin: true }),
 }));
 
 vi.mock('@/lib/database/app-db', () => ({
   withAppDb: (...args: unknown[]) => mocks.withAppDb(...args),
+  withReadOnlyAppDb: (...args: unknown[]) => mocks.withAppDb(...args),
 }));
 
 vi.mock('../../src/features/catalog/evidence-store', () => ({
@@ -207,10 +209,14 @@ beforeEach(async () => {
   mocks.withAppDb.mockImplementation(async (_identity: unknown, fn: (client: unknown) => Promise<unknown>) =>
     fn({
       query: async (sql: string) => {
-        if (sql.includes('FROM catalog.product_source_binding')) return { rows: serverState.bindings };
-        if (sql.includes('FROM catalog.catalog_item i')) return { rows: serverState.items };
-        if (sql.includes('FROM catalog.product_source_adoption')) return { rows: [] };
-        if (sql.includes('FROM catalog.product_source_batch b')) return { rows: [] };
+        if (sql.includes('catalog.read_product_source_plan_facts')) return {
+          rows: [{ facts: {
+            bindings: serverState.bindings.map(({ item_id, ice_code, state }) => ({ itemId: item_id, iceCode: ice_code, state })),
+            items: serverState.items.map(({ id, revision, ice_code, name_cn, fields }) =>
+              ({ itemId: id, revision, iceCode: ice_code, nameCn: name_cn, fields })),
+            adoptions: [], appliedSnapshots: [], fieldDecisions: [], fieldInterpretations: [], duplicateDecisions: [],
+          } }],
+        };
         return { rows: [] };
       },
     }),

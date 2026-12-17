@@ -63,10 +63,30 @@
   transition: border-color 160ms var(--ice-ui-ease-out), box-shadow 160ms var(--ice-ui-ease-out);
 }
 
+.pageSearch {
+  width: min(100%, 240px);
+  margin-inline-start: auto;
+}
+@media (max-width: 900px) {
+  .pageSearch { width: 100%; margin-inline-start: 0; }
+  .pageSearch .search { height: 44px; }
+}
 .search:focus-within {
   border-color: var(--action-cobalt);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--action-cobalt) 16%, transparent);
 }
+
+.searchSubmit {
+  display: grid;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.searchSubmit:disabled { cursor: default; }
 
 .searchInput {
   width: 100%;
@@ -500,6 +520,22 @@
   border-width: 0 2px 2px 0;
   content: '';
   transform: rotate(45deg);
+}
+
+.checkboxInput:indeterminate + .checkboxBox {
+  border-color: var(--tab-crimson);
+  background: var(--tab-crimson);
+}
+
+.checkboxInput:indeterminate + .checkboxBox::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--on-solid);
 }
 
 .checkboxInput:focus-visible + .checkboxBox {

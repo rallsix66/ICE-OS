@@ -97,7 +97,7 @@ export function SyncControls({
   const [syncStatusRefreshing, startSyncStatusRefresh] = useTransition();
   const [message, setMessage] = useState<{ text: string; tone: MessageTone } | null>(null);
   /** 设置弹窗：明确空范围时自动打开方便恢复；用户关闭后不再自动打开。 */
-  const [settingsOpen, setSettingsOpen] = useState(scope.empty);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // R2 v4：本地保留的“结果未知”原请求也计入写锁（服务端 pending 之外的浏览器副本）。
   const local = useSyncExternalStore(subscribeLocalUnknown, getLocalUnknownSnapshot, getLocalUnknownServerSnapshot);
   const writeLocked = pendingLocked || Boolean(local);
@@ -261,18 +261,11 @@ export function SyncControls({
     };
   }, [panel, closeDrawer]);
 
-  /* 焦点：打开进入弹窗关闭按钮；关闭回到「设置」。首屏自动打开（空范围）不抢焦点。 */
-  const skipAutoFocusRef = useRef(scope.empty);
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!panel) {
-      settingsToggleRef.current?.focus();
-      return;
-    }
-    if (skipAutoFocusRef.current) {
-      skipAutoFocusRef.current = false;
-      return;
-    }
-    document.getElementById('sync-drawer-close')?.focus();
+    if (panel) document.getElementById('sync-drawer-close')?.focus();
+    else if (wasOpen.current) settingsToggleRef.current?.focus();
+    wasOpen.current = Boolean(panel);
   }, [panel]);
 
   function toggleWarehouse(warehouseId: string) {

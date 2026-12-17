@@ -4,17 +4,17 @@
 .tabs, .controls, .heading, .footer, .attachment, .notice {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
-.workspace button, .upload {
+.workspace button:not([data-search-button], .tabs button), .upload {
   min-height: var(--ice-ui-control); padding: 0 8px; cursor: pointer; border-radius: var(--r-control);
   border: 1px solid var(--rule-frame); background: var(--sheet-surface); color: var(--ink-primary);
   font: 500 12px/1.35 var(--font-ui); overflow-wrap: anywhere;
 }
-.workspace button:hover { border-color: var(--rule-strong); background: var(--row-hover); }
-.workspace .primary, .tabs button[aria-current] {
+.workspace button:not([data-search-button], .tabs button):hover { border-color: var(--rule-strong); background: var(--row-hover); }
+.workspace .primary {
   color: var(--on-solid); background: var(--tab-crimson); border-color: var(--tab-crimson); opacity: 1; font-weight: 600;
 }
 .workspace .primary:hover { background: var(--tab-crimson-hover); }
-.workspace button:disabled { cursor: default; color: var(--ink-secondary); border-color: var(--rule-cell); background: var(--header-tint); }
+.workspace button:not([data-search-button], .tabs button):disabled { cursor: default; color: var(--ink-secondary); border-color: var(--rule-cell); background: var(--header-tint); }
 .card, .footer, .mark {
   min-width: 0; padding: 8px; border: 1px solid var(--rule-frame); background: var(--sheet-surface);
 }
@@ -30,7 +30,12 @@
 .field { align-content: start; font-size: 12px; gap: 4px; overflow-wrap: anywhere; }
 .field > span, .muted { color: var(--ink-secondary); font-size: 11px; }
 .field > button { width: 100%; }
-.workspace input:not([type=checkbox],[type=file],[tabindex="-1"]), .workspace textarea {
+.fieldPopup[data-slot="select-content"] {
+  min-width: 8rem;
+  max-width: var(--available-width);
+}
+.field > button:is([data-slot="select-trigger"], :global(.ice-date)):enabled:active { scale: none; }
+.workspace input:not([type=checkbox],[type=file],[type=search],[tabindex="-1"]), .workspace textarea {
   padding: 4px 8px; border: 1px solid var(--rule-frame); border-radius: var(--r-control); background: var(--inset-control);
   color: var(--ink-primary); font: 500 12px/1.35 var(--font-ui); min-width: 0; width: 100%; min-height: var(--ice-ui-control);
 }
@@ -41,7 +46,7 @@
 .table small { display: block; }
 .table td { overflow-wrap: anywhere; }
 .table td:has(input[type=number]) { min-width: 84px; }
-.table[aria-label] :is(th,td):nth-child(n+2):nth-child(-n+4), .table td[data-label="实发件数"], .table td[data-label="差异"] { text-align: right; }
+.table[aria-label] :is(th,td):nth-child(n+2):nth-child(-n+4), .table td[data-label="实发件数"], .table td[data-label="差异"] { text-align: left; }
 .notice, .change { background: var(--signal-pending-bg); color: var(--signal-pending); padding: 8px; }
 .notice { border: 1px solid var(--signal-pending-frame); }
 .change { display: inline-block; padding: 2px 4px; font-size: 11px; overflow-wrap: anywhere; }
@@ -95,15 +100,13 @@
   .footer .error { max-height: 20dvh; overflow: auto; }
 }
 
-.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.search { width: min(100%, 280px); margin-left: auto; }
 .queue { border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
 .columns, .queue .ticket {
   display: grid; grid-template-columns: minmax(180px, 1fr) 80px minmax(0, 2fr) 112px 104px 64px;
   align-items: center; gap: 12px; padding: 0 12px; text-align: left;
 }
 .columns { min-height: 34px; background: var(--header-tint); color: var(--ink-secondary); font: 600 12px/1.3 var(--font-ui); }
-.columns > :nth-child(n+4), .ticket > :nth-child(n+4) { text-align: right; }
+.columns > :nth-child(n+4), .ticket > :nth-child(n+4) { text-align: left; }
 
 .queue .ticket {
   width: 100%; min-height: 42px; padding-block: 6px; border: 0; border-top: 1px solid var(--rule-cell); border-radius: 0;
@@ -114,7 +117,7 @@
 .ticket strong, .expand { color: var(--action-cobalt); }
 .goods { display: grid; gap: 4px; }
 .goods code { color: var(--ink-secondary); }
-.expand { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.expand { display: flex; align-items: center; justify-content: flex-start; gap: 4px; }
 .empty { padding: 16px; text-align: center; color: var(--ink-secondary); }
 .detailDialog[data-slot] {
   width: min(1080px, 100vw - 32px); max-width: none; max-height: 92dvh;
@@ -139,7 +142,6 @@
   .detailHeader { padding: 4px 8px; }
 }
 @media (max-width: 900px) {
-  .search { width: 100%; }
   .columns { display: none; }
   .queue .ticket { grid-template-columns: 1fr auto auto; gap: 6px 10px; min-height: 44px; }
   .ticket strong { grid-column: 1 / 3; }
@@ -158,7 +160,7 @@
 .detailDialog .table[aria-label] th:first-child { min-width: 210px; }
 .detailDialog .table[aria-label] :is(th,td):not(:first-child) { white-space: nowrap; }
 .detailDialog .table[aria-label] td[data-label="备注"] { min-width: 130px; white-space: normal; }
-.detailDialog .table[aria-label] td[data-label="总重"], .detailDialog .table[aria-label] td[data-label="总方数"] { text-align: right; }
+.detailDialog .table[aria-label] td[data-label="总重"], .detailDialog .table[aria-label] td[data-label="总方数"] { text-align: left; }
 .pasteZone {
   min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 12px; border: 1px dashed var(--rule-strong); border-radius: var(--r-control);
@@ -184,7 +186,7 @@
 .previewFacts dd { margin: 0; }
 .ticketPreview .table { min-width: 630px; }
 .ticketPreview .table :is(th,td) { padding: 6px 8px; }
-.ticketPreview .table :is(th,td):nth-child(n+2):nth-child(-n+5) { text-align: right; white-space: nowrap; }
+.ticketPreview .table :is(th,td):nth-child(n+2):nth-child(-n+5) { text-align: left; white-space: nowrap; }
 
 .routeOption { grid-template-columns: minmax(0, 1fr); font-size: 12px; }
 .routeOption > span { color: var(--ink-secondary); }

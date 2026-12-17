@@ -755,6 +755,7 @@ function planUnboundCode(
               matchedBy: identityHint.matchedBy,
               matchedItemCode: identityHint.itemIceCode,
               sourceCode: evaluation.iceCode,
+              sourceName: logicalName,
               sourceBarcode: logicalBarcode,
             },
           },
@@ -769,6 +770,7 @@ function planUnboundCode(
     candidates: [...suspectedCandidates],
   });
   if (suspected.suspected) {
+    const matched = suspectedCandidates.find(candidate => candidate.itemId === suspected.matchedItemId);
     return baseResult(evaluation.sourceKey, 'needs_review', 'SUSPECTED_CODE_CHANGE', {
       ...base,
       issues: [
@@ -778,6 +780,10 @@ function planUnboundCode(
             rows: evaluation.rowNumbers,
             matchedItemId: suspected.matchedItemId,
             matchedBy: suspected.matchedBy,
+            matchedItemName: matched?.nameCn ?? null,
+            matchedItemCode: matched?.iceCode ?? null,
+            sourceCode: evaluation.iceCode,
+            sourceName: logicalName,
           },
         },
         ...parsedIssues.map((entry) => entry.issue),
@@ -1088,6 +1094,7 @@ export function buildBatchPayload(input: {
   plan: ProductSourcePlan;
   artifacts: BatchArtifact[];
   adoptionSha256: string;
+  includeAmounts?: boolean;
   parentBatchId?: string | null;
   /** Set when this batch retries the failed items of an earlier batch. */
   retryOfBatchId?: string | null;
@@ -1120,7 +1127,7 @@ export function buildBatchPayload(input: {
   const costColumn = restrictedColumns.costPrice;
   const operatingColumn = restrictedColumns.operatingPrice;
   const shippingColumn = restrictedColumns.shippingPrice;
-  for (const row of snapshot.rows) {
+  for (const row of input.includeAmounts === false ? [] : snapshot.rows) {
     const payload: Partial<Record<RestrictedAmountKey, string>> = {};
     const cost = costColumn === undefined ? undefined : row.cells[costColumn];
     const operating = operatingColumn === undefined ? undefined : row.cells[operatingColumn];

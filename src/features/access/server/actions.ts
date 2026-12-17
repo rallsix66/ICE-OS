@@ -2,11 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { requireActiveAuth } from '@/lib/auth';
+import { getP002AuthSessionUser } from '@/lib/independent-platform/p0-02-session';
+import { permissionsCatalog, roleTypes } from '../permissions-catalog';
 import { mainlandPhone } from '@/lib/phone-number';
 
 import { callAppRpc, withAppDb } from '@/lib/database/app-db';
 import { getAccessAccount, requireAccessAdmin } from './reads';
-import { deleteAuthAccount, provisionAuthAccount, setAuthAccountPassword } from './auth-accounts';
+import { changeAuthAccountPassword, deleteAuthAccount, provisionAuthAccount, setAuthAccountPassword } from './auth-accounts';
 import { isFeishuAccountEmail, type AccessAccountDetailDto, type AccessRoleDto, type RolePermissions } from '../types';
 
 /**
@@ -23,6 +26,8 @@ type SavedAccessRole = Omit<AccessRoleDto, 'accountCount'>;
 type AccessRoleSaveResult = { success: true; data: SavedAccessRole } | { success: false; error: string };
 
 const KNOWN_ERRORS: Record<string, string> = {
+  ACCESS_ROLE_PERMISSION_FORBIDDEN: '该角色类型、权限组合或数据范围不可用。',
+  ACCESS_ACCOUNT_CURRENT_PASSWORD_INVALID: '原密码不正确。',
   ACCESS_ROLE_NAME_REQUIRED: '请填写角色名称。',
   ACCESS_ROLE_NAME_TOO_LONG: '角色名称最多 20 个字。',
   ACCESS_ROLE_DESCRIPTION_TOO_LONG: '角色说明最多 200 个字。',
@@ -40,7 +45,7 @@ const KNOWN_ERRORS: Record<string, string> = {
   ACCESS_ROLE_SCM_PRESET: '国内供应链预置角色不能删除。',
   ACCESS_ACCOUNT_PASSWORD_INVALID: '密码不符合要求，请重新填写。',
   ACCESS_ACCOUNT_PASSWORD_UNAVAILABLE: '当前认证服务无法修改密码，请稍后重试。',
-  ACCESS_ADMIN_ACCOUNT_IMMUTABLE: '管理员账号由系统维护，不能在这里改角色、范围或停用。',
+  ACCESS_ADMIN_ACCOUNT_IMMUTABLE: '管理员账号由系统维护，不能在这里更改角色或删除。',
   CATALOG_FORBIDDEN: '当前账号没有权限执行这个操作。',
   '未登录或账户已停用': '登录状态已失效，请重新登录。',
   '无权限：需要管理员角色': '当前账号没有权限执行这个操作。',
@@ -242,4 +247,97 @@ export async function resetAccessPasswordAction(input: {
     // 成功改密后留痕：操作者由 audit.actor_id 记录，detail 只有目标与动作，不含密码/哈希。
     await callAppRpc(identity, 'catalog.record_access_password_reset', [profileId]);
   });
+}
+
+const roleV3 = z.object({
+  roleId: z.guid().nullable(),
+  name: z.string().trim().min(1).max(20),
+  description: z.string().trim().max(200),
+  roleType: z.enum(roleTypes),
+  permissions: z.array(z.enum(permissionsCatalog.map(({ code }) => code))),
+  overseasScope: z.enum(['all', 'assigned']),
+  logisticsScope: z.enum(['all', 'assigned']),
+  procurementScope: z.enum(['all', 'assigned', 'factory']),
+  dispatchScope: z.enum(['all', 'warehouse']),
+  warehouseIds: z.array(z.guid()),
+  logisticsMarkets: z.array(z.string().trim().min(1).max(40)),
+  domesticWarehouses: z.array(z.string().trim().min(1)),
+  factories: z.array(z.string().trim().min(1)),
+});
+
+export async function saveAccessRoleV3Action(input: z.input<typeof roleV3>): Promise<AccessRoleSaveResult> {
+  return perform(async () => {
+    const identity = await requireAccessAdmin();
+    const data = roleV3.parse(input);
+    const { role } = await callAppRpc<{ role: SavedAccessRole }>(identity, 'catalog.save_access_role_v3', [
+      data.roleId, data.name, data.description, data.roleType, data.permissions,
+      data.overseasScope, data.logisticsScope, data.procurementScope, data.dispatchScope,
+      data.warehouseIds, data.logisticsMarkets, data.domesticWarehouses, data.factories,
+    ]);
+    return role;
+  });
+}
+
+const newAccountV3 = newAccount.omit({ warehouseIds: true, marketKeys: true, isActive: true });
+const accountUpdateV3 = accountUpdate.omit({ warehouseIds: true, marketKeys: true, isActive: true });
+
+export async function createAccessAccountV3Action(input: z.input<typeof newAccountV3>): Promise<AccessActionResult> {
+  return perform(async () => {
+    const identity = await requireAccessAdmin();
+    const { displayName, phone, password, roleId } = newAccountV3.parse(input);
+    const { authUserId, email } = await provisionAuthAccount({ password, name: displayName });
+    try {
+      await callAppRpc(identity, 'catalog.create_access_account_v3', [authUserId, email, displayName, roleId, phone]);
+    } catch (error) {
+      await deleteAuthAccount(authUserId).catch((cleanupError: unknown) => {
+        console.error('清理未完成的手机号账号失败', cleanupError);
+      });
+      throw error;
+    }
+  });
+}
+
+export async function updateAccessAccountV3Action(input: z.input<typeof accountUpdateV3>): Promise<AccessActionResult> {
+  return perform(async () => {
+    const identity = await requireAccessAdmin();
+    const { profileId, displayName, phone, roleId } = accountUpdateV3.parse(input);
+    await callAppRpc(identity, 'catalog.update_access_account_v3', [profileId, displayName, roleId, phone]);
+  });
+}
+
+const domesticWarehouseOption = z.object({
+  code: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(1).max(60),
+  isActive: z.boolean(),
+});
+
+export async function saveDomesticWarehouseOptionAction(input: z.input<typeof domesticWarehouseOption>): Promise<AccessActionResult> {
+  return perform(async () => {
+    const identity = await requireAccessAdmin();
+    const { code, name, isActive } = domesticWarehouseOption.parse(input);
+    await callAppRpc(identity, 'catalog.save_domestic_warehouse_option', [code, name, isActive]);
+  });
+}
+
+export async function deleteAccessAccountAction(profileId: string): Promise<AccessActionResult> {
+  return perform(async () => {
+    const identity = await requireAccessAdmin();
+    await callAppRpc(identity, 'catalog.delete_access_account', [accountProfileId.parse(profileId)]);
+  });
+}
+
+const selfPasswordChange = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: accountPassword,
+});
+
+export async function changeMyPasswordAction(input: z.input<typeof selfPasswordChange>): Promise<AccessActionResult> {
+  return perform(async () => {
+    const actor = await requireActiveAuth();
+    const authUser = await getP002AuthSessionUser();
+    if (!authUser) throw new Error('未登录或账户已停用');
+    const { currentPassword, newPassword } = selfPasswordChange.parse(input);
+    await changeAuthAccountPassword(authUser.id, currentPassword, newPassword);
+    await callAppRpc({ profileUserId: actor.id }, 'catalog.record_self_password_changed', []);
+  }, false);
 }

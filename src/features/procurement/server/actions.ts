@@ -31,6 +31,14 @@ const saveSchema = z.discriminatedUnion('intent', [
     expectedDate: z.iso.date(),
   }),
   z.object({ intent: z.literal('invoice'), orderId: z.uuid(), invoiceStatus }),
+  z.object({
+    intent: z.literal('price'),
+    orderId: z.uuid(),
+    unitPrice: z.union([
+      z.literal('').transform(() => null),
+      z.string().regex(/^\d{1,8}(?:\.\d{1,4})?$/).transform(Number),
+    ]),
+  }),
 ]);
 
 export async function searchProcurementProducts(query: string): Promise<
@@ -65,7 +73,7 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
     items: form.getAll('productId').map((productId, index) => ({ productId, qty: quantities[index] })),
   });
   const history = historySchema.safeParse({ page: form.get('historyPage') ?? 1, q: form.get('historyQuery') ?? '' });
-  if (!parsed.success || !history.success) return { error: '请检查必填项、需求数量和预计交期。' };
+  if (!parsed.success || !history.success) return { error: '请检查必填项、需求数量、预计交期和采购单价。' };
 
   const identity = { profileUserId: actor.id };
   const input = parsed.data;
@@ -82,6 +90,9 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
           await client.query('SELECT catalog.set_procurement_expected_date($1,$2)', [
             input.orderId, input.expectedDate,
           ]);
+          break;
+        case 'price':
+          await client.query('SELECT catalog.set_procurement_unit_price($1,$2)', [input.orderId, input.unitPrice]);
           break;
         case 'invoice':
           await client.query('SELECT catalog.set_procurement_invoice($1,$2)', [input.orderId, input.invoiceStatus]);

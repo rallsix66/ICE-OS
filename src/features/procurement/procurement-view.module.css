@@ -1,10 +1,10 @@
 .page { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
 .tableWrap { overflow: auto; border: 1px solid var(--rule-frame); }
 .table { width: 100%; text-align: left; }
-.table :is(th,td):nth-child(6) { text-align: right; }
+.table :is(th,td):nth-child(6) { text-align: left; }
 .table td:first-child strong, .batchNo { font: 500 var(--ice-ui-code-size)/1.35 var(--font-code); overflow-wrap: anywhere; }
 .table small, .selectedProducts small { display: block; color: var(--ink-secondary); font: 11px/1.25 var(--font-ui); }
-.table .empty { text-align: center; padding: 16px; }
+.table .empty { text-align: left; padding: 16px; }
 .badge { display: inline-block; padding: 2px 4px; font-size: 11px; border-radius: var(--r-tag); }
 .badge[data-deadline=overdue], .error { color: var(--signal-danger); background: var(--signal-danger-bg); border: 1px solid var(--signal-danger-frame); }
 .badge[data-deadline=due_soon] { color: var(--signal-pending); background: var(--signal-pending-bg); }
@@ -79,3 +79,12 @@
   .dateField { min-width: 0; flex-wrap: wrap; gap: 4px; }
   .table tbody tr > td[data-label="商品"] { grid-column: 1/-1; }
 }
+
+.selectPopup[data-slot="select-content"] {
+  min-width: 8rem;
+  max-width: var(--available-width);
+}
+
+.priceField { display: flex; align-items: center; gap: 6px; }
+.priceField input { width: 7rem; }
+.priceField button { white-space: nowrap; }

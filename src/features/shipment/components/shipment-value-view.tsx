@@ -808,7 +808,7 @@ function ProductRows({
                           {item.pricing.label}
                           {item.pricing.basis === 'legacy' ? <span className={styles.itemProductSub}>旧票历史价</span> : null}
                         </span>
-                      ) : (item.product ? item.product.unitCost.label : '—')}
+                      ) : (item.product?.unitCost?.label ?? '—')}
                     </td>
                     <td data-label="货值" className={styles.numCell}>{summaryValueText(item.valueCny) ?? '未计入'}</td>
                     <td data-label="操作">

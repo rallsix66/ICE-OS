@@ -422,7 +422,7 @@ export interface ShipmentLinkedProductDto {
    * - priced：amountCny 为原始数值字符串，label 与商品库列表同文本（如 `¥2.11`）；
    * - missing：amountCny 为 null，label 固定「成本待补充」，reason 为短因（缺价/读取失败）。
    */
-  unitCost: {
+  unitCost?: {
     state: 'priced' | 'missing';
     amountCny: string | null;
     label: string;
@@ -624,7 +624,7 @@ export interface ShipmentSummaryItemDto {
 }
 
 /** 同一商品在当前市场下的在途汇总（数量按同一商品、同一计数单位合计）。 */
-export type ShipmentSummaryUnitCost = ShipmentLinkedProductDto['unitCost'] | {
+export type ShipmentSummaryUnitCost = NonNullable<ShipmentLinkedProductDto['unitCost']> | {
   state: 'mixed';
   amountCny: null;
   label: string;

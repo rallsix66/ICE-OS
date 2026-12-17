@@ -88,6 +88,7 @@
 .search :is(input, select, button) { height: calc(var(--ice-ui-control) - 2px); padding-inline: 8px; }
 .search input { width: 152px; min-width: 0; flex: 1; }
 .search [data-slot="select-trigger"] { border: 0; border-radius: 0; border-right: 1px solid var(--rule-frame); }
+.pageTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .search:focus-within { border-color: var(--action-cobalt); }
 .accountStatic, .logoutGroup button { color: var(--ink-secondary); font-size: 12px; }
 .logoutError { position: absolute; top: 100%; right: 8px; background: var(--signal-danger-bg); color: var(--signal-danger); padding: 8px; }
@@ -117,3 +118,10 @@
 
 .sidebarAccount { display: none; padding-inline: 8px; font-size: 12px; color: var(--ink-secondary); overflow-wrap: anywhere; }
 .workspaceShell:not([data-sidebar-collapsed]):has(.context:not(:empty)) .sidebarAccount { display: block; }
+
+.accountMenuTrigger { min-width: 0; max-width: min(34vw, 220px); color: var(--ink-secondary); }
+.accountMenuTrigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accountNotice { position: absolute; top: 100%; right: 8px; padding: 8px; border: 1px solid var(--rule-frame); background: var(--sheet-surface); }
+@media (max-width: 900px) {
+  .accountMenuTrigger { min-height: 44px; }
+}

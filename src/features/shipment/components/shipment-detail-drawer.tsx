@@ -466,7 +466,7 @@ export function ShipmentDetailDrawer({
                                     <span className={styles.unitCostReason}>{item.pricing.reason}</span>
                                   ) : null}
                                 </>
-                              ) : item.product ? (
+                              ) : item.product?.unitCost ? (
                                 <>
                                   <span
                                     className={item.product.unitCost.state === 'priced' ? styles.unitCostPriced : styles.unitCostMissing}

@@ -2,13 +2,14 @@
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { displayFact } from '@/ui/ice-v4/data-surface';
+import { displayFact, PageSearch } from '@/ui/ice-v4/data-surface';
+import shellStyles from '@/ui/ice-v4/shell.module.css';
 import { ProductPicker } from '@/ui/ice-v4/product-picker';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown, ChevronRight, Upload, X } from 'lucide-react';
 import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { ChoiceField } from '@/components/ui/choice-field';
-import { useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, useTransition, type ReactNode } from 'react';
 import type { DispatchArchivedPage } from './server/reads';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
@@ -83,7 +84,7 @@ function RouteFields({ routes, order, onChange, diffs }: {
     const current = values[index];
     if (current && !options.includes(current)) options.unshift(current);
     return <Field key={field} label={fieldNames[field]} required diff={diffs.find((diff) => diff.field === field && diff.target === 'order')}>
-      <ChoiceField aria-label={fieldNames[field]} required value={current} onValueChange={(choice) => {
+      <ChoiceField align="start" popupClassName={styles.fieldPopup} aria-label={fieldNames[field]} required value={current} onValueChange={(choice) => {
         const next = [...values.slice(0, index), choice, ...Array<string>(routeFields.length - index - 1).fill('')];
         for (let i = index + 1; i < routeFields.length; i++) {
           const matches = [...new Set(active.filter((route) => routeFields.slice(0, i)
@@ -98,7 +99,7 @@ function RouteFields({ routes, order, onChange, diffs }: {
         {options.map((option) => <option key={option}>{option}</option>)}
       </ChoiceField>
     </Field>;
-  })}{matches.length > 1 && <Field label="交仓地址" required><ChoiceField key={JSON.stringify(values)} aria-label="交仓地址" required
+  })}{matches.length > 1 && <Field label="交仓地址" required><ChoiceField align="start" popupClassName={styles.fieldPopup} key={JSON.stringify(values)} aria-label="交仓地址" required
     defaultValue={matches.find(route => route.site === order?.site)?.id ?? ''}
     onValueChange={id => onChange(matches.find(route => route.id === id) ?? null, values[0])}>
     <option value="">请选择</option>
@@ -180,9 +181,9 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
   </div>;
 }
 
-function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = false, onSaved, preview }: {
+function OrderEditor({ order, routes, overseasWarehouses, domesticWarehouses, capabilities, onSaved, preview }: {
   preview?: boolean;
-  order?: DispatchOrder; routes: Route[]; overseasWarehouses: DispatchData['overseasWarehouses']; warehouse: boolean; isAdmin?: boolean;
+  order?: DispatchOrder; routes: Route[]; overseasWarehouses: DispatchData['overseasWarehouses']; domesticWarehouses: DispatchData['domesticWarehouses']; capabilities: DispatchData['capabilities'];
   onSaved: (intent: string, id: string) => void;
 }) {
   const router = useRouter();
@@ -199,11 +200,15 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
   const [error, setError] = useState('');
   const [busy, start] = useTransition();
   const stage = order?.stage;
-  const operator = !warehouse && stage !== 'archived';
-  const shipper = (warehouse || isAdmin) && stage === 'warehouse';
-  const editWaybill = isAdmin && stage === 'archived' && Boolean(order?.synced_shipment_id);
+  const { canManage, canWarehouseWork, canConfirmOutbound } = capabilities;
+  const operator = canManage && stage !== 'archived';
+  const warehouseName = domesticWarehouses.find(({ code }) => code === order?.warehouse_code)?.name;
+  const targetWarehouses = domesticWarehouses.filter(({ isActive }) => isActive);
+  const defaultWarehouse = targetWarehouses.find(({ code }) => code === 'xinlan') ?? targetWarehouses[0];
+  const shipper = (canWarehouseWork || canConfirmOutbound) && stage === 'warehouse';
+  const editWaybill = canConfirmOutbound && stage === 'archived' && Boolean(order?.synced_shipment_id);
   const orderId = order?.id;
-  const changed = warehouse && order && stage === 'warehouse' && order.current_version !== order.warehouse_ack_version;
+  const changed = canWarehouseWork && order && stage === 'warehouse' && order.current_version !== order.warehouse_ack_version;
   const revisions = changed ? order.revisions.filter((revision) => revision.version > (order.warehouse_ack_version ?? 0)).reverse() : [];
   const diffs = revisions.flatMap((revision) => revision.diffs_json);
   const fieldDiff = (field: string, target = 'order') => {
@@ -258,7 +263,7 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
         if (routeChanged && !route) { setError('请选择完整的货代路线。'); return; }
         submit({
           intent, id: orderId, route_id: route?.id ?? null, address, plan_date: f.get('plan_date'),
-          urgency: f.get('urgency'), cargo: f.get('cargo'), overseas_warehouse: overseasWarehouse || null,
+          warehouse_code: f.get('warehouse_code') ?? undefined, urgency: f.get('urgency'), cargo: f.get('cargo'), overseas_warehouse: overseasWarehouse || null,
           ...Object.fromEntries(marks.map(({ note }) => [note, f.get(note) ?? null])),
           items: lines.map((line, index) => ({ ...line, line_no: index + 1 })),
         });
@@ -274,13 +279,19 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
         }} /> : order && <div className={styles.grid}>{routeFields.map((field) =>
           <Field key={field} label={fieldNames[field]} diff={fieldDiff(field)}><strong>{displayFact(text(order[field]))}</strong></Field>)}</div>}
         <div className={styles.grid}>
+          <Field label="目标国内仓" required={!order}>
+            {order ? <strong>{warehouseName ?? '未提供'}</strong> : <ChoiceField
+              name="warehouse_code" aria-label="目标国内仓" align="start" popupClassName={styles.fieldPopup} required={!order} defaultValue={defaultWarehouse?.code}
+              options={targetWarehouses.map(({ code, name }) => ({ value: code, label: name }))}
+            />}
+          </Field>
           <Field label="计划出库" required={operator} diff={fieldDiff('plan_date')}><SingleDayPicker label="计划出库" name="plan_date" required readOnly={!operator} defaultValue={order?.plan_date} /></Field>
           <Field label="紧急程度" required={operator} diff={fieldDiff('urgency')}>
-            <ChoiceField aria-label="紧急程度" name="urgency" defaultValue={order?.urgency ?? '正常'} disabled={!operator}>
+            <ChoiceField align="start" popupClassName={styles.fieldPopup} aria-label="紧急程度" name="urgency" defaultValue={order?.urgency ?? '正常'} disabled={!operator}>
               <option>正常</option><option>加急</option><option>可延后</option>
             </ChoiceField>
           </Field>
-          <Field label="货物类型" required={operator} diff={fieldDiff('cargo')}><ChoiceField aria-label="货物类型" name="cargo" disabled={!operator} defaultValue={order?.cargo ?? '普货'}>
+          <Field label="货物类型" required={operator} diff={fieldDiff('cargo')}><ChoiceField align="start" popupClassName={styles.fieldPopup} aria-label="货物类型" name="cargo" disabled={!operator} defaultValue={order?.cargo ?? '普货'}>
             <option>普货</option><option>敏货</option>
             {order?.cargo && !['普货', '敏货'].includes(order.cargo) && <option>{order.cargo}</option>}
           </ChoiceField></Field>
@@ -289,7 +300,7 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
               : <strong>{displayFact(address || null)}</strong>}
           </Field>}
           {(order || country) && <Field label="海外仓" diff={fieldDiff('overseas_warehouse')}>
-            {operator ? <ChoiceField aria-label="海外仓" value={overseasWarehouse} onValueChange={setOverseasWarehouse} disabled={!warehouses.length}>
+            {operator ? <ChoiceField align="start" popupClassName={styles.fieldPopup} aria-label="海外仓" value={overseasWarehouse} onValueChange={setOverseasWarehouse} disabled={!warehouses.length}>
               <option value="">{warehouses.length ? '请选择' : '未配置'}</option>
               {warehouses.map(name => <option key={name}>{name}</option>)}
             </ChoiceField> : <strong>{displayFact(order?.overseas_warehouse ?? null)}</strong>}
@@ -363,14 +374,14 @@ function OrderEditor({ order, routes, overseasWarehouses, warehouse, isAdmin = f
         {error && !history && <p role="alert" className={styles.error}>{error}</p>}
         <strong>下单 {lines.length} 款 · {lines.some(line => line.boxes == null) ? '箱数待填' : lines.reduce((sum, line) => sum + (line.boxes ?? 0), 0) + ' 箱'} · {lines.some((line) => !line.pack || !line.boxes) ? '件数待填' : total + ' 件'} · 总重 {shipmentMeasure(lines, 'carton_weight')} · 总方数 {shipmentMeasure(lines, 'carton_volume')}</strong>
         <div className={styles.controls}>
-          {operator && <button disabled={busy || !lines.length} type="submit" value={order ? 'save' : 'create'} className={stage === 'warehouse' ? undefined : styles.primary}>
+          {operator && <button disabled={busy || !lines.length || (!order && !defaultWarehouse)} type="submit" value={order ? 'save' : 'create'} className={stage === 'warehouse' ? undefined : styles.primary}>
             {order ? '保存订单资料' : '提交订单'}</button>}
-          {operator && stage === 'pending' && <button disabled={busy || !lines.length} type="submit" value="send" className={styles.primary}>确认并下发昕兰仓</button>}
+          {operator && stage === 'pending' && <button disabled={busy || !lines.length} type="submit" value="send" className={styles.primary}>{warehouseName ? `确认并下发${warehouseName}` : '确认并下发国内仓'}</button>}
           {shipper && <button disabled={busy} type="submit" value="warehouse">保存出库资料</button>}
           {editWaybill && <button disabled={busy} type="submit" value="waybill">保存物流单号</button>}
-          {shipper && isAdmin &&
+          {shipper && canConfirmOutbound &&
             <button disabled={busy} type="submit" value="archive" aria-label="确认出库并同步至物流在途" className={styles.primary}>确认出库并同步在途</button>}
-          {order?.synced_shipment_id && !warehouse && <a href={'/dashboard/in-transit?q=' + encodeURIComponent(order.ticket_no)}>查看物流在途</a>}
+          {order?.synced_shipment_id && canManage && <a href={'/dashboard/in-transit?q=' + encodeURIComponent(order.ticket_no)}>查看物流在途</a>}
         </div>
       </div>
     </form>
@@ -458,7 +469,8 @@ function RouteOption({ label, name, initial, options, settings }: {
   </div>;
 }
 
-function RouteDirectory({ routes, overseasWarehouses, routeOptions = [] }: Pick<DispatchData, 'routes' | 'overseasWarehouses' | 'routeOptions'>) {
+function RouteDirectory({ routes, overseasWarehouses, routeOptions = [], term, onClear }: Pick<DispatchData, 'routes' | 'overseasWarehouses' | 'routeOptions'> & { term: string; onClear: () => void }) {
+  const visibleRoutes = routes.filter(entry => !term || [...routeFields, 'address' as const, 'overseas_warehouse' as const].some(field => entry[field]?.toLowerCase().includes(term)));
   const [editing, setEditing] = useState<Route | 'new' | null>(null);
   const [error, setError] = useState('');
   const [busy, start] = useTransition();
@@ -472,14 +484,14 @@ function RouteDirectory({ routes, overseasWarehouses, routeOptions = [] }: Pick<
   }
   return <section className={styles.card}>
     <div className={styles.heading}><h2>货代与路线</h2><button className={styles.primary} onClick={() => openRoute('new')}>新增路线</button></div>
-    {routes.length ? <div className={styles.tableWrap}><table className={styles.table}>
+    {visibleRoutes.length ? <div className={styles.tableWrap}><table className={styles.table}>
       <thead><tr>{[...routeFields, 'address'].map((field) => <th key={field}>{fieldNames[field]}</th>)}<th>状态</th><th>操作</th></tr></thead>
-      <tbody>{routes.map((entry) => <tr key={entry.id}>
+      <tbody>{visibleRoutes.map((entry) => <tr key={entry.id}>
         {[...routeFields, 'address' as const].map((field) => <td data-label={fieldNames[field]} key={field}>{entry[field]}</td>)}
         <td data-label="状态">{entry.enabled ? '已启用' : '已停用'}</td>
         <td data-label="操作"><button onClick={() => openRoute(entry)}>编辑路线</button> <button type="button" onClick={() => openRoute(entry, true)}>复制</button></td>
       </tr>)}</tbody>
-    </table></div> : <p className={styles.muted}>暂无路线</p>}
+    </table></div> : <p className={styles.muted}>{term ? <>暂无匹配路线 <button type="button" onClick={onClear}>清空筛选</button></> : '暂无路线'}</p>}
     {editing && <Dialog open onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
       <DialogContent data-ice-write="" className={`${styles.workspace} ${styles.dialog}`} showCloseButton={false}>
       <div className={styles.heading}><DialogTitle>{copying ? '复制路线' : route ? '编辑路线' : '新增路线'}</DialogTitle><button onClick={() => setEditing(null)}>关闭</button></div>
@@ -505,7 +517,7 @@ function RouteDirectory({ routes, overseasWarehouses, routeOptions = [] }: Pick<
           <RouteOption label="国家" name="country" initial={route?.country ?? ''} settings={routeOptions}
             options={[...routes.map(entry => entry.country), ...overseasWarehouses.map(entry => marketName(entry.country))]} />
           <RouteOption label="揽收商" name="carrier" initial={route?.carrier ?? ''} settings={routeOptions} options={routes.map(entry => entry.carrier)} />
-          <Field label="报关方式" required><ChoiceField aria-label="报关方式" name="clearance" defaultValue={route?.clearance}><option>双清</option><option>正报</option></ChoiceField></Field>
+          <Field label="报关方式" required><ChoiceField align="start" popupClassName={styles.fieldPopup} aria-label="报关方式" name="clearance" defaultValue={route?.clearance}><option>双清</option><option>正报</option></ChoiceField></Field>
           <RouteOption label="渠道" name="channel" initial={route?.channel ?? ''} settings={routeOptions} options={routes.map(entry => entry.channel)} />
           <Field label="入仓地址" required><input name="address" required defaultValue={route?.address ?? ''} /></Field>
         </div>
@@ -524,14 +536,13 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
   initialHistory?: DispatchArchivedPage | null;
   initialHistoryQuery?: string;
 }) {
-  const warehouse = data.warehouse !== null;
+  const { canManage } = data.capabilities;
   const params = useSearchParams();
-  const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => !warehouse || key === 'warehouse' || key === 'archived');
+  const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => canManage || key === 'warehouse' || key === 'archived');
   const tab = availableTabs.find((key) => key === params.get('tab')) ?? availableTabs[0];
   const selected = params.get('order');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialHistoryQuery);
   const [historyOverride, setHistoryOverride] = useState<DispatchArchivedPage | null>(null);
-  const [historyInput, setHistoryInput] = useState(initialHistoryQuery);
   const [historyError, setHistoryError] = useState('');
   const [historyPending, startHistory] = useTransition();
   const history = historyOverride ?? initialHistory;
@@ -578,6 +589,20 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     });
   }
 
+  const searchHistory = useEffectEvent((q: string) => loadHistory(q, 1));
+  useEffect(() => {
+    const q = query.trim();
+    if (!archived || historyPending || historyError || q === historyQuery) return;
+    const timer = window.setTimeout(() => searchHistory(q), q ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [archived, historyPending, historyError, historyQuery, query]);
+
+  function changeQuery(value: string) {
+    setQuery(value);
+    setHistoryError('');
+    if (!value && archived && !historyPending && !historyQuery && historyPage > 1) loadHistory('', 1);
+  }
+
   function saved(intent: string, id: string) {
     if (intent === 'archive' || intent === 'waybill') {
       invalidateWorkspaceReadViews('/dashboard/domestic-dispatch', '/dashboard/in-transit', '/dashboard/inventory', '/dashboard');
@@ -593,33 +618,29 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
 
   return <div data-ledger="" className={styles.workspace}>
 
-    <div className={styles.toolbar}>
+    <div className={shellStyles.pageTools}>
       <nav data-segments="" aria-label="国内发货页签" className={styles.tabs}>
         {availableTabs.map((key) =>
           <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} disabled={historyPending} onClick={() => {
-            show(key, undefined, key === 'archived' && key === tab ? undefined : '', key === tab ? undefined : 1);
-            setQuery('');
             if (key === 'archived' && !preview && key !== tab) {
-              setHistoryInput('');
-              loadHistory('', 1);
+              loadHistory(query.trim(), 1);
+            } else {
+              setHistoryError('');
+              show(key);
             }
           }}>{tabs[key]} {key !== 'new' && key !== 'routes' && <small>{key === 'archived'
             ? data.archivedCount ?? data.orders.filter((order) => order.stage === key).length
             : data.orders.filter((order) => order.stage === key).length}</small>}</button>)}
       </nav>
-      {archived ? <form className={styles.search} onSubmit={(event) => {
-        event.preventDefault();
-        loadHistory(historyInput.trim(), 1);
-      }}>
-        <input type="search" aria-label="搜索历史发货单" placeholder="票号、国家、商品或物流单号"
-          value={historyInput} maxLength={120} onChange={(event) => setHistoryInput(event.target.value)} />
-        <button type="submit" disabled={historyPending}>搜索</button>
-      </form> : tab !== 'new' && tab !== 'routes' && <label className={styles.search}>
-        <input type="search" aria-label="筛选发货单" placeholder="票号、国家、商品或物流单号" value={query} onChange={e => setQuery(e.target.value)} />
-      </label>}
+      {tab !== 'new' && <PageSearch
+        label={tab === 'routes' ? '搜索货代与路线' : archived ? '搜索历史发货单' : '筛选发货单'}
+        placeholder={tab === 'routes' ? '国家、揽收商、渠道或地址' : '票号、国家、商品或物流单号'}
+        value={query} onChange={changeQuery} pending={archived && historyPending}
+        onSearch={() => { if (archived && !historyPending) loadHistory(query.trim(), 1); }} />}
     </div>
-    {tab === 'routes' ? <RouteDirectory routes={data.routes} overseasWarehouses={data.overseasWarehouses} routeOptions={data.routeOptions} /> :
-      tab === 'new' ? <OrderEditor key="new" routes={data.routes} overseasWarehouses={data.overseasWarehouses} warehouse={false} onSaved={saved} /> :
+    {!archived && historyError && <p className={styles.empty} role="alert">{historyError}</p>}
+    {tab === 'routes' ? <RouteDirectory term={term} onClear={() => changeQuery('')} routes={data.routes} overseasWarehouses={data.overseasWarehouses} routeOptions={data.routeOptions} /> :
+      tab === 'new' ? <OrderEditor key="new" routes={data.routes} overseasWarehouses={data.overseasWarehouses} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved} /> :
       <div className={styles.queue}>
         {visible.length > 0 && <div className={styles.columns} aria-hidden="true">
           <span>票号</span><span>国家</span><span>商品明细</span><span>总重 / 总方数</span>
@@ -656,7 +677,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
               <DialogClose type="button">关闭</DialogClose>
             </header>
             <div className={styles.workspace}>
-              <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} warehouse={warehouse} isAdmin={data.isAdmin} onSaved={saved} />
+              <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved} />
             </div>
           </DialogContent>
         </Dialog>}
@@ -668,7 +689,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
           <button type="button" disabled={historyPending || history.offset + history.limit >= history.total}
             onClick={() => loadHistory(historyQuery, historyPage + 1)}>下一页</button>
         </nav>}
-        {!visible.length && (!archived || (!historyPending && !historyError)) && <p className={styles.empty}>{(archived ? historyQuery : query) ? <>无匹配发货单 <button type="button" onClick={() => { if (archived) { setHistoryInput(''); loadHistory('', 1); } else setQuery(''); }}>清空筛选</button></> : '此页签暂无发货单'}</p>}
+        {!visible.length && (!archived || (!historyPending && !historyError)) && <p className={styles.empty}>{(archived ? historyQuery : query) ? <>无匹配发货单 <button type="button" onClick={() => changeQuery('')}>清空筛选</button></> : '此页签暂无发货单'}</p>}
       </div>}
   </div>;
 }

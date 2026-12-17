@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cache } from 'react';
-import { requireCatalogAdmin } from '../authorization';
+import { requireCatalogAdmin, requireCatalogPermission } from '../authorization';
 import { priceSheetFromGrid } from '../price-source/feishu-price-reader';
 import { importPriceSheet, type ImportPriceResult } from '../price-source/import';
-import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
+import { withReadOnlyAppDb } from '@/lib/database/app-db';
 import { storePrivateArtifact } from '../evidence-store';
 import { CATALOG_FIELD_LABELS } from '../local-display/field-labels';
 import { formatRecordedAtDisplay } from '../history-display';
@@ -19,7 +19,6 @@ import {
   FIELD_INTERPRETATION_RULE_LABELS,
   SOURCE_FORMULA_ERROR,
   canonicalJson,
-  isAdoptableFieldKey,
   isFieldInterpretationRule,
   type BuildPlanInput,
   type PlanAdoptionRow,
@@ -135,125 +134,13 @@ function isReviewFlowUnavailable(error: unknown): boolean {
  *
  * 每项单独事务：迁移未应用/授权缺失时不会拖垮整条读取链。
  */
-async function loadActivePlanDecisions(
-  identity: { profileUserId: string },
-): Promise<Pick<PlanInputs, 'fieldDecisions' | 'fieldInterpretations' | 'duplicateDecisions'>> {
-  const field = await (async (): Promise<{
-    fieldDecisions: PlanFieldDecision[];
-    fieldInterpretations: PlanFieldInterpretation[];
-  }> => {
-    try {
-      return await withAppDb(identity, async (client) => {
-        const result = await client.query<{
-          item_id: string;
-          field_key: string;
-          action: string;
-          value_raw: string | null;
-          rule: string | null;
-        }>(
-          // to_jsonb avoids a hard dependency on the `rule` column before the
-          // 036 follow-up migration is applied; it reads null in that case.
-          `SELECT d.item_id, d.field_key, d.action, d.value_raw, to_jsonb(d)->>'rule' AS rule
-           FROM catalog.product_source_field_decision d
-           JOIN catalog.product_source_profile p ON p.id = d.profile_id
-           WHERE p.profile_key = $1 AND d.state = 'active'`,
-          [SOURCE_PROFILE_KEY],
-        );
-        const fieldDecisions: PlanFieldDecision[] = [];
-        const fieldInterpretations: PlanFieldInterpretation[] = [];
-        for (const row of result.rows) {
-          if (!isAdoptableFieldKey(row.field_key)) continue;
-          if (row.action === 'defer') {
-            fieldDecisions.push({ itemId: row.item_id, fieldKey: row.field_key, action: 'defer', valueRaw: null });
-          } else if (row.action === 'override') {
-            fieldDecisions.push({ itemId: row.item_id, fieldKey: row.field_key, action: 'override', valueRaw: row.value_raw });
-          } else if (row.action === 'interpret' && row.rule !== null && isFieldInterpretationRule(row.rule)) {
-            fieldInterpretations.push({ itemId: row.item_id, fieldKey: row.field_key, rule: row.rule });
-          }
-        }
-        return { fieldDecisions, fieldInterpretations };
-      });
-    } catch (error) {
-      if (!isReviewFlowUnavailable(error)) throw error;
-      return { fieldDecisions: [], fieldInterpretations: [] };
-    }
-  })();
-  const duplicateDecisions = await (async (): Promise<PlanDuplicateDecision[]> => {
-    try {
-      return await withAppDb(identity, async (client) => {
-        const result = await client.query<{ ice_code: string; chosen_row_sha256: string; basis_sha256: string }>(
-          `SELECT d.ice_code, d.chosen_row_sha256, d.basis_sha256
-           FROM catalog.product_source_duplicate_decision d
-           JOIN catalog.product_source_profile p ON p.id = d.profile_id
-           WHERE p.profile_key = $1 AND d.state = 'active'`,
-          [SOURCE_PROFILE_KEY],
-        );
-        return result.rows.map((row) => ({
-          iceCode: row.ice_code,
-          chosenRowSha256: row.chosen_row_sha256,
-          basisSha256: row.basis_sha256,
-        }));
-      });
-    } catch (error) {
-      if (!isReviewFlowUnavailable(error)) throw error;
-      return [];
-    }
-  })();
-  return { ...field, duplicateDecisions };
-}
-
-/** 读取计划所需的库内事实（只读；不涉及价格）。 */
 async function loadPlanInputs(identity: { profileUserId: string }): Promise<PlanInputs> {
-  const facts = await withAppDb(identity, async (client) => {
-    await client.query('SELECT catalog.require_admin()');
-    const bindings = await client.query<{ item_id: string; ice_code: string; state: 'active' | 'missing' }>(
-      `SELECT b.item_id, b.ice_code, b.state
-       FROM catalog.product_source_binding b
-       JOIN catalog.product_source_profile p ON p.id = b.profile_id
-       WHERE p.profile_key = $1`,
-      [SOURCE_PROFILE_KEY],
+  return withReadOnlyAppDb(identity, async (client) => {
+    const { rows } = await client.query<{ facts: PlanInputs }>(
+      'SELECT catalog.read_product_source_plan_facts($1) AS facts', [SOURCE_PROFILE_KEY],
     );
-    const items = await client.query<{ id: string; revision: number; ice_code: string | null; name_cn: string; fields: unknown }>(
-      `SELECT i.id, c.revision, r.ice_code_snapshot AS ice_code, r.name_cn, r.fields
-       FROM catalog.catalog_item i
-       JOIN catalog.item_current c ON c.item_id = i.id
-       JOIN catalog.item_revision r ON r.item_id = i.id AND r.revision = c.revision`,
-    );
-    const adoptions = await client.query<{ item_id: string; field_key: string; adopted_raw: string | null; adopted_state: 'observed' | 'explicit_empty'; unit_state: string }>(
-      `SELECT a.item_id, a.field_key, a.adopted_raw, a.adopted_state, a.unit_state
-       FROM catalog.product_source_adoption a
-       JOIN catalog.product_source_profile p ON p.id = a.profile_id
-       WHERE p.profile_key = $1`,
-      [SOURCE_PROFILE_KEY],
-    );
-    const applied = await client.query<{ snapshot_key: string; captured_at: string; status: PlanAppliedSnapshot['status'] }>(
-      `SELECT b.snapshot_key, b.captured_at, b.status
-       FROM catalog.product_source_batch b
-       JOIN catalog.product_source_profile p ON p.id = b.profile_id
-       WHERE p.profile_key = $1 AND b.status IN ('applied','partial')
-       ORDER BY b.captured_at`,
-      [SOURCE_PROFILE_KEY],
-    );
-    return {
-      bindings: bindings.rows.map((row) => ({ itemId: row.item_id, iceCode: row.ice_code, state: row.state })),
-      items: items.rows.map((row) => ({
-        itemId: row.id,
-        revision: Number(row.revision),
-        iceCode: row.ice_code,
-        nameCn: row.name_cn,
-        fields: (row.fields ?? {}) as PlanBoundItem['fields'],
-      })),
-      adoptions: adoptions.rows.map((row) => ({
-        itemId: row.item_id,
-        fieldKey: row.field_key as PlanAdoptionRow['fieldKey'],
-        adoptedRaw: row.adopted_raw,
-        adoptedState: row.adopted_state,
-        unitState: row.unit_state as PlanAdoptionRow['unitState'],
-      })),
-      appliedSnapshots: applied.rows.map((row) => ({ snapshotKey: row.snapshot_key, capturedAt: row.captured_at, status: row.status })),
-    };
+    return rows[0].facts;
   });
-  return { ...facts, ...(await loadActivePlanDecisions(identity)) };
 }
 
 function reader(): ProductSourceReader {
@@ -670,6 +557,7 @@ function mapIssues(
   issues: SourceIssueRecord[],
   manual: SourceManualDecisionsRaw,
   pendingCodeCandidates: Map<string, PendingSourceCodeCandidate>,
+  suspectLabels: Awaited<ReturnType<typeof productSourceRepository.suspectedCodeIssueLabels>>,
 ): ProductSourcePanelDto['issues'] {
   return issues.map((issue) => {
     const detail = issue.detail ?? {};
@@ -699,23 +587,24 @@ function mapIssues(
           })(),
         }
         : null;
+    const labels = suspectLabels.get(issue.issueKey);
+    const sourceCode = stringOrNull(detail.sourceCode) ?? labels?.sourceCode
+      ?? (issue.sourceKey.startsWith('code:') ? issue.sourceKey.slice(5) : null);
+    const itemId = stringOrNull(detail.matchedItemId);
+    const itemName = stringOrNull(detail.matchedItemName) ?? labels?.matchedItemName ?? null;
+    const itemCode = stringOrNull(detail.matchedItemCode) ?? labels?.matchedItemCode ?? null;
     const candidate: ProductSourcePanelDto['issues'][number]['candidate'] =
-      issue.kind === 'missing_code_candidate'
-        && (stringOrNull(detail.matchedItemId) !== null || stringOrNull(detail.matchedItemName) !== null)
-        ? {
-          itemId: stringOrNull(detail.matchedItemId),
-          itemName: stringOrNull(detail.matchedItemName),
-          itemCode: stringOrNull(detail.matchedItemCode),
-          sourceCode: stringOrNull(detail.sourceCode),
-          matchedBy: stringOrNull(detail.matchedBy),
-          nameNormalized: detail.matchedBy === 'normalizedName',
-        }
+      (issue.kind === 'missing_code_candidate' || issue.kind === 'suspected_code_change')
+        && (itemId || itemName || itemCode)
+        ? { itemId, itemName, itemCode, sourceCode, matchedBy: stringOrNull(detail.matchedBy),
+            nameNormalized: detail.matchedBy === 'normalizedName' }
         : null;
     return {
       issueKey: issue.issueKey,
       sourceKeyLabel: issueSourceLabel(issue.iceCode, rows, pendingCode),
+      sourceCode,
       iceCode: issue.iceCode,
-      nameCn: issue.nameCn,
+      nameCn: issue.nameCn ?? stringOrNull(detail.sourceName) ?? labels?.sourceName ?? null,
       kind: issue.kind,
       kindLabel: pendingCodeCandidate ? '货号待确认' : (ISSUE_KIND_LABELS[issue.kind as keyof typeof ISSUE_KIND_LABELS] ?? '待核对'),
       detailLabel: issueDetailLabel(issue.kind, detail),
@@ -801,7 +690,7 @@ async function loadPendingSnapshotPlan(): Promise<PendingSnapshotPlan | null> {
     return { ...base, plan: null, planError: '来源快照校验未通过，本批不能生成更新计划。' };
   }
   try {
-    const identity = await requireCatalogAdmin();
+    const identity = await requireCatalogPermission('catalog.edit');
     const inputs = await loadPlanInputs(identity);
     return { ...base, plan: buildPlanForSnapshot(snapshot, inputs), planError: null };
   } catch (error) {
@@ -1088,7 +977,7 @@ export async function getProductSourceSyncStatus(): Promise<ProductSourceSyncSta
 }
 
 export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   const overview = await productSourceRepository.overview(identity, SOURCE_PROFILE_KEY);
   const latest = overview.latest;
   let pending: ProductSourcePendingDto | null = null;
@@ -1117,7 +1006,13 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
     ? `表头校验通过（${Object.values(latestCollection.headers ?? {}).filter((value) => value.trim().length > 0).length} 列） · 有效业务行 ${latestCollection.businessRowCount ?? 0} 行 · 来源编号 ${overview.bindingCount} 个`
     : null;
   const openIssues = dedupePendingCodeIssues(overview.issues.filter((issue) => issue.reviewState === 'open'));
-  const manualDecisionsRaw = await loadPanelManualDecisions(identity);
+  const suspectIds = openIssues.filter(issue => issue.kind === 'suspected_code_change'
+    && ((!issue.nameCn && !issue.detail.sourceName)
+      || (!issue.detail.matchedItemName && issue.detail.matchedItemId))).map(issue => issue.issueKey);
+  const [manualDecisionsRaw, suspectLabels] = await Promise.all([
+    loadPanelManualDecisions(identity),
+    identity.isAdmin && suspectIds.length ? productSourceRepository.suspectedCodeIssueLabels(identity, suspectIds) : new Map(),
+  ]);
   const manualDecisions = mapManualDecisions(manualDecisionsRaw);
   const pendingCodeCandidates = pendingCodeCandidatesFromPlan(pendingPlan);
   const simulation = Boolean(latest?.origin === 'local_simulation' || pending?.originLabel.includes('模拟'));
@@ -1160,7 +1055,7 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
       }
       : null,
     results: mapResults(overview.results as unknown as ProductSourcePlanResult[]),
-    issues: mapIssues(openIssues, manualDecisionsRaw, pendingCodeCandidates),
+    issues: mapIssues(openIssues, manualDecisionsRaw, pendingCodeCandidates, suspectLabels),
     preview: buildPanelPreview(pendingPlan),
     manualDecisions,
     batchHistory: overview.batches.map((batch, index) => ({
@@ -1177,7 +1072,7 @@ export async function getProductSourcePanel(): Promise<ProductSourcePanelDto> {
         && (latestForCurrentSource.status === 'failed'
           || (latestForCurrentSource.status === 'partial' && latestForCurrentSource.counts.failed > 0))),
       canResolveIssues: openIssues.length > 0,
-      canRead: true,
+      canRead: identity.isAdmin,
       disabledReason: pending
         ? null
         : pendingError
@@ -1409,22 +1304,24 @@ export interface ApplyProductSourceSnapshotResult {
 }
 
 async function applySnapshot(snapshotKey: string, requestId: string): Promise<ApplyProductSourceSnapshotResult> {
-  const identity = await requireCatalogAdmin();
-  const reconciled = await replayPreservedRequest(identity, requestId, snapshotKey);
+  const identity = await requireCatalogPermission('catalog.edit');
+  const reconciled = identity.isAdmin ? await replayPreservedRequest(identity, requestId, snapshotKey) : null;
   if (reconciled !== null) return reconciled;
   const prepared = await loadSnapshotByKey(snapshotKey);
   const inputs = await loadPlanInputs(identity);
   const plan = buildPlanForSnapshot(prepared.snapshot, inputs);
   const adoptionSha256 = adoptionDigest(plan);
-  const artifacts = await storeSnapshotEvidence(prepared.fileName);
+  const artifacts = identity.isAdmin ? await storeSnapshotEvidence(prepared.fileName) : [];
   const batch = buildBatchPayload({
     snapshot: prepared.snapshot,
     plan,
     artifacts,
     adoptionSha256,
+    includeAmounts: identity.isAdmin,
     retryOfBatchId: null,
   }) as unknown as SourceBatchInput;
-  const receipt = await submitPrepared(identity, requestId, batch, toPlanPayload(plan));
+  const receipt = identity.isAdmin ? await submitPrepared(identity, requestId, batch, toPlanPayload(plan))
+    : await productSourceRepository.apply(identity, requestId, SOURCE_PROFILE, batch, toPlanPayload(plan));
   if (receipt.status === 'rejected_stale') {
     // 旧快照：回执计数全是 0，但不代表“更新完成 0 款”，页面只显示拒绝说明。
     return { message: '该快照早于最近成功批次，已拒绝，未覆盖新结果。', status: 'rejected_stale', counts: null, writtenItems: null, writtenNeedsReview: null };
@@ -1460,8 +1357,8 @@ export async function applyProductSourceSnapshot(input: unknown): Promise<ApplyP
  */
 export async function retryProductSourceSnapshot(input: unknown): Promise<{ message: string }> {
   const parsed = retryProductSourceSchema.parse(input);
-  const identity = await requireCatalogAdmin();
-  const reconciled = await replayPreservedRequest(identity, parsed.requestId, parsed.snapshotKey);
+  const identity = await requireCatalogPermission('catalog.edit');
+  const reconciled = identity.isAdmin ? await replayPreservedRequest(identity, parsed.requestId, parsed.snapshotKey) : null;
   if (reconciled !== null) return { message: reconciled.message };
 
   const overview = await productSourceRepository.overview(identity, SOURCE_PROFILE_KEY);
@@ -1482,15 +1379,17 @@ export async function retryProductSourceSnapshot(input: unknown): Promise<{ mess
     throw new Error('CATALOG_SOURCE_RETRY_NOTHING');
   }
   const adoptionSha256 = adoptionDigest(plan);
-  const artifacts = await storeSnapshotEvidence(prepared.fileName);
+  const artifacts = identity.isAdmin ? await storeSnapshotEvidence(prepared.fileName) : [];
   const batch = buildBatchPayload({
     snapshot: prepared.snapshot,
     plan,
     artifacts,
     adoptionSha256,
+    includeAmounts: identity.isAdmin,
     retryOfBatchId: latest.batchId,
   }) as unknown as SourceBatchInput;
-  const receipt = await submitPrepared(identity, parsed.requestId, batch, toPlanPayload(plan));
+  const receipt = identity.isAdmin ? await submitPrepared(identity, parsed.requestId, batch, toPlanPayload(plan))
+    : await productSourceRepository.apply(identity, parsed.requestId, SOURCE_PROFILE, batch, toPlanPayload(plan));
   const prefix = receipt.status === 'partial'
     ? '失败项补做后仍有待核对或失败项'
     : receipt.status === 'failed'
@@ -1559,7 +1458,7 @@ export async function refreshProductSourceSnapshot(input: unknown): Promise<{ me
   if (!validation.ok) {
     return { message: `来源快照读取完成，但校验未通过：${validation.issues.map((issue) => issue.code).join('、')}；本批不会应用。` };
   }
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   const inputs = await loadPlanInputs(identity);
   const plan = buildPlanForSnapshot(snapshot, inputs);
   return { message: `${captureSummaryOf(snapshot)}。${previewMessage(plan)}` };
@@ -1663,14 +1562,14 @@ export async function updateProductSourceNow(input: unknown): Promise<ProductSou
 
 export async function resolveProductSourceIssueById(input: unknown): Promise<{ message: string }> {
   const parsed: ResolveProductSourceIssueInput = resolveProductSourceIssueSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   await productSourceRepository.resolveIssue(identity, parsed.requestId, parsed.issueId, parsed.resolution, parsed.note);
   return { message: parsed.resolution === 'resolved' ? '待核对项已标记为已处理。' : '待核对项已忽略。' };
 }
 
 export async function assignSourceCodeToItem(input: unknown): Promise<{ message: string }> {
   const parsed: AssignProductSourceCodeInput = assignProductSourceCodeSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   await productSourceRepository.assignCode(identity, parsed.requestId, parsed.itemId, parsed.expectedRevision, parsed.code, parsed.reason, 'product-source:manual-code');
   return { message: `已为原商品补录编号 ${parsed.code}（保留原商品身份）。` };
 }
@@ -1678,7 +1577,7 @@ export async function assignSourceCodeToItem(input: unknown): Promise<{ message:
 /** 字段级“暂不处理”：登记后本字段的同类事项不再催办，保留现有商品资料值。 */
 export async function deferProductSourceField(input: unknown): Promise<{ message: string }> {
   const parsed: DeferProductSourceFieldInput = deferProductSourceFieldSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   await productSourceRepository.setFieldDecision(identity, parsed.requestId, parsed.issueId, 'defer', null, parsed.reason, parsed.note ?? null);
   return { message: '已登记暂不处理该字段；后续批次不再催办，可在已登记决定中恢复。' };
 }
@@ -1686,7 +1585,7 @@ export async function deferProductSourceField(input: unknown): Promise<{ message
 /** 字段级“人工口径”：用人工确认的来源值参与后续读取/应用。 */
 export async function overrideProductSourceField(input: unknown): Promise<{ message: string }> {
   const parsed: OverrideProductSourceFieldInput = overrideProductSourceFieldSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   await productSourceRepository.setFieldDecision(identity, parsed.requestId, parsed.issueId, 'override', parsed.value, parsed.reason, parsed.note ?? null);
   return { message: '已登记人工口径并关闭本条事项；下次读取/应用按该口径采用。' };
 }
@@ -1694,7 +1593,7 @@ export async function overrideProductSourceField(input: unknown): Promise<{ mess
 /** 恢复字段级人工决定：下次读取/应用重新提示。 */
 export async function restoreProductSourceFieldDecision(input: unknown): Promise<{ message: string }> {
   const parsed: RestoreProductSourceFieldDecisionInput = restoreProductSourceFieldDecisionSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   await productSourceRepository.revokeFieldDecision(identity, parsed.requestId, parsed.decisionId, parsed.note ?? null);
   return { message: '已恢复处理；下次读取/应用会重新提示。' };
 }
@@ -1746,7 +1645,7 @@ function duplicateDecisionMessage(rows: SourceIssueRowContext[], chosen: SourceI
 /** 同号多行人工选择：按来源内容指纹保存“以哪一行为准”。 */
 export async function decideDuplicateSourceRow(input: unknown): Promise<{ message: string }> {
   const parsed: DecideDuplicateSourceRowInput = decideDuplicateSourceRowSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   const context = await productSourceRepository.issueDecisionContext(identity, parsed.issueId);
   if (!context) throw new Error('CATALOG_SOURCE_ISSUE_NOT_OPEN');
   if (context.reviewState !== 'open') throw new Error('CATALOG_SOURCE_ISSUE_NOT_OPEN');
@@ -1782,21 +1681,15 @@ export async function decideDuplicateSourceRow(input: unknown): Promise<{ messag
 /** 撤销同号多行人工选择：下次读取/应用重新提示。 */
 export async function restoreDuplicateSourceDecision(input: unknown): Promise<{ message: string }> {
   const parsed: RestoreDuplicateSourceDecisionInput = restoreDuplicateSourceDecisionSchema.parse(input);
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   await productSourceRepository.revokeDuplicateDecision(identity, parsed.requestId, parsed.decisionId, parsed.note ?? null);
   return { message: '已撤销同号多行选择；下次读取/应用会重新提示。' };
 }
 
 /** 超时后按原 requestId 核对真实回执；找不到就是找不到，不触发重发。 */
 export async function checkProductSourceRequestOutcome(requestId: string): Promise<{ found: boolean; message: string }> {
-  const identity = await requireCatalogAdmin();
-  const receipt = await withAppDb(identity, async (client) => {
-    const result = await client.query<{ result: ApplyReceipt }>(
-      `SELECT result FROM catalog.product_source_request WHERE request_id=$1 AND actor_id=$2 AND action=$3`,
-      [requestId, identity.profileUserId, PRODUCT_SOURCE_APPLY_ACTION],
-    );
-    return result.rows[0]?.result ?? null;
-  });
+  const identity = await requireCatalogPermission('catalog.edit');
+  const receipt = await productSourceRepository.receiptByRequest(identity, requestId, PRODUCT_SOURCE_APPLY_ACTION);
   if (!receipt) {
     let preserved = false;
     try {
@@ -1814,7 +1707,7 @@ export async function checkProductSourceRequestOutcome(requestId: string): Promi
 
 /** 商品详情/来源视图使用：该商品当前来源绑定与最近一次处理结果。 */
 export async function getProductSourceItemState(itemId: string) {
-  const identity = await requireCatalogAdmin();
+  const identity = await requireCatalogPermission('catalog.edit');
   const state = await productSourceRepository.itemState(identity, itemId);
   if (!state) return null;
   return {

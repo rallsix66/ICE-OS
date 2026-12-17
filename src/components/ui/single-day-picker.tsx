@@ -22,17 +22,17 @@ export function DateRangeFields({ from, to }: Range) {
 }
 
 export function SingleDayPicker({ label, value, defaultValue = '', onChange, onRange, testId, fallback = '',
-  clearable = true, name, required, readOnly }: {
+  clearable = true, name, required, readOnly, popupClassName }: {
   label: string; value?: string; defaultValue?: string; onChange?: (iso: string) => void;
   onRange?: (range: Range) => void; testId?: string; fallback?: string; clearable?: boolean;
-  name?: string; required?: boolean; readOnly?: boolean;
+  name?: string; required?: boolean; readOnly?: boolean; popupClassName?: string;
 }) {
   const [local, setLocal] = useState(defaultValue);
   const selected = value ?? local;
   const today = isoToDate(beijingTodayIso());
   const [open, setOpen] = useState(false);
   const [month, setView] = useState(today);
-  const [direction, setDirection] = useState(1);
+  const [direction, setDirection] = useState<number>();
   function move(next: Date) {
     setDirection(next > month ? 1 : -1);
     setView(next);
@@ -49,7 +49,10 @@ export function SingleDayPicker({ label, value, defaultValue = '', onChange, onR
   ];
   return (
     <Popover.Root open={open} onOpenChange={next => {
-      if (next) setView(selected || fallback ? isoToDate(selected || fallback) : today);
+      if (next) {
+        setView(selected || fallback ? isoToDate(selected || fallback) : today);
+        setDirection(undefined);
+      }
       setOpen(next);
     }}>
       {name && <input className="sr-only" tabIndex={-1} aria-label={label} name={name} value={selected}
@@ -59,7 +62,7 @@ export function SingleDayPicker({ label, value, defaultValue = '', onChange, onR
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} className="ice-calendar-position">
-          <Popover.Popup className="ice-calendar" aria-label={label}>
+          <Popover.Popup className={['ice-calendar', popupClassName].filter(Boolean).join(' ')} aria-label={label}>
             {onRange && <aside>{presets.map(([text, start, end]) => (
               <button type="button" key={text} onClick={() => {
                 onRange({ from: dateToIso(start), to: dateToIso(end) });

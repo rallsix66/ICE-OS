@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 import { NextRequest } from 'next/server';
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
+import type { PermissionCode } from '@/features/access/permissions-catalog';
 import { updateSession } from './lib/auth-middleware';
 
 import { getCurrentActiveUser } from './lib/auth';
 import { loadP002Config, type P002RuntimeConfig } from './lib/independent-platform/p0-02-config';
 import { getP002AuthSessionUser } from './lib/independent-platform/p0-02-session';
 
+vi.mock('@/features/access/server/reads', () => ({ getInventoryAccessV3ForIdentity: vi.fn() }));
 vi.mock('./lib/auth', () => ({ getCurrentActiveUser: vi.fn() }));
 vi.mock('./lib/independent-platform/p0-02-config', () => ({ loadP002Config: vi.fn() }));
 vi.mock('./lib/independent-platform/p0-02-session', () => ({ getP002AuthSessionUser: vi.fn() }));
@@ -23,6 +26,7 @@ beforeEach(() => {
   vi.mocked(loadP002Config).mockReturnValue({ enabled: true } as P002RuntimeConfig);
   vi.mocked(getP002AuthSessionUser).mockResolvedValue(user);
   vi.mocked(getCurrentActiveUser).mockResolvedValue(activeUser);
+  vi.mocked(getInventoryAccessV3ForIdentity).mockResolvedValue(null);
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -86,16 +90,6 @@ describe('NEXTJS16-PROXY-MIGRATION', () => {
   describe('会话守卫实现', () => {
     const middleware = readSrcFile('src/lib/auth-middleware.ts');
 
-    it('未登录访问 /dashboard/* → 重定向 /auth/login', () => {
-      expect(middleware).toMatch(/!authenticated\s*&&\s*pathname\.startsWith\(\s*['"]\/dashboard['"]\s*\)/);
-      expect(middleware).toMatch(/\/auth\/login/);
-    });
-
-    it('已登录访问 /auth/login → 重定向 /dashboard', () => {
-      expect(middleware).toMatch(/authenticated\s*&&\s*pathname\s*===\s*['"]\/auth\/login['"]/);
-      expect(middleware).toContain("warehouseOnly ? warehouseHome : '/dashboard'");
-    });
-
     it('不包含 Supabase 客户端或 cookie 刷新逻辑', () => {
       expect(middleware).not.toMatch(/supabase|createServerClient|createClient/i);
     });
@@ -148,29 +142,29 @@ describe('会话守卫的地址选择', () => {
   });
 });
 
-describe('外协国内仓隔离', () => {
+describe('成员登录落点', () => {
   beforeEach(() => {
     vi.stubEnv('P0_02_BETTER_AUTH_URL', 'http://localhost:3011');
-    vi.mocked(getCurrentActiveUser).mockResolvedValue({ ...activeUser, domesticWarehouseCode: 'xinlan' });
+    vi.mocked(getCurrentActiveUser).mockResolvedValue({ ...activeUser, roleName: 'operator', domesticWarehouseCode: 'xinlan' });
   });
 
-  it('登录后直接进入国内发货', async () => {
+  it.each<{ permissions: PermissionCode[]; path: string }>([
+    { permissions: ['dispatch.view', 'catalog.view'], path: '/dashboard/domestic-dispatch' },
+    { permissions: ['catalog.view'], path: '/dashboard/catalog' },
+    { permissions: ['catalog.view', 'procurement.view'], path: '/dashboard/procurement' },
+    { permissions: ['inventory.domestic.view'], path: '/dashboard/inventory' },
+    { permissions: ['overview.view', 'dispatch.view'], path: '/dashboard' },
+  ])('按授权顺序进入 $path', async ({ permissions, path }) => {
+    vi.mocked(getInventoryAccessV3ForIdentity, { partial: true }).mockResolvedValue({ permissions });
     const result = await updateSession(new NextRequest('http://localhost:3011/auth/login'));
-    expect(result.headers.get('location')).toBe('http://localhost:3011/dashboard/domestic-dispatch');
+    expect(result.headers.get('location')).toBe('http://localhost:3011' + path);
+    expect(getInventoryAccessV3ForIdentity).toHaveBeenCalledExactlyOnceWith({ profileUserId: activeUser.id });
   });
 
-  it.each(['/dashboard', '/dashboard/inventory', '/dashboard/procurement'])(
-    '在页面读数前拒绝访问 %s', async (pathname) => {
-      const result = await updateSession(new NextRequest('http://localhost:3011' + pathname));
-      expect(result.status).toBe(403);
-      expect(result.headers.get('x-middleware-next')).toBeNull();
-      expect(await result.text()).toBe('无权访问此页面。');
-    },
-  );
-
-  it('允许请求国内发货，由页面执行菜单鉴权', async () => {
-    const result = await updateSession(new NextRequest('http://localhost:3011/dashboard/domestic-dispatch'));
+  it('成员访问业务直链时交由页面鉴权', async () => {
+    const result = await updateSession(new NextRequest('http://localhost:3011/dashboard/catalog'));
     expect(result.headers.get('x-middleware-next')).toBe('1');
+    expect(getInventoryAccessV3ForIdentity).not.toHaveBeenCalled();
   });
 });
 

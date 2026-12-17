@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mergeWarehouseRowsPage } from './dual-view';
-import { parseInventorySearchParams } from './model';
+import { mergeProductSummary, mergeWarehouseRowsPage } from './dual-view';
+import { confirmedWarehouseMarkets, parseInventorySearchParams } from './model';
 import type { InventoryDomesticSnapshotDto, InventoryWarehouseRowDto, InventoryWarehouseRowsDto } from './types';
 
 const overseasRows = ['O1', 'O2', 'O3'].map((externalSku): InventoryWarehouseRowDto => ({
@@ -51,4 +51,25 @@ describe('mixed-source inventory pages', () => {
     expect(page.counts).toMatchObject({ adopted: 3, domesticAdopted: 2, domesticUnmapped: 1 });
     expect(page.rows.map((row) => row.externalSku)).toEqual(expected);
   });
+});
+
+it('keeps visible market columns when overseas quantities have no observations', () => {
+  const query = parseInventorySearchParams(new URLSearchParams('view=product'));
+  const result = mergeProductSummary({ query, summary: null, domestic, visibleMarkets: ['TH', 'VN'] });
+  expect(result.marketColumns.map(column => column.market)).toEqual(['TH', 'VN']);
+  expect(result.rows.every(row => row.marketCells.length === 0)).toBe(true);
+  const domesticOnly = mergeProductSummary({
+    query: { ...query, source: 'domestic' }, summary: null, domestic, visibleMarkets: ['TH', 'VN'],
+  });
+  expect(domesticOnly.marketColumns).toEqual([]);
+});
+
+it('does not add empty market columns for excluded warehouses', () => {
+  const query = parseInventorySearchParams(new URLSearchParams('view=product'));
+  const visibleMarkets = confirmedWarehouseMarkets([
+    { status: 'confirmed', market: 'TH' },
+    { status: 'excluded', market: 'VN' },
+  ]);
+  expect(mergeProductSummary({ query, summary: null, domestic, visibleMarkets })
+    .marketColumns.map(column => column.market)).toEqual(['TH']);
 });

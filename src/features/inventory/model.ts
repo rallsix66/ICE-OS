@@ -26,6 +26,7 @@ import type {
   InventoryMappingQueueItemDto,
   InventoryMarketOptionDto,
   InventoryOverviewDto,
+  InventoryWarehouseDto,
   InventoryPendingActionDto,
   InventoryPendingAdoptionWarehouseDto,
   InventoryPendingSourceRowDto,
@@ -2634,6 +2635,11 @@ export function domesticCellMeta(cell: InventoryProductDomesticCellDto | null): 
 
 /** 未知市场的筛选值：仓库 market 为空（不猜国家，也不匹配任意市场）。 */
 export const UNKNOWN_MARKET_TOKEN = '__unknown__';
+
+export function confirmedWarehouseMarkets(warehouses: Pick<InventoryWarehouseDto, 'status' | 'market'>[]) {
+  return [...new Set(warehouses.filter(warehouse => warehouse.status === 'confirmed')
+    .map(warehouse => warehouse.market ?? UNKNOWN_MARKET_TOKEN))].sort();
+}
 
 export function isUnknownMarketToken(value: string | null | undefined): boolean {
   return value === UNKNOWN_MARKET_TOKEN;

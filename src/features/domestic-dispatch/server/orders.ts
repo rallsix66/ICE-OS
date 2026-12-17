@@ -28,7 +28,7 @@ const dispatch = {
 
 const order = { id: z.uuid() };
 export const dispatchInput = z.discriminatedUnion('intent', [
-  z.object({ intent: z.literal('create'), ...ticket, route_id: z.uuid() }),
+  z.object({ intent: z.literal('create'), ...ticket, route_id: z.uuid(), warehouse_code: z.string().trim().min(1).max(40).default('xinlan') }),
   z.object({ intent: z.enum(['save','send']), ...order, ...ticket }),
   z.object({ intent: z.enum(['return','ack']), ...order }),
   z.object({ intent: z.literal('restore'), ...order, version: quantity.min(1) }),
@@ -63,9 +63,11 @@ export type Attachment = { id: string; kind: AttachmentKind; file_name: string; 
 export type DispatchOrder = Omit<z.infer<z.ZodObject<typeof ticket>>, 'items' | 'route_id'>
   & Omit<z.infer<z.ZodObject<typeof dispatch>>, 'items'> & {
   id: string; ticket_no: string; actual_ship_date: string | null; stage: 'pending' | 'warehouse' | 'archived';
-  country: string; carrier: string; clearance: string; channel: string; site: string;
+  warehouse_code: string; country: string; carrier: string; clearance: string; channel: string; site: string;
   overseas_warehouse: string | null; inbound_system: string | null;
   current_version: number; warehouse_ack_version: number | null; synced_shipment_id: string | null;
   items: OrderLine[]; revisions: Revision[]; attachments: Attachment[];
 };
-export type DispatchData = { warehouse: string | null; isAdmin: boolean; overseasWarehouses: { country: string; name: string }[]; routes: Route[]; orders: DispatchOrder[]; routeOptions?: RouteOptionSetting[] };
+export type DispatchCapabilities = { canManage: boolean; canWarehouseWork: boolean; canConfirmOutbound: boolean };
+export type DomesticDispatchWarehouse = { code: string; name: string; isActive: boolean };
+export type DispatchData = { capabilities: DispatchCapabilities; domesticWarehouses: DomesticDispatchWarehouse[]; warehouse: string | null; isAdmin: boolean; overseasWarehouses: { country: string; name: string }[]; routes: Route[]; orders: DispatchOrder[]; routeOptions?: RouteOptionSetting[] };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
 import { ProductPicker } from '@/ui/ice-v4/product-picker';
-import { PageHeading } from '@/ui/ice-v4/data-surface';
+import { PageHeading, PageSearch } from '@/ui/ice-v4/data-surface';
+import shellStyles from '@/ui/ice-v4/shell.module.css';
 import { loadProcurementHistory, saveProcurement, searchProcurementProducts } from './server/actions';
 import type { InvoiceStatus, ProcurementData, ProcurementOrder, ProcurementPageData, ProcurementProduct } from './server/reads';
 import styles from './procurement-view.module.css';
@@ -44,7 +45,7 @@ function ProcurementSelect({ label, options, name, value, defaultValue, disabled
       <SelectTrigger className={styles.selectTrigger} aria-label={label}>
         <SelectValue placeholder="请选择" />
       </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false}>
+      <SelectContent align="start" alignItemWithTrigger={false} className={styles.selectPopup}>
         {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
       </SelectContent>
     </Select>
@@ -129,7 +130,7 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
     doneLimit: initialData.orders.length,
   });
   const [history, setHistory] = useState(false);
-  const [historyInput, setHistoryInput] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyPage, setHistoryPage] = useState(1);
   const [paging, startPage] = useTransition();
@@ -138,12 +139,14 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
   const [formError, setFormError] = useState('');
   const [tableError, setTableError] = useState('');
   const [saving, startSave] = useTransition();
-  const canCreate = data.role === 'admin';
-  const canFill = data.role !== 'finance';
-  const canInvoice = data.role !== 'buyer';
-  const orders = history ? data.doneOrders : data.activeOrders.filter(filter.matches);
+  const { canCreate, canFillDate: canFill, canInvoice, canViewPrice } = data.capabilities;
+  const term = searchInput.trim().toLowerCase();
+  const orders = (history ? data.doneOrders : data.activeOrders.filter(filter.matches)).filter(order =>
+    (history && !previewProducts) || !term ||
+    [order.orderNo, order.batchNo, order.nameCn, order.iceCode, order.factoryName].some(value => value?.toLowerCase().includes(term)));
 
   function loadHistory(q: string, page: number) {
+    if (paging || saving) return;
     setTableError('');
     startPage(async () => {
       try {
@@ -158,7 +161,22 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
     });
   }
 
+  const searchHistory = useEffectEvent((q: string) => loadHistory(q, 1));
+  useEffect(() => {
+    const q = searchInput.trim();
+    if (!history || previewProducts || paging || saving || tableError || q === historyQuery) return;
+    const timer = window.setTimeout(() => searchHistory(q), q ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [history, previewProducts, paging, saving, tableError, searchInput, historyQuery]);
+
+  function changeSearch(value: string) {
+    setSearchInput(value);
+    setTableError('');
+    if (!value && history && !previewProducts && !historyQuery && historyPage > 1) loadHistory('', 1);
+  }
+
   function save(form: FormData) {
+    if (paging || saving) return;
     const isCreate = form.get('intent') === 'create';
     if (isCreate && !form.has('productId')) {
       setFormError('请选择商品。');
@@ -193,30 +211,32 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
       <PageHeading title="采购下单" actions={canCreate ? (
         <Button onClick={() => { setFormError(''); setCreating(true); }}>新建采购单</Button>
       ) : undefined} />
-      <div className={styles.filters} role="group" data-segments="" aria-label="采购单筛选">
-        {filters.map((option) => (
-          <button key={option.id} type="button" data-tone={option.id} aria-pressed={!history && filter.id === option.id}
-            onClick={() => { setHistory(false); setFilter(option); }}>
-            <span>{option.label}</span><strong>{data.activeOrders.filter(option.matches).length}</strong>
-          </button>
-        ))}
-        <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>已全部入库</button>
+      <div className={shellStyles.pageTools}>
+        <div className={styles.filters} role="group" data-segments="" aria-label="采购单筛选">
+          {filters.map((option) => (
+            <button key={option.id} type="button" data-tone={option.id} aria-pressed={!history && filter.id === option.id}
+              onClick={() => { setHistory(false); setFilter(option); }}>
+              <span>{option.label}</span><strong>{data.activeOrders.filter(option.matches).length}</strong>
+            </button>
+          ))}
+          <button type="button" aria-pressed={history} disabled={paging || saving} onClick={() => {
+            if (history) return;
+            setHistory(true);
+            setTableError('');
+            if (!previewProducts && (searchInput.trim() !== historyQuery || historyPage !== 1)) loadHistory(searchInput.trim(), 1);
+          }}>已全部入库</button>
+        </div>
+        <PageSearch label={history ? '搜索采购历史单' : '搜索采购单'} placeholder="采购单号、批次、商品或工厂"
+          value={searchInput} onChange={changeSearch} pending={history && paging}
+          onSearch={() => { if (history && !previewProducts) loadHistory(searchInput.trim(), 1); }} />
       </div>
-      {history && !previewProducts && <form onSubmit={(event) => {
-        event.preventDefault();
-        loadHistory(historyInput.trim(), 1);
-      }}>
-        <input type="search" aria-label="搜索采购历史单" placeholder="采购单号、批次、商品或工厂"
-          value={historyInput} maxLength={120} onChange={(event) => setHistoryInput(event.target.value)} />
-        <Button type="submit" disabled={paging || saving}>搜索</Button>
-      </form>}
       {tableError && <p role="alert" className={styles.error}>{tableError}</p>}
       <div className={styles.tableWrap}>
         <table className={styles.table} aria-label="采购单">
           <thead>
             <tr>
               <th>采购单号</th><th>批次号</th><th>指派人</th><th>对接工厂</th><th>商品</th><th>需求 / 已入库</th>
-              <th>预计交期</th><th>状态</th><th>财务开票</th>
+              {canViewPrice && <th>采购单价</th>}<th>预计交期</th><th>状态</th><th>财务开票</th>
             </tr>
           </thead>
           <tbody>
@@ -232,14 +252,25 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
                   {order.remark && <small>{order.remark}</small>}
                 </td>
                 <td data-label="需求与已入库">{quantity.format(order.qty)}<small>已入 {quantity.format(order.receivedQty)}</small></td>
+                {canViewPrice && <td data-label="采购单价">{canCreate ? (
+                  <form key={order.unitPrice ?? 'empty'} onSubmit={(event) => { event.preventDefault(); save(new FormData(event.currentTarget)); }}>
+                    <input type="hidden" name="intent" value="price" />
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <fieldset className={styles.priceField} disabled={saving || paging}>
+                      <Input aria-label={`采购单价 ${order.orderNo}`} name="unitPrice" type="number" min={0} max={99999999.9999}
+                        step="0.0001" defaultValue={order.unitPrice ?? ''} placeholder="未提供" />
+                      <Button type="submit" size="sm" variant="outline">保存单价</Button>
+                    </fieldset>
+                  </form>
+                ) : order.unitPrice ?? '未提供'}</td>}
                 <td data-label="预计交期" data-deadline={order.deadline}>{canFill ? (
-                  <ExpectedDateField key={order.expectedDate} order={order} saving={saving} onSave={save} />
+                  <ExpectedDateField key={order.expectedDate} order={order} saving={saving || paging} onSave={save} />
                 ) : order.expectedDate ?? '待填'}</td>
                 <td data-label="状态"><span className={styles.badge} data-deadline={order.deadline}>
                   {order.deadline ? deadlineLabels[order.deadline] : statusLabels[order.status]}
                 </span></td>
                 <td data-label="财务开票">{canInvoice ? (
-                  <ProcurementSelect label={`财务开票 ${order.orderNo}`} disabled={saving}
+                  <ProcurementSelect label={`财务开票 ${order.orderNo}`} disabled={saving || paging}
                     options={invoiceOptions} value={order.invoiceStatus} onChange={(value) => {
                       const form = new FormData();
                       form.set('intent', 'invoice');
@@ -250,8 +281,8 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
                 ) : invoiceLabels[order.invoiceStatus]}</td>
               </tr>
             ))}
-            {!orders.length && <tr><td className={styles.empty} colSpan={9}>
-              {paging ? '读取中' : history ? '暂无匹配的历史单' : filter.id === 'all' ? '暂无未到齐采购单' : <>{filter.label} · 无记录 <Button variant="outline" onClick={() => setFilter(filters[0])}>清空筛选</Button></>}
+            {!orders.length && <tr><td className={styles.empty} colSpan={canViewPrice ? 10 : 9}>
+              {paging ? '读取中' : (history && !previewProducts ? historyQuery : term) ? <>暂无匹配的采购单 <Button variant="outline" onClick={() => changeSearch('')}>清空搜索</Button></> : history ? '暂无已全部入库采购单' : filter.id === 'all' ? '暂无未到齐采购单' : <>{filter.label} · 无记录 <Button variant="outline" onClick={() => setFilter(filters[0])}>清空筛选</Button></>}
             </td></tr>}
           </tbody>
         </table>
@@ -283,9 +314,9 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
                     <ProcurementSelect label="采购负责人" name="assigneeId"
                       options={data.buyers.map((buyer) => ({ value: buyer.id, label: buyer.name }))} />
                   </div>
-                  <div className={styles.field}><span className="required-label">开票初始状态</span>
+                  {canInvoice ? <div className={styles.field}><span className="required-label">开票初始状态</span>
                     <ProcurementSelect label="开票初始状态" name="invoiceStatus" defaultValue="pending" options={invoiceOptions} />
-                  </div>
+                  </div> : <input type="hidden" name="invoiceStatus" value="pending" />}
                   <label className={styles.wide}><span className="required-label">批次号</span>
                     <Textarea className={styles.batchInput} name="batchNo" maxLength={120} rows={2}
                       placeholder={'LOT:151226E1\nEXP:14/12/2029'} />

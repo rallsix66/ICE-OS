@@ -33,24 +33,42 @@ export function PageHeading({
 export function SearchField({
   value,
   onChange,
+  onClear,
   placeholder,
   ariaLabel,
   testId,
+  name,
+  submit = false,
   pending = false,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onClear?: () => void;
   placeholder: string;
   ariaLabel: string;
   testId?: string;
+  name?: string;
+  submit?: boolean;
   pending?: boolean;
 }) {
+  const Container = submit ? 'div' : 'label';
   return (
-    <label className={styles.search} data-testid={testId}>
-      <Search size={16} strokeWidth={1.7} aria-hidden />
+    <Container className={styles.search} data-testid={testId}
+      onPointerDown={submit ? event => {
+        if (event.target === event.currentTarget && event.button === 0) {
+          event.preventDefault();
+          event.currentTarget.querySelector('input')?.focus();
+        }
+      } : undefined}>
+      {submit ? (
+        <button type="submit" className={styles.searchSubmit} data-search-button="" aria-label={`提交${ariaLabel}`} disabled={pending}>
+          <Search size={16} strokeWidth={1.7} aria-hidden />
+        </button>
+      ) : <Search size={16} strokeWidth={1.7} aria-hidden />}
       <input
         className={styles.searchInput}
         type="search"
+        name={name}
         value={value}
         placeholder={placeholder}
         aria-label={ariaLabel}
@@ -63,13 +81,30 @@ export function SearchField({
         <button
           type="button"
           className={styles.searchClear}
+          data-search-button=""
           aria-label="清空搜索"
-          onClick={() => onChange('')}
+          onClick={() => { onChange(''); onClear?.(); }}
         >
           <X size={14} strokeWidth={2} aria-hidden />
         </button>
       ) : null}
-    </label>
+    </Container>
+  );
+}
+
+export function PageSearch({ value, onChange, onSearch, placeholder, label, pending = false }: {
+  value: string;
+  onChange: (value: string) => void;
+  onSearch: () => void;
+  placeholder: string;
+  label: string;
+  pending?: boolean;
+}) {
+  return (
+    <form role="search" aria-label={label} className={styles.pageSearch}
+      onSubmit={event => { event.preventDefault(); onSearch(); }}>
+      <SearchField value={value} onChange={onChange} placeholder={placeholder} ariaLabel={label} pending={pending} submit />
+    </form>
   );
 }
 
@@ -100,6 +135,7 @@ export function SelectMenu({
 
 export function Checkbox({
   checked,
+  indeterminate = false,
   onChange,
   label,
   ariaLabel,
@@ -107,6 +143,7 @@ export function Checkbox({
   disabled = false,
 }: {
   checked: boolean;
+  indeterminate?: boolean;
   onChange: (checked: boolean) => void;
   label?: ReactNode;
   ariaLabel?: string;
@@ -119,6 +156,7 @@ export function Checkbox({
         type="checkbox"
         className={styles.checkboxInput}
         checked={checked}
+        ref={(input) => { if (input) input.indeterminate = indeterminate; }}
         disabled={disabled}
         aria-label={ariaLabel}
         data-testid={testId}

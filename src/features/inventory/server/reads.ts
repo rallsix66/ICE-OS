@@ -2,8 +2,8 @@ import 'server-only';
 
 import { requireActiveAdmin, requireActiveAuth } from '@/lib/auth';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
-import { getMyInventoryAccess } from '@/features/access/server/reads';
-import type { MyInventoryAccessDto } from '@/features/access/types';
+import { getInventoryAccessV3ForIdentity, getMyInventoryAccess } from '@/features/access/server/reads';
+import type { MyInventoryAccessV3Dto } from '@/features/access/types';
 import type { PreparedFinancial } from '@/features/catalog/types';
 import {
   normalizeItemDetail,
@@ -64,10 +64,24 @@ export async function requireInventoryAdmin(): Promise<DbIdentity> {
   return { profileUserId: actor.id };
 }
 
+export async function requireInventoryMappingEditor(): Promise<DbIdentity> {
+  const actor = await requireActiveAuth();
+  const identity = { profileUserId: actor.id };
+  if (actor.roleName !== 'admin') {
+    const access = await getInventoryAccessV3ForIdentity(identity);
+    if (!access?.permissions.includes('inventory.overseas.confirm_mapping')) throw new Error('CATALOG_FORBIDDEN');
+  }
+  return identity;
+}
+
+export async function getInventoryMappingAccount(identity: DbIdentity): Promise<string | null> {
+  return callReadRpc<string | null>(identity, 'catalog.read_inventory_mapping_account', []);
+}
+
 /** 商品库存的读权限会话：管理员，或启用中且被授予「库存查看」的成员。 */
 export interface InventoryReaderSession {
   identity: DbIdentity;
-  access: MyInventoryAccessDto;
+  access: MyInventoryAccessV3Dto;
   isAdmin: boolean;
   /** 只有为 true 时页面才显示「估算货值」列并由服务端下发金额。 */
   canViewAmount: boolean;
@@ -317,22 +331,19 @@ export async function getInventoryProductSummary(
  * 账号/仓库/SKU 身份由服务端给出，页面只做展示与选择。
  * ------------------------------------------------------------------ */
 
-function bindingViewerOf(
-  identity: DbIdentity,
-  overview: InventoryOverviewDto,
-): InventoryBindingViewerDto {
-  return {
-    actorId: identity.profileUserId,
-    accountId: overview.account.accountId ?? null,
-    accountLabel: overview.account.label || null,
-  };
+async function readBindingContext(identity: DbIdentity) {
+  const [accountId, pending] = await Promise.all([
+    getInventoryMappingAccount(identity), getInventoryPendingActions(identity),
+  ]);
+  return { viewer: { actorId: identity.profileUserId, accountId, accountLabel: null } satisfies InventoryBindingViewerDto,
+    pendingLocked: pendingBlocksWrites(pending[0] ?? null) };
 }
 
 /** 商品库详情“仓库绑定”：固定商品，返回参与仓清单与当前逐条 BS 绑定。 */
 export async function getItemBindings(identity: DbIdentity, itemId: string): Promise<ItemBindingsDto> {
-  const [raw, overview] = await Promise.all([
+  const [raw, context] = await Promise.all([
     callReadRpc<unknown>(identity, 'catalog.read_item_binding_rows', [itemId]),
-    getInventorySyncOverview(identity),
+    readBindingContext(identity),
   ]);
   const root = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const itemRaw = (root.item ?? {}) as Record<string, unknown>;
@@ -386,8 +397,7 @@ export async function getItemBindings(identity: DbIdentity, itemId: string): Pro
     item,
     warehouses,
     bindings,
-    viewer: bindingViewerOf(identity, overview),
-    pendingLocked: pendingBlocksWrites(overview.pendingAction),
+    ...context,
   };
 }
 
@@ -433,9 +443,9 @@ export async function getSourceBinding(
   warehouseId: string,
   externalSku: string,
 ): Promise<SourceBindingDto | null> {
-  const [raw, overview] = await Promise.all([
+  const [raw, context] = await Promise.all([
     callReadRpc<unknown>(identity, 'catalog.read_inventory_source_binding', [warehouseId, externalSku]),
-    getInventorySyncOverview(identity),
+    readBindingContext(identity),
   ]);
   if (!raw || typeof raw !== 'object') return null;
   const record = raw as Record<string, unknown>;
@@ -470,8 +480,7 @@ export async function getSourceBinding(
     observedAt: pickStringOrNull(record, 'observedAt', 'observed_at'),
     mapping: mapping && mapping.mappingId && mapping.itemId ? mapping : null,
     adoption,
-    viewer: bindingViewerOf(identity, overview),
-    pendingLocked: pendingBlocksWrites(overview.pendingAction),
+    ...context,
   };
 }
 

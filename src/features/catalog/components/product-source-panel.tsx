@@ -1,8 +1,10 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useState, useTransition } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
+import { clearDetailCache } from '../shell/catalog-detail-cache';
 import { Button } from '@/components/ui/button';
 import {
   isPanelLocked,
@@ -15,6 +17,7 @@ import {
   assignProductSourceCodeAction,
   decideDuplicateSourceRowAction,
   deferProductSourceFieldAction,
+  getProductSourcePanelAction,
   overrideProductSourceFieldAction,
   readProductSourceNowAction,
   refreshProductSourceAction,
@@ -131,7 +134,15 @@ interface ManualActionOutcome {
  * 新的人工核对动作独立于 refresh/apply/retry/resolve 的 outcomeUnknown 机制：
  * 每次都用新的 requestId，成功后刷新页面；失败只显示服务端返回的中文原因。
  */
+const RefreshSourceIssues = createContext<((message: string) => void) | undefined>(undefined);
+
+function invalidateSourceViews() {
+  invalidateWorkspaceReadViews('/dashboard', '/dashboard/catalog', '/dashboard/inventory', '/dashboard/in-transit', '/dashboard/sync', '/dashboard/operations');
+  clearDetailCache();
+}
+
 function useManualAction() {
+  const refreshIssues = useContext(RefreshSourceIssues);
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [message, setMessage] = useState('');
@@ -143,7 +154,9 @@ function useManualAction() {
         const result = await invoke();
         if (result.success) {
           setMessage(successMessage);
+          invalidateSourceViews();
           router.refresh();
+          refreshIssues?.(successMessage);
         } else {
           setMessage(result.error ?? '本次操作未完成；未改写任何商品资料。');
         }
@@ -191,10 +204,16 @@ type ActionOutcome = ProductSourceActionOutcome;
 export function ProductSourcePanel({
   dto,
   focusIssueId = null,
+  onIssuesUpdated,
+  articleClassName,
+  inline = false,
 }: {
   dto: ProductSourcePanelDto;
   /** 从「待处理」定位过来时，滚动并高亮对应待核对事项（只影响展示，不触发处理）。 */
   focusIssueId?: string | null;
+  onIssuesUpdated?: (message: string) => void;
+  articleClassName?: string;
+  inline?: boolean;
 }) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
@@ -214,7 +233,7 @@ export function ProductSourcePanel({
     : disabledReason ?? '当前没有待应用的新来源快照。';
 
   useEffect(() => {
-    if (!focusIssueId) return;
+    if (!focusIssueId || onIssuesUpdated) return;
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(`product-source-issue-${focusIssueId}`);
       if (!target) return;
@@ -222,7 +241,7 @@ export function ProductSourcePanel({
       target.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusIssueId]);
+  }, [focusIssueId, onIssuesUpdated]);
 
   async function submit(request: PendingRequest, invoke: () => Promise<ActionOutcome>) {
     setPending(request);
@@ -232,7 +251,11 @@ export function ProductSourcePanel({
       const next = resolveSubmitOutcome(request, result);
       setPending(next.pending);
       setMessage(next.message);
-      if (next.refresh) router.refresh();
+      if (next.refresh) {
+        if (request.kind === 'resolve') invalidateSourceViews();
+        router.refresh();
+        onIssuesUpdated?.(next.message);
+      }
     } catch {
       // 传输异常也属于“结果未知”：保留原请求并锁住新操作，等待同一 requestId 核对。
       setMessage('提交结果暂未确认。已保留原请求，请使用“核对/重试原请求”，不要发起新操作。');
@@ -336,6 +359,18 @@ export function ProductSourcePanel({
   const retryVisible = pending !== null || dto.actions.canRetry;
   const retryLabel = pending ? '核对/重试原请求' : '补做失败商品';
 
+  if (onIssuesUpdated) {
+    const issue = dto.issues.find(entry => entry.issueKey === focusIssueId);
+    return (
+      <RefreshSourceIssues.Provider value={onIssuesUpdated}>
+        {message && <p role="status">{message}</p>}
+        {pending && <Button type="button" variant="outline" onClick={retryOriginal} disabled={busy}>核对原处理结果</Button>}
+        {issue && <IssueCard issue={issue} focused={false} canResolve={!pending} busy={busy} onResolve={resolveIssue}
+          inline={inline} articleClassName={articleClassName} />}
+      </RefreshSourceIssues.Provider>
+    );
+  }
+
   return (
     <section className={pageStyles.panel} aria-label="飞书商品来源" data-testid="product-source-panel">
       <header className={pageStyles.panelHeader}>
@@ -356,10 +391,10 @@ export function ProductSourcePanel({
 
       <div className={pageStyles.panelBody}>
         <div className={pageStyles.actionRow} data-testid="product-source-actions">
-          <Button type="button" onClick={readNow} disabled={locked || busy}
+          {dto.actions.canRead && <Button type="button" onClick={readNow} disabled={locked || busy}
             title="通过飞书接口读取当前表格并生成待应用快照；只读飞书，不写商品资料">
             立即读取飞书来源
-          </Button>
+          </Button>}
           <Button type="button" variant="outline" onClick={refreshPreview} disabled={refreshDisabled}
             title={pending ? '请先核对/重试原请求，再读取新快照' : '读取已保存的最新快照并校验，只做预览，不写入商品资料'}>
             预览已保存快照
@@ -579,13 +614,13 @@ export function ProductSourcePanel({
               当前显示范围内没有待核对事项。
             </p>
           ) : (
-            <ul className={styles.issueList}>
+            <div className={styles.issueList}>
               {dto.issues.map((issue, index) => (
                 <IssueCard key={`${issue.issueKey}-${index}`} issue={issue}
                   focused={issue.issueKey === focusIssueId}
                   canResolve={pending === null} busy={busy} onResolve={resolveIssue} />
               ))}
-            </ul>
+            </div>
           )}
         </section>
 
@@ -617,16 +652,23 @@ function IssueCard({
   canResolve,
   busy,
   onResolve,
+  inline = false,
+  articleClassName,
 }: {
   issue: ProductSourceIssueDto;
   focused: boolean;
+  inline?: boolean;
+  articleClassName?: string;
   canResolve: boolean;
   busy: boolean;
   onResolve: (issue: ProductSourceIssueDto, resolution: 'resolved' | 'ignored', note: string) => void;
 }) {
   const [note, setNote] = useState('已在页面核对');
-  const title = itemTitle(issue);
   const rowsText = rowNumbersText(issue.rows);
+  const suspectedCode = issue.kind === 'suspected_code_change';
+  const title = issue.nameCn || issue.iceCode || issue.sourceCode
+    ? itemTitle({ nameCn: issue.nameCn, iceCode: issue.iceCode ?? issue.sourceCode ?? null })
+    : rowsText ? `飞书第 ${issue.rows.join('、')} 行` : '来源商品待识别';
   const open = issue.reviewState === 'open';
   const candidate = issue.candidate;
   const showDuplicate = issue.duplicate !== null && issue.kind === 'duplicate_code_inconsistent';
@@ -636,47 +678,72 @@ function IssueCard({
   const showPendingCode = PENDING_CODE_KINDS.has(issue.kind) && candidate === null;
   const detailText = issue.pendingCodeCandidate
     ? '飞书已补充货号，等待确认用于这款商品。'
-    : issue.detailLabel;
+    : suspectedCode ? '来源货号与疑似对应商品的货号不一致。' : issue.detailLabel;
+  const [expanded, setExpanded] = useState(false);
+  const Container = inline ? 'div' : 'article';
   return (
-    <li
+    <Container
       id={`product-source-issue-${issue.issueKey}`}
-      className={focused ? `${styles.issueItem} ${styles.issueItemFocused}` : styles.issueItem}
-      data-testid="product-source-issue"
+      className={inline ? undefined : articleClassName ?? (focused ? `${styles.issueItem} ${styles.issueItemFocused}` : styles.issueItem)}
+      data-testid={articleClassName ? 'product-library-issue' : 'product-source-issue'}
+      data-kind={issue.kind}
       data-focused={focused ? 'true' : null}
       tabIndex={-1}
     >
+      {!inline && <>
       <div className={styles.issueHead}>
         <p className={styles.issueTitle}>{title}</p>
         <span className={`${pageStyles.badge} ${pageStyles.badgeWarn}`}>{issue.kindLabel}</span>
       </div>
       <p className={styles.issueDetail}>{detailText}</p>
-      {rowsText && <p className={styles.rowsLine}>{rowsText}</p>}
-      <p className={styles.issueState}>核对状态：{issue.reviewStateLabel}</p>
-      {showDuplicate && issue.duplicate !== null && <DuplicateCompare issue={issue} duplicate={issue.duplicate} />}
-      {showFieldDecision && <FieldDecisionBlock issue={issue} />}
-      {showRelation && candidate !== null && <RelationConfirmBlock issue={issue} candidate={candidate} />}
-      {showPendingCode && <PendingCodeBlock issue={issue} />}
-      {open && canResolve ? (
-        <div className={styles.resolveRow}>
-          <label className={styles.resolveField}>
-            处理说明
-            <input value={note} maxLength={500}
-              onChange={(event) => setNote(event.target.value)}
-              aria-label={`处理说明（${title}）`} />
-          </label>
-          <Button type="button" variant="outline" disabled={busy}
-            aria-label={`标记已处理：${title}`}
-            onClick={() => onResolve(issue, 'resolved', note)}>
-            标记已处理
-          </Button>
-          <Button type="button" variant="outline" disabled={busy}
-            aria-label={`忽略此项：${title}`}
-            onClick={() => onResolve(issue, 'ignored', note)}>
-            忽略此项
-          </Button>
-        </div>
-      ) : null}
-    </li>
+      {suspectedCode && <p className={styles.issueDetail}>
+        {candidate?.itemName || candidate?.itemCode
+          ? `疑似对应 ${[candidate.itemName, candidate.itemCode].filter(Boolean).join(' · ')}`
+          : '现有记录未提供可显示的对应商品。'}
+        {(issue.nameCn || issue.sourceCode) && rowsText ? ` · ${rowsText}` : ''}
+      </p>}
+      {open && <div className={styles.issueHead}>
+        <span className={styles.hintNote}>
+          {showFieldDecision ? `核实${issue.fieldLabel ?? '字段'}，填入正确值或暂缓。`
+            : showRelation || showPendingCode ? '确认商品后补录货号。'
+            : showDuplicate ? '核对差异后选择采用的来源行。'
+            : suspectedCode ? '在飞书原表核对商品名称、货号和条码。' : '核对来源资料后处理。'}
+        </span>
+        <Button type="button" variant="outline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? '收起' : '处理'}
+        </Button>
+      </div>}
+      {!open && <p className={styles.issueState}>{issue.reviewStateLabel}</p>}
+      </>}
+      {(inline || expanded) && <>
+        {rowsText && <p className={styles.rowsLine}>{rowsText}</p>}
+        {showDuplicate && issue.duplicate !== null && <DuplicateCompare issue={issue} duplicate={issue.duplicate} />}
+        {showFieldDecision && <FieldDecisionBlock issue={issue} />}
+        {showRelation && candidate !== null && <RelationConfirmBlock issue={issue} candidate={candidate} />}
+        {showPendingCode && <PendingCodeBlock issue={issue} />}
+        {open && canResolve ? (
+          <div className={styles.resolveRow}>
+            <label className={styles.resolveField}>
+              处理说明
+              <input value={note} maxLength={500}
+                onChange={(event) => setNote(event.target.value)}
+                aria-label={`处理说明（${title}）`} />
+            </label>
+            <Button type="button" variant="outline" disabled={busy}
+              aria-label={`标记已处理：${title}`}
+              onClick={() => onResolve(issue, 'resolved', note)}>
+              标记已处理
+            </Button>
+            <Button type="button" variant="outline" disabled={busy}
+              aria-label={`忽略此项：${title}`}
+              onClick={() => onResolve(issue, 'ignored', note)}>
+              忽略此项
+            </Button>
+          </div>
+        ) : null}
+      </>}
+
+    </Container>
   );
 }
 
@@ -859,7 +926,7 @@ function FieldDecisionBlock({ issue }: { issue: ProductSourceIssueDto }) {
       <p className={styles.fieldSummary}>
         问题字段：{fieldLabel} · 来源原值：{rawValue}
       </p>
-      <p className={styles.hintNote}>只对当前商品的这个字段生效，不会扩大到整商品或同类字段。</p>
+      <p className={styles.hintNote}>核实后填写正确数值，或暂不处理。</p>
       {open && (
         <>
           <div className={styles.resolveRow}>
@@ -879,7 +946,7 @@ function FieldDecisionBlock({ issue }: { issue: ProductSourceIssueDto }) {
           </div>
           <div className={styles.resolveRow}>
             <label className={styles.resolveField}>
-              <span className="required-label">人工口径数值</span>
+              <span className="required-label">核实后的数值</span>
               <input
                 value={overrideValue}
                 maxLength={200}
@@ -900,7 +967,7 @@ function FieldDecisionBlock({ issue }: { issue: ProductSourceIssueDto }) {
             </label>
             <Button type="button" variant="outline" disabled={manual.busy || !overrideValue.trim()}
               onClick={override} data-testid="field-override">
-              按人工口径采用
+              采用数值
             </Button>
           </div>
           <p role="status" aria-live="polite" className={styles.manualStatus} data-testid="field-status">
@@ -1074,10 +1141,7 @@ function RelationConfirmBlock({
       ) : null}
       {matchText && <p className={styles.hintNote}>匹配依据：{matchText}。</p>}
       <p className={styles.hintNote}>
-        确认同一商品后再补录货号；原商品 UUID、修订历史与在途关联保留，不会新建商品或自动绑定。
-      </p>
-      <p className={styles.relationWarning}>
-        如不是同一商品：不要补录，先到商品库/原表核对；系统不会自动建档或绑定。
+        确认是同一款商品后，再补录正式货号。
       </p>
       <div className={styles.resolveRow}>
         {!hasSourceCode && (
@@ -1114,7 +1178,7 @@ function RelationConfirmBlock({
         </Button>
       </div>
       <p role="status" aria-live="polite" className={styles.manualStatus} data-testid="candidate-code-status">
-        {manual.message || '确认后补录到现有商品；不确认不要补录。'}
+        {manual.message}
       </p>
     </div>
   );
@@ -1244,5 +1308,51 @@ export function ProductSourcePanelFallback({ reason }: { reason: 'forbidden' | '
         </>
       )}
     </section>
+  );
+}
+
+export function SourceIssueEditor({ issueId, onResolved }: { issueId?: string; onResolved?: (message: string) => void }) {
+  const [dto, setDto] = useState<ProductSourcePanelDto | null>(null);
+  const [message, setMessage] = useState('');
+  const [resultMessage, setResultMessage] = useState('');
+  const [loading, startTransition] = useTransition();
+
+  function readIssues() {
+    startTransition(async () => {
+      const result = await getProductSourcePanelAction();
+      if (result.success && result.data) {
+        setDto(result.data);
+        setMessage('');
+      } else {
+        setMessage(result.error ?? '待核对事项读取失败。');
+      }
+    });
+  }
+
+  const readOnOpen = useEffectEvent(readIssues);
+  useEffect(() => {
+    if (issueId) readOnOpen();
+  }, [issueId]);
+
+  const issues = dto?.issues.filter(issue => issue.reviewState === 'open' && (!issueId || issue.issueKey === issueId));
+  return (
+    <div>
+      {!dto && !loading && (!issueId || message) && <Button type="button" variant="outline" disabled={loading} onClick={readIssues}>
+        {issueId ? '重试' : '查看当前待核对事项'}
+      </Button>}
+      {loading && !dto && <p role="status">读取中…</p>}
+      {message && <p role="alert">{message}</p>}
+      {dto && issues?.length === 0 && <p role="status">暂无待核对事项。</p>}
+      {resultMessage && <p role="status">{resultMessage}</p>}
+      <div className={styles.issueList}>
+        {issues?.map(issue => dto && (
+          <ProductSourcePanel key={issue.issueKey} dto={dto} focusIssueId={issue.issueKey}
+            inline={Boolean(issueId)} onIssuesUpdated={onResolved ?? (result => {
+              setResultMessage(result);
+              readIssues();
+            })} />
+        ))}
+      </div>
+    </div>
   );
 }

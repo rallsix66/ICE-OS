@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import tabs from '@/ui/ice-v4/detail-tabs.module.css';
 import type { ReactNode } from 'react';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
 import { useTableControls } from '@/ui/ice-v4/table-tools';
@@ -160,13 +161,13 @@ export function InventoryView({
   const activeControls = query.view === 'warehouse' ? warehouseControls : summaryControls;
   const page = warehouseRows ?? productSummary;
 
-  function viewHref(view: InventoryQueryState['view']): string {
+  function viewHref(view: InventoryQueryState['view'], source: InventoryQueryState['source']): string {
     return buildInventoryListHref({
       q: query.q,
-      warehouse: effectiveFilters.warehouse,
-      market: effectiveFilters.market,
+      warehouse: source === 'domestic' ? 'all' : effectiveFilters.warehouse,
+      market: source === 'domestic' ? 'all' : effectiveFilters.market,
       view,
-      source: query.source,
+      source,
       page: 1,
       sort: query.sort,
       sortDir: query.sortDir,
@@ -207,26 +208,32 @@ export function InventoryView({
 
   return (
     <div className={`${styles.page} ${query.snapshot ? styles.pageSnapshot : ''} ${query.view === 'product' && !query.snapshot ? styles.pageProductSummary : ''}`} data-ledger="" data-testid="inventory-page">
-      <PageHeading title={query.view === 'product' && !query.snapshot ? '商品汇总' : '商品库存'} actions={inventoryImport} />
+      <PageHeading title="商品库存" actions={inventoryImport} />
 
       <div data-segments="" className={styles.viewTabs} role="tablist" aria-label="库存视图" data-testid="inventory-view-tabs">
-        <Link
-          className={`${styles.viewTab} ${query.view === 'warehouse' && !query.snapshot ? styles.viewTabActive : ''}`}
-          role="tab"
-          aria-selected={query.view === 'warehouse' && !query.snapshot}
-          href={viewHref('warehouse')}
-          data-testid="inventory-view-warehouse"
-        >
-          仓库明细
-        </Link>
+        {([
+          { source: 'domestic', allowed: allowDomestic, label: '聚水潭' },
+          { source: 'overseas', allowed: allowOverseas, label: 'BigSeller' },
+        ] as const).filter(tab => tab.allowed).map(tab => {
+          const active = !query.snapshot && query.view === 'warehouse' && query.source === tab.source;
+          return (
+            <Link key={tab.source}
+              className={`${styles.viewTab} ${active ? styles.viewTabActive : ''}`}
+              role="tab" aria-selected={active}
+              href={viewHref('warehouse', tab.source)}
+              data-testid={`inventory-view-${tab.source}`}>
+              {tab.label}
+            </Link>
+          );
+        })}
         <Link
           className={`${styles.viewTab} ${query.view === 'product' && !query.snapshot ? styles.viewTabActive : ''}`}
           role="tab"
           aria-selected={query.view === 'product' && !query.snapshot}
-          href={viewHref('product')}
+          href={viewHref('product', allowDomestic && allowOverseas ? 'all' : query.source)}
           data-testid="inventory-view-product"
         >
-          商品汇总
+          汇总
         </Link>
         {allowOverseas || allowDomestic ? (
           <Link
@@ -236,20 +243,20 @@ export function InventoryView({
             href={snapshotHref}
             data-testid="inventory-view-snapshot"
           >
-            历史快照
+            历史记录
           </Link>
         ) : null}
       </div>
 
       {query.snapshot && allowDomestic && allowOverseas ? (
-        <nav data-segments="" className={styles.viewTabs} aria-label="快照来源">
-          <Link className={`${styles.viewTab} ${domesticScope ? styles.viewTabActive : ''}`}
+        <nav className={tabs.tabBar} aria-label="快照来源">
+          <Link className={`${tabs.tab} ${domesticScope ? tabs.tabActive : ''}`}
             href="/dashboard/inventory?snap=1&source=domestic" aria-current={domesticScope ? 'page' : undefined}>
-            国内库存（聚水潭）
+            聚水潭
           </Link>
-          <Link className={`${styles.viewTab} ${!domesticScope ? styles.viewTabActive : ''}`}
+          <Link className={`${tabs.tab} ${!domesticScope ? tabs.tabActive : ''}`}
             href="/dashboard/inventory?snap=1&source=overseas" aria-current={!domesticScope ? 'page' : undefined}>
-            海外仓库存
+            BigSeller
           </Link>
         </nav>
       ) : null}

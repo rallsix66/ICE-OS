@@ -807,6 +807,13 @@ describe('国内零可用监测', () => {
     expect(monitor.rows.find((row) => row.itemId === 'D')?.onHand).toBeNull();
   });
 
+  it('可用数为负的商品进入缺货监测', () => {
+    const monitor = buildDomesticMonitor(domesticSnapshot([
+      domesticRow({ itemId: 'A', availableQty: -3, actualQty: 2 }),
+    ]));
+    expect(monitor.rows).toMatchObject([{ itemId: 'A', available: -3, onHand: 2 }]);
+  });
+
   it('快照不可用时保留具体原因，成功读取且无零可用商品时返回空列表', () => {
     const reason = '国内冻结快照文件缺失，未读取数量';
     expect(buildDomesticMonitor(domesticSnapshot([], { available: false, reason }))).toMatchObject({ available: false, reason });

@@ -22,7 +22,7 @@ import {
   Cable,
   ShieldCheck,
 } from 'lucide-react';
-import { LogoutButton } from '@/app/dashboard/_components/logout-button';
+import { WorkspaceAccountMenu } from './workspace-account-menu';
 import { AppearanceMenu } from './appearance-menu';
 import { useWorkspaceRevisit } from './use-workspace-revisit';
 import { WorkspaceReadRegistry } from './workspace-read-view';
@@ -137,7 +137,7 @@ function pageLabel(pathname: string, fallback: string): string {
   if (pathname.startsWith('/dashboard/permissions')) return '权限设置 · 角色管理';
   if (pathname.startsWith('/dashboard/catalog/issues')) return '待处理';
   if (pathname.startsWith('/dashboard/catalog/intake')) return '持续新品（旧入口）';
-  if (pathname.startsWith('/dashboard/catalog/sources')) return '来源核实（旧入口）';
+  if (pathname.startsWith('/dashboard/catalog/source-identity')) return '来源身份与观测';
   if (pathname.startsWith('/dashboard/catalog/admin/evidence')) return '数据来源';
   if (pathname.startsWith('/dashboard/catalog/admin')) return '数据维护';
   if (/^\/dashboard\/catalog\/[0-9a-f-]{36}$/i.test(pathname)) return '商品详情';
@@ -347,10 +347,9 @@ export function IceV4WorkspaceShell({
           <div ref={setSlot} className={shellStyles.context} />
           {search}
           <div className={shellStyles.mobile}><AppearanceMenu location="header" /></div>
-          <div className={shellStyles.accountStatic} data-testid="ice-v4-account">
-            {displayName} · {currentRole}
-          </div>
-          {pathname !== '/demo/ui-preview' && <LogoutButton onLogout={clear} />}
+          {pathname === '/demo/ui-preview'
+            ? <div className={shellStyles.accountStatic}>{displayName} · {currentRole}</div>
+            : <WorkspaceAccountMenu label={`${displayName} · ${currentRole}`} onLogout={clear} />}
           <span className={shellStyles.navigationProgress} data-testid="workspace-navigation-progress" aria-hidden="true" />
         </header>
         <main className={shellStyles.main} id="ice-v4-main" onClickCapture={cancelPendingCheck}>

@@ -1,5 +1,6 @@
 'use client';
 
+import { SourceIssueEditor } from '@/features/catalog/components/product-source-panel';
 import { useState } from 'react';
 import { ActionLink, actionButtonClassName } from '@/ui/ice-v4/action-link';
 import { Disclosure } from '@/ui/ice-v4/data-surface';
@@ -127,6 +128,8 @@ export function OperationRecordDetail({ record }: { record: OperationRecordDto }
           ))}
         </div>
       ) : null}
+
+      {record.action === 'source_batch_applied' && <SourceIssueEditor />}
 
       {view.notes.length > 0 ? (
         <ul className={styles.notes}>

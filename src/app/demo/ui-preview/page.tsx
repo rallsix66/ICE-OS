@@ -34,7 +34,7 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
   const supply = previewPaths.find(entry => entry.view === view);
   const q = params.q ?? '';
   const items = samples.map(([iceCode, nameCn], index) => ({
-    iceCode, nameCn, itemId: iceCode, englishName: null, barcode: index ? '697467495733' + index : null, specification: '件',
+    iceCode, nameCn, itemId: iceCode, englishName: null, barcode: index ? '697467495733' + index : null, specification: '件', cartonQuantity: null, packaging: null, factoryName: null,
   })).filter(item => [item.iceCode, item.nameCn, item.barcode].some(value => value?.includes(q)));
   const batches = [14, 13].map(day => ({
     id: String(day), fileName: '聚水潭.xlsx', createdAt: `2026-12-${day}T10:00:00+08:00`, fileSha256: '',

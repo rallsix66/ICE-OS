@@ -13,15 +13,15 @@ export type { SortDir, SortState } from './table-sort';
 export type TableColumn = {
   key: string;
   label: string;
-  /** 数值列：排序箭头默认从大到小，单元格右对齐由页面样式负责。 */
+  /** 数值列：排序默认从大到小。 */
   numeric?: boolean;
   /** 操作/主标识列可设为 false，不出现在「显示列」里也不允许隐藏。 */
   hideable?: boolean;
   /** 不可排序列（如「操作」）：保留表头与列宽拖拽，但不显示排序按钮。 */
   sortable?: boolean;
-  /** 固定宽度列（如「操作」）不显示拖拽分界线。 */
+  /** 固定宽度列不显示拖拽分界线。 */
   resizable?: boolean;
-  /** 默认列宽：px 数字，或百分比字符串（如 '33%'）。百分比列随表格宽度伸缩，拖拽后覆盖为 px。 */
+  /** 默认列宽：px 数字，或百分比字符串（如 '33%'）。百分比列随表格宽度伸缩，拖拽后按实测列宽比例保存。 */
   width?: number | string;
 };
 
@@ -116,7 +116,9 @@ export function useTableControls({
   const keys = new Set(columns.map((column) => column.key));
   const hideable = new Set(columns.filter((column) => column.hideable !== false).map((column) => column.key));
   const hidden = stored.hidden.filter((key) => keys.has(key) && hideable.has(key));
-  const widths = Object.fromEntries(Object.entries(stored.widths).filter(([key]) => keys.has(key)));
+  const visibleKeys = columns.filter((column) => !hidden.includes(column.key)).map((column) => column.key);
+  const widths = Object.keys(stored.widths).length === visibleKeys.length + 1
+    && [RESIZE_SPACE, ...visibleKeys].every((key) => Object.hasOwn(stored.widths, key)) ? stored.widths : {};
   const fallbackSort = defaultSort && keys.has(defaultSort.key) ? defaultSort : null;
   const sort: SortState = stored.sort === undefined
     ? fallbackSort
@@ -134,31 +136,17 @@ export function useTableControls({
     setLayout(storageKey, { sort: next });
   }, [columns, fallbackSort, storageKey]);
 
-  /** 拖拽结果：像素数字或百分比字符串。百分比列随表格宽度伸缩，拖动时按表格宽度换算。 */
-  const setWidth = useCallback((key: string, width: number | string) => {
-    const current = getLayout(storageKey).widths;
-    const value = typeof width === 'number'
-      ? Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width)))
-      : width;
-    setLayout(storageKey, { widths: { ...current, [key]: value } });
+  const setWidths = useCallback((widths: StoredLayout['widths']) => {
+    setLayout(storageKey, { widths });
   }, [storageKey]);
 
   const resetWidths = useCallback(() => setLayout(storageKey, { widths: {} }), [storageKey]);
-
-  /** 双击表头分界线：只清掉这一列的记住宽度，回落到列定义里的默认宽度。 */
-  const resetWidth = useCallback((key: string) => {
-    const current = getLayout(storageKey).widths;
-    if (!(key in current)) return;
-    const next = { ...current };
-    delete next[key];
-    setLayout(storageKey, { widths: next });
-  }, [storageKey]);
 
   const isVisible = useCallback((key: string) => !hidden.includes(key), [hidden]);
 
   const toggleVisible = useCallback((key: string) => {
     const next = hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key];
-    setLayout(storageKey, { hidden: next });
+    setLayout(storageKey, { hidden: next, widths: {} });
   }, [hidden, storageKey]);
 
   const visibleColumns = columns.filter((column) => isVisible(column.key));
@@ -172,8 +160,7 @@ export function useTableControls({
     toggleVisible,
     hiddenCount: hidden.length,
     widths,
-    setWidth,
-    resetWidth,
+    setWidths,
     resetWidths,
     resetLayout: useCallback(() => {
       setLayout(storageKey, { hidden: [], widths: {}, sort: undefined });
@@ -183,18 +170,54 @@ export function useTableControls({
 
 export type TableControls = ReturnType<typeof useTableControls>;
 
-const MIN_COLUMN_WIDTH = 88;
+const MIN_COLUMN_WIDTH = 64;
 const MAX_COLUMN_WIDTH = 560;
+const RESIZE_SPACE = 'resize-space';
 
-/** 可排序表头：点击排序，右缘拖拽改列宽，双击恢复该列默认宽，聚焦后 ←/→ 微调。
- *
- * 拖拽只改当前表头的内联宽度（rAF 节流，一帧最多重排一次）并画一条竖向引导线，
- * 松手才写入记忆；宽度变化会让右侧列整体平移、拖拽线跟手，不会和排序点击互相抢事件。
- *
- * 两种排序来源：
- * - 默认用 controls（客户端排序，localStorage 记忆）；
- * - 传入 onSort 时改用外部排序（如 URL 参数、服务端先排序再分页），此时 sort 由调用方给出。
- */
+export function ResizeSpacer({ controls, sticky = false }: { controls?: TableControls; sticky?: boolean }) {
+  return controls
+    ? <th aria-hidden="true" className={sticky ? `${styles.resizeSpace} ${styles.sticky}` : styles.resizeSpace} data-resize-key={RESIZE_SPACE}
+        style={{ width: controls.widths[RESIZE_SPACE] ?? 0 }} />
+    : <td aria-hidden="true" className={styles.resizeSpace} data-table-tail="" />;
+}
+
+function measureColumns(header: HTMLTableCellElement) {
+  return Array.from(header.parentElement?.querySelectorAll<HTMLTableCellElement>('th[data-resize-key]') ?? [], cell => ({
+    cell,
+    key: cell.dataset.resizeKey!,
+    width: cell.getBoundingClientRect().width,
+    originalWidth: cell.style.width,
+    fixed: cell.hasAttribute('data-resize-fixed'),
+  }));
+}
+
+function applyColumnWidths(columns: ReturnType<typeof measureColumns>, key: string, delta: number) {
+  const index = columns.findIndex(column => column.key === key);
+  const space = columns.findIndex(column => column.key === RESIZE_SPACE);
+  if (index < 0 || space < 0) return {};
+  const widths = columns.map(column => column.width);
+  const right = columns.slice(index + 1, space).filter(column => !column.fixed);
+  const shrinkRoom = (width: number) => Math.max(0, width - MIN_COLUMN_WIDTH);
+  const growth = widths[space] + right.reduce((sum, column) => sum + shrinkRoom(column.width), 0);
+  const current = widths[index];
+  const change = Math.max(Math.min(0, MIN_COLUMN_WIDTH - current), Math.min(delta, growth, Math.max(0, MAX_COLUMN_WIDTH - current)));
+  widths[index] += change;
+  widths[space] -= change;
+  for (let next = index + 1; widths[space] < 0 && next < space; next++) {
+    if (columns[next].fixed) continue;
+    const take = Math.min(-widths[space], shrinkRoom(widths[next]));
+    widths[next] -= take;
+    widths[space] += take;
+  }
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  if (total <= 0) return {};
+  return Object.fromEntries(columns.map((column, position) => {
+    const width = `${(widths[position] / total * 100).toFixed(6)}%`;
+    column.cell.style.width = width;
+    return [column.key, width];
+  }));
+}
+
 export function SortableTh({
   column,
   controls,
@@ -216,153 +239,91 @@ export function SortableTh({
   const sortable = column.sortable !== false;
   const resizable = Boolean(controls) && column.resizable !== false;
   const width = controls?.widths[column.key] ?? column.width;
-  const dragRef = useRef<{
-    startX: number;
-    startWidth: number;
-    width: number;
-    renderedWidth: number;
-    maxWidth: number;
-    tableWidth: number;
-  } | null>(null);
-  const thRef = useRef<HTMLTableCellElement | null>(null);
-  const pendingX = useRef(0);
+  const dragRef = useRef<{ x: number; columns: ReturnType<typeof measureColumns> } | null>(null);
   const frameRef = useRef<number | null>(null);
   const [guideLeft, setGuideLeft] = useState<number | null>(null);
 
-  const restoreBody = useCallback(() => {
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-  }, []);
-
-  const cancelFrame = useCallback(() => {
+  const clearDrag = useCallback(() => {
     if (frameRef.current !== null) {
       window.cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
     }
+    dragRef.current = null;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
   }, []);
+  useEffect(() => () => {
+    if (dragRef.current) clearDrag();
+  }, [clearDrag]);
 
-  useEffect(() => {
-    return () => {
-      cancelFrame();
-      restoreBody();
-    };
-  }, [cancelFrame, restoreBody]);
-
-  /** 当前可增长的上限：自身宽度 + 操作列可让出的宽度（操作列吸收剩余宽度，留出按钮可用的最小宽度）。
-   *  其它数据列是百分比，拖拽时保持原宽不动；这样拖动任何一列（含状态列）分界线都跟手。 */
-  const measureDragBounds = useCallback((th: HTMLTableCellElement | null, startWidth: number) => {
-    const table = th?.closest('table');
-    const tableWidth = table?.getBoundingClientRect().width ?? 0;
-    const actionsTh = table?.querySelector<HTMLElement>('thead th[data-sort-key="actions"]')
-      ?? table?.querySelector<HTMLElement>('thead th:not([data-sort-key])')
-      ?? null;
-    // 操作列的最小可用宽度：76px 按钮区 + 单元格左右内边距（与 px 内容盒宽度的视觉一致）。
-    const actionsStyle = actionsTh ? window.getComputedStyle(actionsTh) : null;
-    const actionsPadding = actionsStyle
-      ? (Number.parseFloat(actionsStyle.paddingLeft) || 0) + (Number.parseFloat(actionsStyle.paddingRight) || 0)
-      : 0;
-    const actionsMin = 76 + actionsPadding;
-    const slack = Math.max(0, Math.round((actionsTh?.getBoundingClientRect().width ?? 0) - actionsMin));
-    return { tableWidth, maxWidth: Math.min(MAX_COLUMN_WIDTH, startWidth + slack) };
-  }, []);
-
-  /**
-   * 拖动中与松手后都用百分比写列宽：百分比是唯一能让「写入值」和「浏览器实际列宽」一致的表示
-   * （px 会按内容盒解释、并对剩余空间重新分配，造成列边界与写入值/蓝线错位）。
-   * 写完后按实际列边界定位蓝线，达到最小/最大宽度时边界和蓝线一起停。
-   */
-  const applyWidth = useCallback((th: HTMLTableCellElement | null, tableWidth: number, targetWidth: number) => {
-    if (!th || tableWidth <= 0) return;
-    th.style.width = `${((targetWidth / tableWidth) * 100).toFixed(4)}%`;
-  }, []);
-
-  /** 一帧只改一次宽度：拖动时不必每个 pointermove 都触发排版。 */
-  const scheduleWidth = useCallback(() => {
-    if (frameRef.current !== null) return;
-    frameRef.current = window.requestAnimationFrame(() => {
-      frameRef.current = null;
-      const drag = dragRef.current;
-      if (!drag) return;
-      const next = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(drag.maxWidth, drag.startWidth + (pendingX.current - drag.startX))));
-      drag.width = next;
-      const th = thRef.current;
-      if (th) {
-        applyWidth(th, drag.tableWidth, next);
-        drag.renderedWidth = th.getBoundingClientRect().width;
-        // 蓝线 = 实际列边界（不是鼠标坐标）：触界时两者一起停。
-        setGuideLeft(th.getBoundingClientRect().right);
-      }
-    });
-  }, [applyWidth]);
-
-  const onPointerDown = useCallback((event: React.PointerEvent<HTMLSpanElement>) => {
-    if (!resizable) return;
-    event.preventDefault();
+  function onPointerDown(event: React.PointerEvent<HTMLSpanElement>) {
+    const header = event.currentTarget.closest('th');
+    if (!header || event.button !== 0) return;
     event.stopPropagation();
-    const th = event.currentTarget.closest('th');
-    thRef.current = th;
-    const startWidth = Math.round(th?.getBoundingClientRect().width ?? (typeof width === 'number' ? width : 160));
-    const { tableWidth, maxWidth } = measureDragBounds(th, startWidth);
-    pendingX.current = event.clientX;
-    dragRef.current = { startX: event.clientX, startWidth, width: startWidth, renderedWidth: startWidth, maxWidth, tableWidth };
+    dragRef.current = { x: event.clientX, columns: measureColumns(header) };
     event.currentTarget.setPointerCapture(event.pointerId);
-    const startedRect = th?.getBoundingClientRect();
-    setGuideLeft(startedRect ? startedRect.right : event.clientX);
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
-  }, [measureDragBounds, resizable, width]);
+  }
 
-  const onPointerMove = useCallback((event: React.PointerEvent<HTMLSpanElement>) => {
-    if (!dragRef.current) return;
-    pendingX.current = event.clientX;
-    scheduleWidth();
-  }, [scheduleWidth]);
-
-  const finishDrag = useCallback((event: React.PointerEvent<HTMLSpanElement>) => {
+  function onPointerMove(event: React.PointerEvent<HTMLSpanElement>) {
     const drag = dragRef.current;
-    pendingX.current = event.clientX;
-    cancelFrame();
-    // 松手仍按同一套百分比布局落宽：不再从 px 改写成百分比，避免松手跳动。
-    if (drag) {
-      const next = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(drag.maxWidth, drag.startWidth + (event.clientX - drag.startX))));
-      const th = thRef.current;
-      if (th) {
-        applyWidth(th, drag.tableWidth, next);
-        drag.renderedWidth = th.getBoundingClientRect().width;
-      }
-      drag.width = next;
-    }
-    const finalWidth = drag?.renderedWidth ?? 0;
-    const tableWidth = drag?.tableWidth ?? 0;
-    const startWidth = drag?.startWidth ?? 0;
-    dragRef.current = null;
-    thRef.current = null;
-    setGuideLeft(null);
-    restoreBody();
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    // 没拖动（点击/双击/微动 < 0.5px）不写记忆；真正拖动后保存最终百分比。
-    if (!drag || !controls || !tableWidth || Math.abs(finalWidth - startWidth) < 0.5) return;
-    const percent = Math.round((finalWidth / tableWidth) * 100000) / 1000;
-    controls.setWidth(column.key, `${percent}%`);
-  }, [applyWidth, cancelFrame, column.key, controls, restoreBody]);
+    if (!drag) return;
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    const header = event.currentTarget.closest('th');
+    const delta = event.clientX - drag.x;
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      applyColumnWidths(drag.columns, column.key, delta);
+      setGuideLeft(header?.getBoundingClientRect().right ?? null);
+    });
+  }
 
-  const onHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLSpanElement>) => {
-    if (!controls) return;
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
-    event.preventDefault();
+  function finishDrag(event: React.PointerEvent<HTMLSpanElement>) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const delta = event.clientX - drag.x;
+    if (Math.abs(delta) >= 1) controls?.setWidths(applyColumnWidths(drag.columns, column.key, delta));
+    else for (const entry of drag.columns) entry.cell.style.setProperty('width', entry.originalWidth);
+    clearDrag();
+    setGuideLeft(null);
+  }
+
+  function cancelDrag() {
+    for (const entry of dragRef.current?.columns ?? []) entry.cell.style.setProperty('width', entry.originalWidth);
+    clearDrag();
+    setGuideLeft(null);
+  }
+
+  function resizeBy(handle: HTMLSpanElement, delta: number) {
+    const header = handle.closest('th');
+    if (header) controls?.setWidths(applyColumnWidths(measureColumns(header), column.key, delta));
+  }
+
+  function onHandleKeyDown(event: React.KeyboardEvent<HTMLSpanElement>) {
     if (event.key === 'Home') {
-      controls.resetWidth(column.key);
-      return;
+      event.preventDefault();
+      controls?.resetWidths();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      resizeBy(event.currentTarget, event.key === 'ArrowLeft' ? -16 : 16);
     }
-    const th = event.currentTarget.closest('th');
-    const current = Math.round(th?.getBoundingClientRect().width ?? (typeof width === 'number' ? width : 160));
-    const { tableWidth, maxWidth } = measureDragBounds(th, current);
-    const next = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(maxWidth, current + (event.key === 'ArrowLeft' ? -16 : 16))));
-    const percent = tableWidth > 0 ? Math.round((next / tableWidth) * 10000) / 100 : 0;
-    controls.setWidth(column.key, percent > 0 ? `${percent}%` : next);
-  }, [column.key, controls, measureDragBounds, width]);
+  }
+
+  function fitContent(handle: HTMLSpanElement) {
+    const header = handle.closest('th');
+    const table = header?.closest('table');
+    if (!header || !table) return;
+    const probe = table.cloneNode(true) as HTMLTableElement;
+    probe.setAttribute('aria-hidden', 'true');
+    probe.inert = true;
+    probe.classList.add(styles.fitProbe);
+    table.after(probe);
+    const width = probe.tHead?.rows[0]?.cells[header.cellIndex]?.getBoundingClientRect().width ?? 0;
+    probe.remove();
+    const target = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, Math.ceil(width)));
+    resizeBy(handle, target - header.getBoundingClientRect().width);
+  }
 
   const widthLabel = typeof width === 'number' ? `${Math.round(width)}px` : typeof width === 'string' ? width : '自动';
 
@@ -374,6 +335,7 @@ export function SortableTh({
       aria-sort={sortable && active ? (active === 'asc' ? 'ascending' : 'descending') : undefined}
       data-sort-key={column.key}
       data-resize-key={column.key}
+      data-resize-fixed={!resizable || undefined}
       data-sort-dir={sortable ? active ?? undefined : undefined}
     >
       <div className={styles.headInner}>
@@ -407,14 +369,14 @@ export function SortableTh({
             aria-valuemax={MAX_COLUMN_WIDTH}
             aria-valuenow={typeof width === 'number' ? Math.round(width) : undefined}
             tabIndex={0}
-            title="左右拖动调整列宽，双击恢复默认"
+            title="左右拖动调整列宽，双击按内容适宽"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
-            onLostPointerCapture={() => { dragRef.current = null; cancelFrame(); setGuideLeft(null); restoreBody(); }}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={() => { if (dragRef.current) cancelDrag(); }}
             onKeyDown={onHandleKeyDown}
-            onDoubleClick={() => controls?.resetWidth(column.key)}
+            onDoubleClick={(event) => fitContent(event.currentTarget)}
             data-testid={`resize-${column.key}`}
           >
             <ChevronsLeftRight className={styles.resizeIcon} size={12} strokeWidth={2.2} aria-hidden />

@@ -11,10 +11,11 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'aria-label' | 'childr
   onValueChange?: (value: string) => void;
   options?: SelectMenuOption[];
   align?: 'start' | 'end';
+  popupClassName?: string;
   'data-testid'?: string;
 };
 
-export function ChoiceField({ children, options, value, defaultValue, onValueChange, name, required, disabled, align, ...trigger }: Props) {
+export function ChoiceField({ children, options, value, defaultValue, onValueChange, name, required, disabled, align, popupClassName, ...trigger }: Props) {
   const items = options ?? Children.toArray(children).flatMap((child): SelectMenuOption[] => {
     if (!isValidElement<{ value?: string | number; children: ReactNode; disabled?: boolean }>(child)) return [];
     const label = Children.toArray(child.props.children).join('');
@@ -29,7 +30,7 @@ export function ChoiceField({ children, options, value, defaultValue, onValueCha
         <SelectValue>{(selected: string | null) => items.find(item => item.value === selected)?.label
           ?? items.find(item => item.value === '')?.label ?? '请选择'}</SelectValue>
       </SelectTrigger>
-      <SelectContent align={align}>
+      <SelectContent align={align} className={popupClassName}>
         {Array.from(groups, ([group, entries]) => (
           <SelectGroup key={group ?? ''}>
             {group && <SelectLabel>{group}</SelectLabel>}

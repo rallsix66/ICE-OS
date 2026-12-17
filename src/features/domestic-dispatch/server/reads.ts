@@ -2,18 +2,18 @@ import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentActiveUser } from '@/lib/auth';
-import { getInventoryAccessForIdentity } from '@/features/access/server/reads';
+import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
 import { withReadOnlyAppDb, type DbIdentity } from '@/lib/database/app-db';
 import type { DispatchData } from './orders';
 
 export async function getDispatchActor() {
   const actor = await getCurrentActiveUser();
   if (!actor) return null;
-  const access = await getInventoryAccessForIdentity({ profileUserId: actor.id });
-  return access?.canViewDomesticDispatch ? actor : null;
+  const access = await getInventoryAccessV3ForIdentity({ profileUserId: actor.id });
+  return actor.roleName === 'admin' || access?.permissions.includes('dispatch.view') ? actor : null;
 }
 
-export type DispatchArchivedPage = {
+export type DispatchArchivedPage = Pick<DispatchData, 'capabilities' | 'domesticWarehouses'> & {
   total: number;
   limit: number;
   offset: number;

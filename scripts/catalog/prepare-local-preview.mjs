@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { catalogSqlForReplay } from './replay-catalog-sql.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -307,6 +308,18 @@ const DEPENDENT_SQL = [
       'catalog.save_domestic_shipment_details(uuid,jsonb)',
     ],
   },
+  {
+    path: 'db/catalog/081_inventory_excel_import_fixes.sql',
+    requires: ['catalog.scm_domestic_snapshot_batch', 'catalog.inventory_warehouse'],
+    requiresFunctions: [
+      'catalog.import_scm_domestic_snapshot(text,text,jsonb)', 'catalog.read_bigseller_upload_target()',
+    ],
+  },
+  { path: 'db/catalog/082_permissions_v3_core.sql', requires: ['catalog.access_role', 'catalog.scm_purchase_order'] },
+  { path: 'db/catalog/083_permissions_v3_scm_and_factory.sql', requires: ['catalog.scm_domestic_warehouse', 'catalog.scm_dispatch_route_option'],
+    requiresFunctions: ['catalog.read_procurement_orders_page(integer,integer,text)'] },
+  { path: 'db/catalog/084_permissions_v3_delegated_writes.sql', requires: ['catalog.shipment', 'catalog.inventory_sku_mapping', 'catalog.access_role'],
+    requiresFunctions: ['catalog.scm_procurement_scope()', 'catalog.save_shipment_item_association_with_mapping(uuid,uuid,integer,text,boolean)'] },
 ];
 
 async function applyCatalogSql(run) {
@@ -320,7 +333,7 @@ async function applyCatalogSql(run) {
   try {
     for (const relative of LOCAL_SQL) {
       const file = path.join(REPO_ROOT, relative);
-      const sql = fs.readFileSync(file, 'utf8');
+      const sql = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
       await owner.query(sql);
       await owner.query('RESET ROLE; RESET ALL');
       applied.push({ path: relative, sha256: crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') });
@@ -339,8 +352,19 @@ async function applyCatalogSql(run) {
         skipped.push({ path: entry.path, missing, reason: 'required tables/functions are created later by prepare-instance (016-042)' });
         continue;
       }
+      if (entry.path === 'db/catalog/071_domestic_jst_import_alerts.sql') {
+        // 071 defines the old integer return type and cannot be replayed after 081.
+        const { rows: [domesticImport] } = await owner.query(
+          `SELECT to_regprocedure('catalog.import_scm_domestic_snapshot(text,text,jsonb)') IN (SELECT oid FROM pg_proc WHERE prorettype = 'jsonb'::regtype) AS upgraded`,
+        );
+        if (domesticImport.upgraded) {
+          skipped.push({ path: entry.path, reason: 'superseded by 081' });
+          continue;
+        }
+      }
       const file = path.join(REPO_ROOT, entry.path);
-      await owner.query(fs.readFileSync(file, 'utf8'));
+      const sql = await catalogSqlForReplay(owner, entry.path, fs.readFileSync(file, 'utf8'));
+      await owner.query(sql);
       await owner.query('RESET ROLE; RESET ALL');
       applied.push({ path: entry.path, sha256: crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') });
     }

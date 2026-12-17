@@ -410,7 +410,7 @@ describe('操作记录：展开依据', () => {
       kind: 'modified',
     });
     expect(view.items[0].productHref).toBe('/dashboard/catalog/b47da6ed-375c-48b7-b54d-9a3129f445cd');
-    expect(view.links.map((link) => link.href)).toContain('/dashboard/catalog/sources');
+    expect(view.links.map((link) => link.href)).not.toContain('/dashboard/catalog/sources');
     expect(view.links.map((link) => link.href)).not.toContain('/dashboard/sync?panel=product-update');
     expect(view.sources.map((source) => source.label)).toContain('快照哈希');
   });
@@ -632,4 +632,16 @@ describe('操作记录：展开依据', () => {
     expect(view.notes.join(' ')).toContain('「来源品名」保留原始表名称');
     expect(view.notes.join(' ')).toContain('已保存说明');
   });
+});
+
+it('用中文展示 v3 权限变化、销户和本人改密', () => {
+  const changes = operationDetailView(record({
+    category: 'access', action: 'access_role_updated',
+    detail: { targetKind: 'role', before: { permissions: ['shipment.view'] },
+      after: { permissions: ['dispatch.view'] }, permissionCodesAdded: ['dispatch.view'],
+      permissionCodesRemoved: ['shipment.view'] },
+  })).changes;
+  expect(changes.map(({ field }) => field)).toEqual(['查看发货单与历史', '查看在途货票']);
+  expect(operationResultText(record({ category: 'access', action: 'access_account_deleted', detail: { mode: 'archived' } }))).toContain('已归档账号');
+  expect(operationActionLabel('access_account_self_password_changed')).toBe('本人修改密码');
 });
