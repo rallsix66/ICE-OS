@@ -122,6 +122,7 @@ const CATALOG_SQL = [
   'db/catalog/085_dispatch_v2_fields_hold_and_overseas_marks.sql',
   'db/catalog/086_dispatch_v2_outbound_clerk_and_admin_history.sql',
   'db/catalog/087_procurement_v2_lock_receive_and_new_items.sql',
+  'db/catalog/088_admin_deletes_and_procurement_delete.sql',
 ];
 
 async function applyBetterAuthSchema() {
@@ -425,6 +426,27 @@ async function main() {
       await app.query("SELECT catalog.close_procurement_order($1,false,'Factory will replenish')", [order.id]);
       page = await procurementPage();
       if (page.activeOrders.find((entry) => entry.id === order.id)?.receivedQty !== 3) throw new Error('CI_PROCUREMENT_REOPEN');
+      await setIdentity(app, OPERATOR_ID);
+      await expectSqlError(app, 'SELECT catalog.delete_procurement_order($1)', [order.id], ['42501'], 'CI_PROCUREMENT_DELETE_FORBIDDEN');
+      await setIdentity(app, ADMIN_ID);
+      await app.query('SELECT catalog.delete_procurement_order($1)', [order.id]);
+      page = await procurementPage();
+      if (page.activeOrders.some((entry) => entry.id === order.id) || page.doneOrders.some((entry) => entry.id === order.id)) {
+        throw new Error('CI_PROCUREMENT_DELETE_FAILED');
+      }
+      const alertsAfterDelete = await sqlValue('SELECT catalog.read_scm_domestic_alerts() AS result');
+      const remainingAlert = alertsAfterDelete.find((entry) => entry.id === alertId);
+      if (!remainingAlert || !remainingAlert.isRead || remainingAlert.reconciled) {
+        throw new Error('CI_PROCUREMENT_DELETE_ALERT_STATE');
+      }
+      await expectSqlError(app, 'SELECT catalog.delete_access_account($1)', [ADMIN_ID], ['42501'], 'CI_ADMIN_DELETE_SELF');
+      const extraAdminId = crypto.randomUUID();
+      await app.query('RESET ROLE');
+      await app.query("INSERT INTO auth.users(id,email) VALUES ($1,'ci-extra-admin@example.test')", [extraAdminId]);
+      await app.query("INSERT INTO public.profiles(id,display_name,role_id,is_active) SELECT $1,'Extra Admin',r.id,true FROM public.role r WHERE r.name='admin'", [extraAdminId]);
+      await app.query('SET LOCAL ROLE ice_p0_02_app_runner');
+      await setIdentity(app, ADMIN_ID);
+      await app.query('SELECT catalog.delete_access_account($1)', [extraAdminId]);
       await app.query('ROLLBACK');
       console.log(JSON.stringify({
         ok: true,

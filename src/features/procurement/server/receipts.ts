@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
@@ -27,6 +27,10 @@ export async function readReceiptFile(profileUserId: string, id: string) {
 
 export function readReceiptContent(storagePath: string) {
   return readFile(path.join(storageRoot, storagePath));
+}
+
+export async function removeReceiptFiles(paths: string[]) {
+  await Promise.all(paths.map((file) => rm(path.join(storageRoot, file), { force: true })));
 }
 
 export async function recordReceipt(profileUserId: string, orderId: string, qty: number, note: string, file?: File) {

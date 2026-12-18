@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { createClient } from '@/lib/auth-client';
+import { safeDashboardRedirect } from '@/lib/dashboard-home';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Package } from 'lucide-react';
@@ -24,7 +25,8 @@ export function LoginForm({ numberedLogin = false }: { numberedLogin?: boolean }
     try {
       const status = await createClient().auth.signInWithPhone(phone, password, AbortSignal.timeout(LOGIN_TIMEOUT_MS));
       if (status === 200) {
-        window.location.replace('/auth/login');
+        const requested = safeDashboardRedirect(new URLSearchParams(window.location.search).get('redirect'));
+        window.location.replace(requested ?? '/dashboard');
         return;
       }
       setError(status === 400 || status === 401

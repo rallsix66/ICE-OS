@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getCurrentActiveUser } from '@/lib/auth';
 import { withAppDb, withReadOnlyAppDb } from '@/lib/database/app-db';
 import { queryProcurement, type ProcurementPageData, type ProcurementProduct } from './reads';
+import { removeReceiptFiles } from './receipts';
 
 const historySchema = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000),
@@ -42,6 +43,7 @@ const saveSchema = z.discriminatedUnion('intent', [
   z.object({ intent: z.literal('adjust'), orderId: z.uuid(), qty: z.coerce.number().int().min(-2147483647).max(-1), reason }),
   z.object({ intent: z.enum(['close', 'reopen']), orderId: z.uuid(), reason }),
   z.object({ intent: z.literal('invoice'), orderId: z.uuid(), invoiceStatus }),
+  z.object({ intent: z.literal('delete'), orderId: z.uuid() }),
   z.object({
     intent: z.literal('price'),
     orderId: z.uuid(),
@@ -87,6 +89,7 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
   const identity = { profileUserId: actor.id };
   const input = parsed.data;
   try {
+    let removedPaths: string[] = [];
     const data = await withAppDb(identity, async (client) => {
       switch (input.intent) {
         case 'create':
@@ -120,9 +123,17 @@ export async function saveProcurement(form: FormData): Promise<{ error: string }
         case 'invoice':
           await client.query('SELECT catalog.set_procurement_invoice($1,$2)', [input.orderId, input.invoiceStatus]);
           break;
+        case 'delete': {
+          const { rows } = await client.query<{ paths: string[] }>(
+            'SELECT catalog.delete_procurement_order($1) AS paths', [input.orderId],
+          );
+          removedPaths = rows[0].paths;
+          break;
+        }
       }
       return queryProcurement(client, history.data.page, history.data.q);
     });
+    if (removedPaths.length) await removeReceiptFiles(removedPaths);
     return { data };
   } catch (error) {
     if (error instanceof Error) {

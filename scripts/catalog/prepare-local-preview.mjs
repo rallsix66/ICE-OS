@@ -325,6 +325,7 @@ const DEPENDENT_SQL = [
   { path: 'db/catalog/086_dispatch_v2_outbound_clerk_and_admin_history.sql', requires: ['catalog.scm_dispatch_order'],
     requiresFunctions: ['catalog.read_overseas_warehouse_marks()'] },
   { path: 'db/catalog/087_procurement_v2_lock_receive_and_new_items.sql', requires: ['catalog.scm_purchase_order'], requiresFunctions: ['catalog.scm_procurement_order_in_scope(uuid)', 'catalog.update_scm_domestic_alert(uuid,uuid)'] },
+  { path: 'db/catalog/088_admin_deletes_and_procurement_delete.sql', requires: ['catalog.scm_purchase_order', 'catalog.scm_purchase_receipt'], requiresFunctions: ['catalog.delete_access_account(uuid)'] },
 ];
 
 async function applyCatalogSql(run) {
