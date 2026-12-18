@@ -255,10 +255,12 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
           else setError(result.error ?? '采购单保存失败。');
         }
         else {
-          invalidateWorkspaceReadViews('/dashboard/procurement');
+          const isDelete = form.get('intent') === 'delete';
+          if (isDelete) invalidateWorkspaceReadViews('/dashboard/procurement', '/dashboard');
+          else invalidateWorkspaceReadViews('/dashboard/procurement');
           setData(result.data);
           closeDetail?.();
-          toast.success(isCreate ? '已下达采购单' : form.get('intent') === 'receive' ? '已登记入库' : '已保存');
+          toast.success(isCreate ? '已下达采购单' : isDelete ? '已删除采购单' : form.get('intent') === 'receive' ? '已登记入库' : '已保存');
           if (isCreate) {
             setHistory(false);
             setFilter(filters[0]);
@@ -427,6 +429,7 @@ export function ProcurementView({ data: initialData, previewProducts }: { data: 
 const detailLabels = {
   details: '采购单详情', date: '修改交期', code: '补编货号', progress: '跟进备注',
   receive: '登记入库', adjust: '修正入库数（冲红）', close: '手动结单', reopen: '重开采购单',
+  delete: '删除采购单',
 };
 type OrderIntent = keyof typeof detailLabels;
 
@@ -457,6 +460,7 @@ function OrderDetails({ order, intent, canFill, isAdmin, saving, onIntent, onClo
           {isAdmin && order.closedManually && <Button variant="outline" onClick={() => onIntent('reopen')}>重开采购单</Button>}
           {isAdmin && !order.closedManually && order.receivedQty < order.qty &&
             <Button variant="outline" onClick={() => onIntent('close')}>手动结单</Button>}
+          {isAdmin && <Button variant="destructive" onClick={() => onIntent('delete')}>删除采购单</Button>}
         </div>
         {order.progressNote && <p className="whitespace-pre-wrap">{order.progressNote}</p>}
         <section className="grid gap-2">
@@ -513,10 +517,13 @@ function OrderDetails({ order, intent, canFill, isAdmin, saving, onIntent, onClo
           </div>
         </>}
         {intent === 'adjust' && <label>冲红数量（负数）<Input name="qty" type="number" min={-order.receivedQty} max={-1} required /></label>}
+        {intent === 'delete' && <p>删除后将清除此采购单及关联的入库记录、单据图片与修改记录；若曾关联首页国内库存变动核销，仅解除关联、不会删除原库存变动通知。</p>}
         {['date', 'adjust', 'close', 'reopen'].includes(intent) && <label>原因<Textarea name="reason" required maxLength={1000} /></label>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>取消</Button>
-          <Button type="submit" disabled={saving}>{saving ? '保存中' : '确认'}</Button>
+          <Button type="submit" variant={intent === 'delete' ? 'destructive' : undefined} disabled={saving}>
+            {saving ? (intent === 'delete' ? '删除中' : '保存中') : (intent === 'delete' ? '确认删除' : '确认')}
+          </Button>
         </div>
       </form>}
     </DialogContent>

@@ -4,6 +4,7 @@ import { resolve } from 'path';
 import { NextRequest } from 'next/server';
 import { getInventoryAccessV3ForIdentity } from '@/features/access/server/reads';
 import type { PermissionCode } from '@/features/access/permissions-catalog';
+import { resolveDashboardHome, safeDashboardRedirect } from './lib/dashboard-home';
 import { updateSession } from './lib/auth-middleware';
 
 import { getCurrentActiveUser } from './lib/auth';
@@ -165,6 +166,28 @@ describe('成员登录落点', () => {
     const result = await updateSession(new NextRequest('http://localhost:3011/dashboard/catalog'));
     expect(result.headers.get('x-middleware-next')).toBe('1');
     expect(getInventoryAccessV3ForIdentity).not.toHaveBeenCalled();
+  });
+
+  it('登录页响应始终附带 no-store，并保留合法站内 redirect', async () => {
+    vi.mocked(getP002AuthSessionUser).mockResolvedValueOnce(null);
+    const loginPage = await updateSession(new NextRequest('http://localhost:3011/auth/login'));
+    expect(loginPage.headers.get('cache-control')).toBe('no-store');
+
+    vi.mocked(getInventoryAccessV3ForIdentity, { partial: true }).mockResolvedValue({ permissions: ['dispatch.view'] });
+    const withRedirect = await updateSession(new NextRequest('http://localhost:3011/auth/login?redirect=%2Fdashboard%2Fprocurement'));
+    expect(withRedirect.headers.get('location')).toBe('http://localhost:3011/dashboard/procurement');
+    expect(withRedirect.headers.get('cache-control')).toBe('no-store');
+
+    const unsafeRedirect = await updateSession(new NextRequest('http://localhost:3011/auth/login?redirect=%2F%2Fevil.test'));
+    expect(unsafeRedirect.headers.get('location')).toBe('http://localhost:3011/dashboard/domestic-dispatch');
+  });
+
+  it('共用落点与安全重定向校验', () => {
+    expect(resolveDashboardHome(['procurement.view'])).toBe('/dashboard/procurement');
+    expect(resolveDashboardHome([])).toBeNull();
+    expect(safeDashboardRedirect('/dashboard/domestic-dispatch?tab=archived')).toBe('/dashboard/domestic-dispatch?tab=archived');
+    expect(safeDashboardRedirect('//evil.test')).toBeNull();
+    expect(safeDashboardRedirect('/auth/login')).toBeNull();
   });
 });
 

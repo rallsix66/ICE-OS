@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { resolveDashboardHome, safeDashboardRedirect } from './dashboard-home';
 import { loadP002Config } from './independent-platform/p0-02-config';
 
 export async function updateSession(request: NextRequest) {
@@ -20,25 +21,24 @@ export async function updateSession(request: NextRequest) {
     const actor = await getCurrentActiveUser(user);
     const access = actor && await getInventoryAccessV3ForIdentity({ profileUserId: actor.id });
     const permissions: readonly string[] = access ? access.permissions : [];
-    const routes = [
-      ['overview.view', '/dashboard'],
-      ['dispatch.view', '/dashboard/domestic-dispatch'],
-      ['procurement.view', '/dashboard/procurement'],
-      ['inventory.domestic.view', '/dashboard/inventory'],
-      ['inventory.overseas.view', '/dashboard/inventory'],
-      ['shipment.view', '/dashboard/in-transit'],
-      ['catalog.view', '/dashboard/catalog'],
-      ['operations.view_self', '/dashboard/operations'],
-      ['sync.view', '/dashboard/sync'],
-    ];
     const home = actor?.roleName === 'admin'
-      ? '/dashboard' : routes.find(([permission]) => permissions.includes(permission))?.[1] ?? '/dashboard';
-    return NextResponse.redirect(new URL(home, authOrigin));
+      ? '/dashboard' : resolveDashboardHome(permissions) ?? '/dashboard';
+    const requested = safeDashboardRedirect(request.nextUrl.searchParams.get('redirect'));
+    const destination = requested && requested !== '/dashboard' ? requested : home;
+    const response = NextResponse.redirect(new URL(destination, authOrigin));
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   }
   if (!user && pathname.startsWith('/dashboard')) {
     const loginUrl = new URL('/auth/login', authOrigin);
     loginUrl.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(loginUrl);
+    const response = NextResponse.redirect(loginUrl);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   }
-  return NextResponse.next({ request });
+  const response = NextResponse.next({ request });
+  if (pathname === '/auth/login') {
+    response.headers.set('Cache-Control', 'no-store');
+  }
+  return response;
 }

@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import { LoadingRows } from '@/ui/ice-v4/data-surface';
 import { Suspense } from 'react';
 import { WorkspaceReadView } from '@/ui/ice-v4/workspace-read-view';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { getCurrentActiveUser } from '@/lib/auth';
+import { resolveDashboardHome } from '@/lib/dashboard-home';
 import { getMyInventoryAccess } from '@/features/access/server/reads';
 import { ReadFailurePanel } from '@/features/inventory/components/display';
 import { classifyReadFailure } from '@/features/inventory/model';
@@ -38,7 +39,15 @@ export default async function DashboardHomePage() {
   ) : null;
 
   if (!isAdmin) {
-    if (!access?.permissions.includes('overview.view')) notFound();
+    if (!access?.permissions.includes('overview.view')) {
+      const fallback = resolveDashboardHome(access?.permissions ?? []);
+      if (fallback && fallback !== '/dashboard') redirect(fallback);
+      return (
+        <WorkspaceReadView moduleHref="/dashboard">
+          <MemberOverviewPage canViewInventory={false} canViewShipment={false} />
+        </WorkspaceReadView>
+      );
+    }
     const canViewInventory = access.canViewInventory && access.warehouses.length > 0;
     const canViewShipment = access.canViewShipment && access.shipmentMarkets.length > 0;
     if (!access.canViewDomesticInventory && !canViewInventory && !canViewShipment) {

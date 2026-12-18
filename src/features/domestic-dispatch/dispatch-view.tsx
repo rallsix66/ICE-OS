@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { ChoiceField } from '@/components/ui/choice-field';
-import { useEffect, useEffectEvent, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useTransition, type ReactNode } from 'react';
 import type { DispatchArchivedPage } from './server/reads';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
@@ -739,14 +739,17 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
   const [draft, setDraft] = useState(0);
   const [filter, setFilter] = useState('all');
   const [outboundStatus, setOutboundStatus] = useState<OutboundFilter>('all');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DispatchOrder | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [deleting, startDelete] = useTransition();
   const marksConfig = data.overseasWarehouseMarks ?? [];
   const [query, setQuery] = useState(initialHistoryQuery);
   const [historyOverride, setHistoryOverride] = useState<DispatchArchivedPage | null>(null);
+  const [historyLoadedQuery, setHistoryLoadedQuery] = useState<string | null>(() => initialHistory ? initialHistoryQuery.trim() : null);
+  const [historyStale, setHistoryStale] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [historyPending, startHistory] = useTransition();
+  const historySeq = useRef(0);
   const history = historyOverride ?? initialHistory;
   const historyQuery = params.get('q') ?? '';
   const historyPage = history ? Math.floor(history.offset / history.limit) + 1 : 1;
@@ -784,15 +787,20 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
   }
 
   function loadHistory(q: string, page: number, orderId?: string, status = outboundStatus) {
+    const seq = ++historySeq.current;
     setHistoryError('');
+    setOutboundStatus(status);
+    show('archived', orderId, q, page);
     startHistory(async () => {
       try {
         const result = await loadDispatchArchivedPageAction({ q, page, limit: 50, orderId, outboundStatus: status });
+        if (seq !== historySeq.current) return;
         if ('error' in result) { setHistoryError(result.error ?? '历史发货单读取失败。'); return; }
         setHistoryOverride(result.data);
-        setOutboundStatus(status);
-        show('archived', orderId, q, page);
+        setHistoryLoadedQuery(q);
+        setHistoryStale(false);
       } catch {
+        if (seq !== historySeq.current) return;
         setHistoryError('历史发货单读取失败。');
       }
     });
@@ -826,17 +834,40 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     };
     toast.success(messages[intent] ?? '已保存');
     if (intent === 'create') setDraft(current => current + 1);
+    if (intent === 'archive') setHistoryStale(true);
     if (['send', 'archive', 'return', 'delete'].includes(intent)) show(tab);
-    if (archived) loadHistory(historyQuery, historyPage, intent === 'delete' ? undefined : selected ?? undefined);
+    if (archived && intent !== 'delete') loadHistory(historyQuery, historyPage, selected ?? undefined);
   }
 
-  function removeOrder(id: string) {
+  function removeOrder(target: DispatchOrder) {
     setDeleteError('');
     startDelete(async () => {
-      const result = await deleteDispatch(id);
-      if ('error' in result) { setDeleteError(result.error ?? '删除失败'); return; }
-      setConfirmDelete(false);
-      saved('delete');
+      try {
+        const result = await deleteDispatch(target.id);
+        if ('error' in result) { setDeleteError(result.error ?? '删除失败'); return; }
+        setDeleteTarget(null);
+        if (archived) {
+          const base = historyOverride ?? initialHistory;
+          if (base && (base.orders.some(item => item.id === target.id) || base.targetOrder?.id === target.id)) {
+            const remaining = base.orders.filter(item => item.id !== target.id);
+            const wasDone = target.outbound_reg_status === 'done';
+            setHistoryOverride({
+              ...base,
+              total: Math.max(0, base.total - 1),
+              pendingOutboundCount: Math.max(0, base.pendingOutboundCount - (wasDone ? 0 : 1)),
+              doneOutboundCount: Math.max(0, base.doneOutboundCount - (wasDone ? 1 : 0)),
+              orders: remaining,
+              targetOrder: base.targetOrder?.id === target.id ? null : base.targetOrder,
+            });
+            if (remaining.length === 0 && historyPage > 1) {
+              loadHistory(historyQuery, historyPage - 1);
+            }
+          }
+        }
+        saved('delete');
+      } catch {
+        setDeleteError('删除失败，请刷新后重试。');
+      }
     });
   }
 
@@ -845,16 +876,22 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     <div className={shellStyles.pageTools}>
       <nav data-segments="" aria-label="国内发货页签" className={styles.tabs}>
         {availableTabs.map((key) =>
-          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} disabled={historyPending} onClick={() => {
+          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} onClick={() => {
             setFilter('all');
             if (key === 'archived' && !preview && key !== tab) {
-              loadHistory(query.trim(), 1);
+              const q = query.trim();
+              if (!history || historyLoadedQuery !== q || historyStale) {
+                loadHistory(q, 1);
+              } else {
+                setHistoryError('');
+                show('archived', undefined, q, historyPage);
+              }
             } else {
               setHistoryError('');
               show(key);
             }
           }}>{tabs[key]} {key !== 'new' && key !== 'routes' && <small>{key === 'archived'
-            ? data.archivedCount ?? data.orders.filter((order) => order.stage === key).length
+            ? (history && !historyQuery && outboundStatus === 'all' ? history.total : data.archivedCount ?? data.orders.filter((order) => order.stage === key).length)
             : data.orders.filter((order) => order.stage === key).length}</small>}</button>)}
       </nav>
       {tab !== 'new' && <PageSearch
@@ -923,33 +960,35 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
             </tr>;
           })}</tbody>
         </table></div>}
-        {order && <Dialog open onOpenChange={open => { if (!open) show(tab); }}>
-          <DialogContent data-ledger="" data-wide={true} className={styles.detailDialog} showCloseButton={false}>
+        <Dialog open={Boolean(order) && deleteTarget === null} onOpenChange={open => { if (!open && !deleting) show(tab); }}>
+          {order && <DialogContent data-ledger="" data-wide={true} className={styles.detailDialog} showCloseButton={false}>
             <header className={styles.detailHeader}>
               <DialogTitle>发货单详情 · {order.ticket_no}</DialogTitle>
               {!preview && canManage && tab === 'warehouse' && <HoldButton order={order}
                 onSaved={() => invalidateWorkspaceReadViews('/dashboard/domestic-dispatch')} />}
               {!preview && data.capabilities.isAdmin && <Button type="button" variant="destructive"
-                onClick={() => { setDeleteError(''); setConfirmDelete(true); }}>删除订单</Button>}
+                onClick={() => { setDeleteError(''); setDeleteTarget(order); }}>删除订单</Button>}
               <DialogClose type="button">关闭</DialogClose>
             </header>
             <div className={styles.workspace}>
               <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} overseasWarehouseMarks={marksConfig} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved}
                 onAttachmentChange={archived ? () => loadHistory(historyQuery, historyPage, order.id) : undefined} />
             </div>
-            {confirmDelete && <Dialog open onOpenChange={open => { if (!deleting) setConfirmDelete(open); }}>
-              <DialogContent>
-                <DialogTitle>删除订单 {order.ticket_no}</DialogTitle>
-                <p>{order.synced_shipment_id ? '关联的物流在途测试记录将一并清理。' : '订单及其附件将被删除。'}</p>
-                {deleteError && <p role="alert" className={styles.error}>{deleteError}</p>}
-                <div className={styles.controls}>
-                  <Button type="button" variant="outline" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</Button>
-                  <Button type="button" variant="destructive" disabled={deleting} onClick={() => removeOrder(order.id)}>确认删除</Button>
-                </div>
-              </DialogContent>
-            </Dialog>}
-          </DialogContent>
-        </Dialog>}
+          </DialogContent>}
+        </Dialog>
+        <Dialog open={deleteTarget !== null} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}>
+          {deleteTarget && <DialogContent>
+            <DialogTitle>删除订单 {deleteTarget.ticket_no}</DialogTitle>
+            <p>{deleteTarget.synced_shipment_id ? '关联的物流在途测试记录将一并清理。' : '订单及其附件将被删除。'}</p>
+            {deleteError && <p role="alert" className={styles.error}>{deleteError}</p>}
+            <div className={styles.controls}>
+              <Button type="button" variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</Button>
+              <Button type="button" variant="destructive" disabled={deleting} onClick={() => removeOrder(deleteTarget)}>
+                {deleting ? '删除中…' : '确认删除'}
+              </Button>
+            </div>
+          </DialogContent>}
+        </Dialog>
         {archived && historyError && <p className={styles.empty} role="alert">{historyError}</p>}
         {archived && historyPending && <p className={styles.empty} role="status">读取中</p>}
         {archived && history && history.total > history.limit && <nav aria-label="历史发货单分页">

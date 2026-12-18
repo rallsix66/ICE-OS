@@ -23,7 +23,7 @@ vi.mock('./auth-accounts', () => ({
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { createAccessAccountAction, resetAccessPasswordAction, saveAccessRoleAction, updateAccessAccountAction } from './actions';
+import { createAccessAccountAction, deleteAccessAccountAction, resetAccessPasswordAction, saveAccessRoleAction, updateAccessAccountAction } from './actions';
 
 const PROFILE = '11111111-1111-4111-8111-111111111104';
 const ADMIN_PROFILE = '11111111-1111-4111-8111-111111111101';
@@ -197,5 +197,23 @@ describe('resetAccessPasswordAction', () => {
     expect(result.success).toBe(false);
     expect(withAppDbMock).not.toHaveBeenCalled();
     expect(setAuthAccountPasswordMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteAccessAccountAction', () => {
+  it('允许调用删号 RPC 删除其他管理员，并映射删自己与最后管理员错误文案', async () => {
+    callAppRpcMock.mockResolvedValueOnce({ mode: 'hard' });
+    expect(await deleteAccessAccountAction(ADMIN_PROFILE)).toEqual({ success: true });
+    expect(callAppRpcMock).toHaveBeenCalledWith(
+      { profileUserId: 'admin-profile' },
+      'catalog.delete_access_account',
+      [ADMIN_PROFILE],
+    );
+
+    callAppRpcMock.mockRejectedValueOnce(new Error('ACCESS_ACCOUNT_DELETE_SELF'));
+    expect(await deleteAccessAccountAction(ADMIN_PROFILE)).toEqual({ success: false, error: '不能删除当前登录的账号。' });
+
+    callAppRpcMock.mockRejectedValueOnce(new Error('ACCESS_ADMIN_LAST_ACCOUNT'));
+    expect(await deleteAccessAccountAction(ADMIN_PROFILE)).toEqual({ success: false, error: '至少需要保留一个启用中的系统管理员账号。' });
   });
 });
