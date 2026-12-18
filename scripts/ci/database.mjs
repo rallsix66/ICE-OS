@@ -119,6 +119,9 @@ const CATALOG_SQL = [
   'db/catalog/082_permissions_v3_core.sql',
   'db/catalog/083_permissions_v3_scm_and_factory.sql',
   'db/catalog/084_permissions_v3_delegated_writes.sql',
+  'db/catalog/085_dispatch_v2_fields_hold_and_overseas_marks.sql',
+  'db/catalog/086_dispatch_v2_outbound_clerk_and_admin_history.sql',
+  'db/catalog/087_procurement_v2_lock_receive_and_new_items.sql',
 ];
 
 async function applyBetterAuthSchema() {
@@ -353,6 +356,76 @@ async function main() {
       const operationFunction = (await admin.query(`SELECT to_regprocedure('catalog.read_operation_records(text,uuid,timestamp with time zone,timestamp with time zone,text,integer,integer)') IS NOT NULL AS present`)).rows[0].present;
       if (!operationFunction) throw new Error('CI_DATABASE_OPERATION_FUNCTION_MISSING');
 
+      await admin.query(`INSERT INTO catalog_private.item_financial_revision VALUES
+        ($1,1,'{"cost":{"state":"observed","meaning":"value","raw":"12.50"}}')`, [ITEM_ID]);
+      await admin.query('UPDATE catalog.item_current SET financial_revision=1 WHERE item_id=$1', [ITEM_ID]);
+      await admin.query(`INSERT INTO catalog.account_access(profile_id,access_role_id,created_by,updated_by)
+        SELECT $1,id,$2,$2 FROM catalog.access_role WHERE preset_key='buyer'
+        ON CONFLICT (profile_id) DO UPDATE SET access_role_id=EXCLUDED.access_role_id`, [OPERATOR_ID, ADMIN_ID]);
+      await admin.query(`UPDATE catalog.access_role SET permissions=permissions || ARRAY['procurement.create']
+        WHERE preset_key='buyer' AND NOT ('procurement.create'=ANY(permissions))`);
+      await app.query('BEGIN');
+      await app.query('SET LOCAL ROLE ice_p0_02_app_runner');
+      await setIdentity(app, ADMIN_ID);
+      const sqlValue = async (sql, values = []) => (await app.query(sql, values)).rows[0].result;
+      const oldProduct = (await sqlValue("SELECT catalog.search_procurement_products('CI-0001') AS result"))[0];
+      if (oldProduct.defaultUnitPrice !== 12.5) throw new Error('CI_PROCUREMENT_DEFAULT_PRICE');
+
+      await setIdentity(app, OPERATOR_ID);
+      const buyerProduct = (await sqlValue("SELECT catalog.search_procurement_products('CI-0001') AS result"))[0];
+      if ('defaultUnitPrice' in buyerProduct) throw new Error('CI_PROCUREMENT_PRODUCT_PRICE_LEAK');
+      const newProduct = await sqlValue("SELECT catalog.create_procurement_new_product('CI New Product',NULL,'Box','CI Factory') AS result");
+      await app.query("SELECT catalog.create_procurement_orders($1,'CI-PO',ARRAY[$2::uuid,$3::uuid],ARRAY[4,4],'pending',NULL)",
+        [OPERATOR_ID, newProduct.itemId, ITEM_ID]);
+      const procurementPage = () => sqlValue('SELECT catalog.read_procurement_orders_page() AS result');
+      const buyerPage = await procurementPage();
+      const order = buyerPage.activeOrders.find((entry) => entry.nameCn === 'CI New Product');
+      if (!order || order.iceCode !== null || 'unitPrice' in order || buyerPage.capabilities.isAdmin) {
+        throw new Error('CI_PROCUREMENT_PENDING_OR_PRICE_LEAK');
+      }
+      await app.query("SELECT catalog.assign_procurement_product_code($1,'CI-NEW')", [order.id]);
+      await expectSqlError(app, "SELECT catalog.assign_procurement_product_code($1,'CI-OVERWRITE')", [order.id], ['22023'], 'CI_PROCUREMENT_CODE_IMMUTABLE');
+      await app.query("SELECT catalog.set_procurement_expected_date($1,'2027-01-15')", [order.id]);
+      await expectSqlError(app, "SELECT catalog.set_procurement_expected_date($1,'2027-01-16','forbidden')", [order.id], ['22023'], 'CI_PROCUREMENT_DATE_LOCK');
+      await expectSqlError(app, "SELECT catalog.close_procurement_order($1,true,'forbidden')", [order.id], ['42501'], 'CI_PROCUREMENT_ADMIN_CLOSE');
+      await app.query("SELECT catalog.set_procurement_progress_note($1,'Production update')", [order.id]);
+      await app.query("SELECT catalog.record_procurement_receipt($1,2,'First receipt')", [order.id]);
+
+      await setIdentity(app, ADMIN_ID);
+      let page = await procurementPage();
+      const current = page.activeOrders.find((entry) => entry.id === order.id);
+      if (!page.capabilities.isAdmin || current.unitPrice !== null ||
+          page.activeOrders.find((entry) => entry.iceCode === 'CI-0001').unitPrice !== 12.5 ||
+          !current.expectedDateLocked || current.iceCode !== 'CI-NEW' ||
+          current.progressNote !== 'Production update' || current.receivedQty !== 2) {
+        throw new Error('CI_PROCUREMENT_ACCEPT_OR_PARTIAL_RECEIPT');
+      }
+      const batchId = crypto.randomUUID();
+      const alertId = crypto.randomUUID();
+      await app.query('RESET ROLE');
+      await app.query("INSERT INTO catalog.scm_domestic_snapshot_batch(id,file_name,file_sha256,created_by) VALUES ($1,'CI',$2,$3)",
+        [batchId, 'd'.repeat(64), ADMIN_ID]);
+      await app.query("INSERT INTO catalog.scm_domestic_snapshot_row(batch_id,product_item_id,sku,ice_code,source_row) VALUES ($1,$2,'CI-NEW','CI-NEW',1)",
+        [batchId, newProduct.itemId]);
+      await app.query('INSERT INTO catalog.scm_domestic_inventory_alert(id,batch_id,product_item_id,prev_on_hand,curr_on_hand,delta) VALUES ($1,$2,$3,0,3,3)',
+        [alertId, batchId, newProduct.itemId]);
+      await app.query('SET LOCAL ROLE ice_p0_02_app_runner');
+      await app.query("SELECT catalog.set_procurement_expected_date($1,'2027-01-16','Factory change')", [order.id]);
+      await app.query('SELECT catalog.update_scm_domestic_alert($1,$2)', [alertId, order.id]);
+      page = await procurementPage();
+      const completed = page.doneOrders.find((entry) => entry.id === order.id);
+      if (!completed || completed.receivedQty !== 4 || completed.receipts.length !== 2 ||
+          !completed.logs.some((log) => log.action === 'admin_change_date' && log.detail.reason === 'Factory change')) {
+        throw new Error('CI_PROCUREMENT_RECONCILIATION_OR_AUDIT');
+      }
+      await app.query("SELECT catalog.record_procurement_receipt($1,-1,'Count correction')", [order.id]);
+      await app.query("SELECT catalog.close_procurement_order($1,true,'Short shipment')", [order.id]);
+      page = await procurementPage();
+      if (!page.doneOrders.find((entry) => entry.id === order.id)?.closedManually) throw new Error('CI_PROCUREMENT_MANUAL_CLOSE');
+      await app.query("SELECT catalog.close_procurement_order($1,false,'Factory will replenish')", [order.id]);
+      page = await procurementPage();
+      if (page.activeOrders.find((entry) => entry.id === order.id)?.receivedQty !== 3) throw new Error('CI_PROCUREMENT_REOPEN');
+      await app.query('ROLLBACK');
       console.log(JSON.stringify({
         ok: true,
         database: identity.db,
@@ -374,6 +447,7 @@ async function main() {
             warehouseRowsPage: true,
             shipmentSummaryProducts: true,
           },
+          procurementV2: true,
           unauthorizedIdentity: denied.code,
           readOnlyWrite: writeDenied.code,
         },

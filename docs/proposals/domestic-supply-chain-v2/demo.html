@@ -1,0 +1,2159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ICEOS · 国内供应链协同升级 v2 交互原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ice-navy: #18263d;
+      --ice-navy-hover: rgba(255, 255, 255, .08);
+      --ice-navy-active: rgba(82, 102, 215, .32);
+      --ice-indigo: #5266d7;
+      --ice-indigo-dark: #3f53bd;
+      --ice-indigo-soft: #eef1ff;
+      --ice-page: #f5f6fa;
+      --ice-surface: #ffffff;
+      --ice-inset: #f7f8fc;
+      --ice-line: #e4e7ee;
+      --ice-line-strong: #cbd2e0;
+      --ice-ink: #1b2434;
+      --ice-ink-2: #465368;
+      --ice-muted: #6c788b;
+      --ice-ok: #197349;
+      --ice-ok-bg: #e7f6ee;
+      --ice-ok-line: #a9dec2;
+      --ice-warn: #9a5800;
+      --ice-warn-bg: #fff5e3;
+      --ice-warn-line: #f2c879;
+      --ice-danger: #c42828;
+      --ice-danger-bg: #fdecec;
+      --ice-danger-line: #f4b4b4;
+      --mono: "IBM Plex Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+      --sidebar-w: 208px;
+      --shadow-float: 0 14px 36px rgba(18, 28, 45, .18), 0 0 0 1px rgba(18, 28, 45, .08);
+      font: 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--ice-page);
+      color: var(--ice-ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button, select { cursor: pointer; }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    [hidden] { display: none !important; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .num { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--ice-muted); font-size: 12px; }
+
+    /* Shell */
+    .app-shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      position: fixed; inset: 0 auto 0 0; z-index: 30;
+      width: var(--sidebar-w); background: var(--ice-navy); color: #c1cbd9;
+      display: flex; flex-direction: column; padding: 22px 14px 16px; overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; color: #f5f7ff; }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 8px; background: var(--ice-indigo); color: #fff;
+      display: grid; place-items: center; font: 800 20px/1 Georgia, serif; flex: none;
+    }
+    .brand-text { font-size: 21px; font-weight: 700; letter-spacing: .04em; line-height: 1; }
+    .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .nav-divider { height: 1px; background: rgba(255,255,255,.1); margin: 8px 6px; }
+    .nav-item {
+      border: 0; background: transparent; color: #c1cbd9; text-align: left; width: 100%;
+      padding: 9px 10px; border-radius: 8px; display: flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 500; transition: background .15s, color .15s;
+    }
+    .nav-item:hover { background: var(--ice-navy-hover); color: #fff; }
+    .nav-item.active { background: var(--ice-navy-active); color: #fff; font-weight: 650; }
+    .nav-item.dim { opacity: .55; }
+    .nav-badge { margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 99px; font-weight: 700; line-height: 1.4; }
+    .nav-badge.warn { background: #e89b2c; color: #1c1300; }
+    .nav-badge.danger { background: #d94343; color: #fff; }
+    .nav-badge.indigo { background: rgba(82,102,215,.5); color: #e2e7ff; }
+    .sidebar-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; color: #96a5ba; }
+    .user-chip { display: flex; align-items: center; gap: 9px; padding: 4px 6px; }
+    .avatar { width: 30px; height: 30px; border-radius: 99px; background: #2c3e5e; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+
+    .workspace { flex: 1; margin-left: var(--sidebar-w); min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      position: sticky; top: 0; z-index: 25; background: #fff; border-bottom: 1px solid var(--ice-line);
+      min-height: 52px; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ice-muted); }
+    .breadcrumb strong { color: var(--ice-ink); font-weight: 700; }
+    .role-box { display: flex; align-items: center; gap: 8px; }
+    .role-select {
+      border: 1px solid var(--ice-line-strong); border-radius: 7px; background: var(--ice-inset);
+      padding: 5px 10px; font-size: 12.5px; font-weight: 600; color: var(--ice-ink);
+    }
+    .main-pad { padding: 18px 24px 64px; max-width: 1480px; width: 100%; }
+
+    /* Buttons & Inputs */
+    .btn {
+      border: 1px solid var(--ice-line-strong); background: #fff; color: var(--ice-ink);
+      border-radius: 7px; padding: 6px 13px; font-size: 12.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap;
+      transition: background .14s, border-color .14s, transform .1s;
+    }
+    .btn:hover:not(:disabled) { background: #f2f4fa; }
+    .btn:active:not(:disabled) { transform: scale(.98); }
+    .btn.primary { background: var(--ice-indigo); border-color: var(--ice-indigo); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: var(--ice-indigo-dark); }
+    .btn.ok { background: var(--ice-ok-bg); border-color: var(--ice-ok-line); color: var(--ice-ok); }
+    .btn.warn { background: var(--ice-warn-bg); border-color: var(--ice-warn-line); color: var(--ice-warn); }
+    .btn.danger { background: var(--ice-danger-bg); border-color: var(--ice-danger-line); color: var(--ice-danger); }
+    .btn.danger-solid { background: var(--ice-danger); border-color: var(--ice-danger); color: #fff; }
+    .btn.sm { padding: 4px 9px; font-size: 12px; }
+    .btn.xs { padding: 2px 7px; font-size: 11.5px; border-radius: 5px; }
+
+    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+      width: 100%; border: 1px solid var(--ice-line-strong); border-radius: 7px;
+      background: var(--ice-inset); padding: 6px 9px; font-size: 13px; color: var(--ice-ink);
+      transition: border-color .15s, background .15s;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ice-indigo); background: #fff; box-shadow: 0 0 0 2px rgba(82,102,215,.14); }
+    input[readonly], textarea[readonly] { background: #f2f4f8; color: var(--ice-ink-2); }
+    textarea { resize: vertical; }
+
+    /* Cards & Bars */
+    .card { background: var(--ice-surface); border: 1px solid var(--ice-line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h2, .card-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+    .page-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .seg-tabs { display: inline-flex; background: #eaedf5; padding: 3px; border-radius: 9px; gap: 2px; flex-wrap: wrap; }
+    .seg-tab {
+      border: 0; background: transparent; padding: 6px 13px; border-radius: 7px;
+      font-size: 12.5px; font-weight: 600; color: var(--ice-ink-2); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .seg-tab:hover { color: var(--ice-ink); }
+    .seg-tab.active { background: #fff; color: var(--ice-indigo-dark); box-shadow: 0 1px 2px rgba(18,28,45,.08); }
+    .seg-count { font-size: 11px; padding: 0 6px; border-radius: 99px; background: #e8ecf4; color: var(--ice-ink-2); font-variant-numeric: tabular-nums; }
+    .seg-tab.active .seg-count { background: var(--ice-indigo-soft); color: var(--ice-indigo-dark); }
+
+    .filter-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .pill {
+      border: 1px solid var(--ice-line-strong); background: #fff; border-radius: 99px;
+      padding: 4px 11px; font-size: 12px; font-weight: 600; color: var(--ice-ink-2);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .pill:hover { background: #f4f6fb; }
+    .pill.active { background: var(--ice-indigo); border-color: var(--ice-indigo); color: #fff; }
+    .pill.danger-pill.active { background: var(--ice-danger); border-color: var(--ice-danger); color: #fff; }
+    .pill.warn-pill.active { background: #c57100; border-color: #c57100; color: #fff; }
+    .pill.ok-pill.active { background: var(--ice-ok); border-color: var(--ice-ok); color: #fff; }
+
+    .search-box { position: relative; min-width: 280px; max-width: 380px; flex: 1; }
+    .search-box input { padding-left: 30px; background: #fff; }
+    .search-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--ice-muted); pointer-events: none; font-size: 13px; }
+
+    /* Tags & Status */
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 5px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+    .tag.ok { background: var(--ice-ok-bg); color: var(--ice-ok); border: 1px solid var(--ice-ok-line); }
+    .tag.warn { background: var(--ice-warn-bg); color: var(--ice-warn); border: 1px solid var(--ice-warn-line); }
+    .tag.danger { background: var(--ice-danger-bg); color: var(--ice-danger); border: 1px solid var(--ice-danger-line); }
+    .tag.danger-solid { background: var(--ice-danger); color: #fff; }
+    .tag.indigo { background: var(--ice-indigo-soft); color: var(--ice-indigo-dark); }
+    .tag.gray { background: #eef1f6; color: #526074; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--ice-line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 10px 10px; border-bottom: 1px solid #eef0f5; vertical-align: middle; font-size: 12.5px; }
+    th { font-size: 11.5px; color: var(--ice-muted); font-weight: 700; white-space: nowrap; background: #fafbfe; letter-spacing: .01em; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover td { background: #f8f9fe; }
+    /* Row highlights for immediate visual scanning */
+    tr.row-urgent td:first-child { box-shadow: inset 4px 0 0 var(--ice-danger); }
+    tr.row-urgent td { background: #fff9f9; }
+    tr.row-urgent:hover td { background: #fff1f1; }
+    tr.row-abnormal td:first-child { box-shadow: inset 4px 0 0 #d97706; }
+    tr.row-abnormal td { background: #fffbf2; }
+    tr.row-abnormal:hover td { background: #fff4dd; }
+    .cell-stack { display: flex; flex-direction: column; gap: 3px; }
+    .cell-inline { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .addr-full { max-width: 380px; white-space: pre-wrap; line-height: 1.45; font-size: 12px; color: var(--ice-ink-2); }
+
+    /* Form grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field > span { font-size: 12px; font-weight: 600; color: var(--ice-ink-2); }
+    .req::after { content: " *"; color: var(--ice-danger); }
+    .diff-chip { display: inline-flex; align-items: center; gap: 4px; background: #fff3d1; border: 1px solid var(--ice-warn-line); border-radius: 4px; padding: 1px 6px; font-size: 11px; color: var(--ice-warn); width: fit-content; }
+    .diff-chip del { opacity: .65; }
+    .diff-chip strong { color: var(--ice-danger); }
+
+    /* Attachments: Image thumb with center Eye + PDF clickable chip */
+    .mark-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mark-box { border: 1px solid var(--ice-line); border-radius: 9px; padding: 12px; background: #fcfdff; display: flex; flex-direction: column; gap: 8px; }
+    .mark-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .mark-head strong { font-size: 13px; }
+    .att-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .img-thumb {
+      position: relative; width: 78px; height: 78px; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--ice-line-strong); background: #eef1f7; padding: 0; flex: none;
+    }
+    .img-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .img-eye {
+      position: absolute; inset: 0; background: rgba(18, 28, 45, .34); color: #fff;
+      display: grid; place-items: center; transition: background .15s;
+    }
+    .img-thumb:hover .img-eye { background: rgba(18, 28, 45, .56); }
+    .eye-circle {
+      width: 28px; height: 28px; border-radius: 99px; background: rgba(255,255,255,.92); color: var(--ice-navy);
+      display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.22);
+    }
+    .img-del {
+      position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 99px;
+      border: 0; background: rgba(196, 40, 40, .9); color: #fff; font-size: 11px; line-height: 1; display: grid; place-items: center;
+    }
+    .pdf-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px;
+      background: #f2f5ff; border: 1px solid #cdd7fb; color: var(--ice-indigo-dark); font-size: 12px; font-weight: 600;
+    }
+    .pdf-chip:hover { background: #e5ebff; }
+    .paste-zone {
+      border: 1px dashed var(--ice-line-strong); border-radius: 7px; padding: 7px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; font-size: 12px; color: var(--ice-muted);
+    }
+    .paste-zone:focus { outline: none; border-color: var(--ice-indigo); background: #f8f9ff; }
+
+    /* Modals & Drawers */
+    .backdrop {
+      position: fixed; inset: 0; z-index: 60; background: rgba(18, 28, 45, .45);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      animation: fadeIn .15s ease-out;
+    }
+    .modal {
+      background: #fff; border-radius: 12px; width: min(1140px, 96vw); max-height: 92vh;
+      display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-float);
+      animation: popIn .18s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .modal.md { width: min(880px, 95vw); }
+    .modal.sm { width: min(520px, 94vw); }
+    .modal-head {
+      padding: 13px 20px; border-bottom: 1px solid var(--ice-line); background: #fff;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .modal-head h3 { margin: 0; font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .modal-body { padding: 16px 20px; overflow-y: auto; flex: 1; background: var(--ice-page); }
+    .modal-foot {
+      padding: 12px 20px; border-top: 1px solid var(--ice-line); background: #fff;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+
+    /* Feishu-style floating PDF preview window */
+    .float-preview {
+      position: fixed; z-index: 85; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: min(640px, 92vw); background: #fff; border-radius: 10px; box-shadow: var(--shadow-float);
+      overflow: hidden; animation: popIn .16s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .float-preview.expanded { width: min(980px, 96vw); height: 86vh; display: flex; flex-direction: column; }
+    .fp-bar {
+      padding: 9px 14px; border-bottom: 1px solid var(--ice-line); background: #fafbfe;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .fp-title { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fp-actions { display: flex; align-items: center; gap: 6px; }
+    .fp-icon-btn {
+      border: 0; background: transparent; width: 28px; height: 28px; border-radius: 6px;
+      display: grid; place-items: center; color: var(--ice-ink-2);
+    }
+    .fp-icon-btn:hover { background: #e9edf7; color: var(--ice-ink); }
+    .fp-canvas { padding: 18px; background: #eef1f6; display: flex; justify-content: center; align-items: center; min-height: 360px; flex: 1; overflow: auto; }
+
+    /* Label printer preview */
+    .label-stage {
+      background: #e9edf5; border-radius: 10px; padding: 24px; min-height: 290px;
+      display: grid; place-items: center; overflow: auto;
+    }
+    .label-paper {
+      background: #fff; box-shadow: 0 6px 20px rgba(18,28,45,.15);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 12px; word-break: break-word; white-space: pre-wrap;
+      font-weight: 800; color: #111; line-height: 1.25; transition: width .15s, height .15s;
+    }
+    .label-paper.bordered { border: 2px solid #111; }
+
+    /* Banner & Toast */
+    .banner { padding: 11px 14px; border-radius: 9px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+    .banner.warn { background: var(--ice-warn-bg); border: 1px solid var(--ice-warn-line); color: var(--ice-warn); }
+    .banner.danger { background: var(--ice-danger-bg); border: 1px solid var(--ice-danger-line); color: var(--ice-danger); }
+    .banner.indigo { background: var(--ice-indigo-soft); border: 1px solid #c6d0f5; color: #2b3e96; }
+    .toast-stack { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast {
+      background: #18263d; color: #fff; padding: 10px 16px; border-radius: 9px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 10px 28px rgba(18,28,45,.26); display: flex; align-items: center; gap: 8px;
+      animation: popIn .16s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .toast.ok { background: #145c3a; }
+    .toast.warn { background: #9a5800; }
+
+    .outbound-card { border: 1.5px solid #c5d1fb; background: #f8faff; }
+    .log-list { display: flex; flex-direction: column; gap: 8px; }
+    .log-item { background: #fff; border: 1px solid var(--ice-line); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; }
+
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes popIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+    .float-preview { animation: floatPop .16s cubic-bezier(0.23, 1, 0.32, 1); }
+    @keyframes floatPop { from { opacity: 0; transform: translate(-50%, -48%) scale(.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  </style>
+</head>
+<body>
+  <div class="toast-stack" id="toastStack"></div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">I</div>
+        <div class="brand-text">ICEOS</div>
+      </div>
+      <nav class="nav-list" id="sideNav"></nav>
+      <div class="sidebar-foot">
+        <div class="user-chip">
+          <div class="avatar" id="userAvatar">王</div>
+          <div>
+            <div style="color:#fff;font-weight:650" id="userName">王总（管理员）</div>
+            <div style="font-size:11px" id="userMeta">全权限视角</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb">
+          <span>ICEOS</span> / <strong id="pageTitle">国内发货</strong>
+          <span class="tag indigo" id="demoTag">v2 交互原型</span>
+        </div>
+        <div class="role-box">
+          <span class="muted">切换体验角色：</span>
+          <select class="role-select" id="roleSelect" aria-label="切换角色">
+            <option value="admin">管理员 / 运营（王总）</option>
+            <option value="warehouse">外协国内仓（广州昕兰仓）</option>
+            <option value="outbound">出库登记专员（小红）</option>
+            <option value="buyer">采购负责人（明清）</option>
+            <option value="finance">财务</option>
+          </select>
+        </div>
+      </header>
+      <main class="main-pad" id="mainView"></main>
+    </div>
+  </div>
+
+  <!-- Dynamic overlays -->
+  <div id="modalRoot"></div>
+  <div id="previewRoot"></div>
+
+<script>
+// ========== Mock Data (Realistic Fictional Demo Data) ==========
+const ROLES = {
+  admin:     { name: '王总（管理员）', avatar: '王', meta: '全权限 · 可改历史/删测试单', menus: ['dispatch','procurement'], canManage: true, canWarehouseWork: true, canConfirmOutbound: true, canOutboundRegister: true, isAdmin: true, canProcCreate: true, canProcFill: true, canProcInvoice: true, canProcPrice: true },
+  warehouse: { name: '广州昕兰仓', avatar: '仓', meta: '可看待安排(只读) · 可执行出库', menus: ['dispatch'], canManage: false, canWarehouseWork: true, canConfirmOutbound: true, canOutboundRegister: false, isAdmin: false },
+  outbound:  { name: '小红（出库专员）', avatar: '出', meta: '独立出库登记权限（单号+图片）', menus: ['dispatch'], canManage: false, canWarehouseWork: false, canConfirmOutbound: false, canOutboundRegister: true, isAdmin: false },
+  buyer:     { name: '明清（采购）', avatar: '明', meta: '接单锁交期 · 补编货号 · 登记入库', menus: ['procurement'], canProcCreate: false, canProcFill: true, canProcInvoice: false, canProcPrice: false, isAdmin: false },
+  finance:   { name: '陈财务', avatar: '财', meta: '财务开票状态维护', menus: ['procurement'], canProcCreate: false, canProcFill: false, canProcInvoice: true, canProcPrice: true, isAdmin: false },
+};
+
+// SVG data URLs so image lightbox & PDF preview work 100% offline with crisp visuals
+const svgData = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+const SAMPLE_SLIP_IMG = svgData(`<svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" viewBox="0 0 520 360">
+  <rect width="520" height="360" fill="#fff"/>
+  <rect x="16" y="16" width="488" height="328" fill="none" stroke="#223047" stroke-width="2"/>
+  <text x="260" y="54" text-anchor="middle" font-size="22" font-weight="700" fill="#18263d" font-family="sans-serif">广州昕兰仓 · 发货送货单</text>
+  <line x1="32" y1="74" x2="488" y2="74" stroke="#cbd2e0"/>
+  <text x="36" y="106" font-size="14" fill="#334155" font-family="sans-serif">票号：DD-20261215-003　　车牌：粤A·8829K　　板数：4 板</text>
+  <text x="36" y="136" font-size="14" fill="#334155" font-family="sans-serif">揽收商：喜运达物流（海运正报）　　实发箱数：250 箱</text>
+  <rect x="36" y="156" width="448" height="108" fill="#f8faff" stroke="#cbd2e0"/>
+  <text x="52" y="186" font-size="13" fill="#1e293b" font-family="monospace">WM0026  ICE 双色泥膜          150箱 × 48 = 7,200 件</text>
+  <text x="52" y="216" font-size="13" fill="#1e293b" font-family="monospace">LS101274 乙醇酸爽肤水200ml    100箱 × 36 = 3,600 件</text>
+  <text x="52" y="246" font-size="13" fill="#197349" font-family="sans-serif">核验无误，已装车出库</text>
+  <circle cx="420" cy="296" r="34" fill="none" stroke="#c42828" stroke-width="3" stroke-dasharray="4 2"/>
+  <text x="420" y="301" text-anchor="middle" font-size="13" font-weight="700" fill="#c42828" font-family="sans-serif">已签收</text>
+  <text x="36" y="310" font-size="13" fill="#64748b" font-family="sans-serif">签收日期：2026-12-16　　经手人：昕兰仓-阿强</text>
+</svg>`);
+
+const SAMPLE_OUTBOUND_IMG = svgData(`<svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" viewBox="0 0 520 360">
+  <rect width="520" height="360" fill="#f8faff"/>
+  <rect x="18" y="18" width="484" height="324" rx="8" fill="#fff" stroke="#5266d7" stroke-width="2"/>
+  <rect x="18" y="18" width="484" height="44" rx="8" fill="#5266d7"/>
+  <text x="36" y="46" font-size="16" font-weight="700" fill="#fff" font-family="sans-serif">ERP 系统出库完成回执截图</text>
+  <text x="36" y="96" font-size="15" font-weight="700" fill="#18263d" font-family="monospace">出库单号：CK-20261216-0192</text>
+  <text x="36" y="128" font-size="14" fill="#334155" font-family="sans-serif">对应发货票号：DD-20261214-001（菲律宾 · 双清）</text>
+  <text x="36" y="160" font-size="14" fill="#334155" font-family="sans-serif">扣减仓别：广州昕兰仓　　总出库件数：4,800 件</text>
+  <rect x="36" y="188" width="448" height="72" rx="6" fill="#e7f6ee" stroke="#a9dec2"/>
+  <text x="54" y="220" font-size="15" font-weight="700" fill="#197349" font-family="sans-serif">✓ 聚水潭库存已核销出库，单据状态：已完成</text>
+  <text x="54" y="244" font-size="12" fill="#197349" font-family="sans-serif">操作人：小红　　时间：2026-12-16 16:42</text>
+</svg>`);
+
+const SAMPLE_PO_SLIP_IMG = svgData(`<svg xmlns="http://www.w3.org/2000/svg" width="520" height="340" viewBox="0 0 520 340">
+  <rect width="520" height="340" fill="#fff"/>
+  <rect x="16" y="16" width="488" height="308" fill="none" stroke="#18263d" stroke-width="2"/>
+  <text x="260" y="52" text-anchor="middle" font-size="20" font-weight="700" fill="#18263d" font-family="sans-serif">广州美妆源头厂 · 入库送货回单</text>
+  <text x="36" y="96" font-size="14" fill="#334155" font-family="sans-serif">采购单号：PO-20261210-01　　批次号：LOT:151226E1</text>
+  <text x="36" y="128" font-size="14" fill="#334155" font-family="sans-serif">品名：WM0026 ICE 双色泥膜 100g</text>
+  <text x="36" y="162" font-size="15" font-weight="700" fill="#197349" font-family="sans-serif">本次实收入库数量：2,000 件（已点清入广州昕兰仓）</text>
+  <text x="36" y="290" font-size="13" fill="#64748b" font-family="sans-serif">仓管签字：林工　　日期：2026-12-16</text>
+</svg>`);
+
+const SAMPLE_PDF_MARK = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="370" viewBox="0 0 540 370" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.08)">
+  <rect x="20" y="20" width="500" height="330" fill="#fff" stroke="#111" stroke-width="2"/>
+  <rect x="38" y="34" width="76" height="76" rx="16" fill="none" stroke="#111" stroke-width="4"/>
+  <text x="76" y="82" text-anchor="middle" font-size="28" font-weight="900" font-family="sans-serif">CDC</text>
+  <text x="134" y="56" font-size="16" font-weight="700" font-family="sans-serif">装箱唛头 Packing List</text>
+  <text x="134" y="88" font-size="30" font-weight="900" font-family="sans-serif">#1/250</text>
+  <text x="134" y="114" font-size="16" font-weight="700" font-family="monospace">F2MCC / 1067513</text>
+  <g fill="#111">
+    <rect x="44" y="132" width="4" height="50"/><rect x="52" y="132" width="8" height="50"/><rect x="66" y="132" width="3" height="50"/>
+    <rect x="74" y="132" width="9" height="50"/><rect x="88" y="132" width="5" height="50"/><rect x="98" y="132" width="3" height="50"/>
+    <rect x="108" y="132" width="10" height="50"/><rect x="124" y="132" width="4" height="50"/><rect x="134" y="132" width="7" height="50"/>
+    <rect x="148" y="132" width="3" height="50"/><rect x="158" y="132" width="9" height="50"/><rect x="172" y="132" width="5" height="50"/>
+    <rect x="184" y="132" width="8" height="50"/><rect x="198" y="132" width="4" height="50"/><rect x="208" y="132" width="10" height="50"/>
+    <rect x="224" y="132" width="3" height="50"/><rect x="234" y="132" width="7" height="50"/><rect x="248" y="132" width="5" height="50"/>
+    <rect x="260" y="132" width="9" height="50"/><rect x="276" y="132" width="4" height="50"/><rect x="288" y="132" width="8" height="50"/>
+    <rect x="302" y="132" width="3" height="50"/><rect x="312" y="132" width="10" height="50"/><rect x="328" y="132" width="4" height="50"/>
+    <rect x="340" y="132" width="7" height="50"/><rect x="354" y="132" width="5" height="50"/><rect x="366" y="132" width="9" height="50"/>
+    <rect x="382" y="132" width="4" height="50"/><rect x="394" y="132" width="8" height="50"/><rect x="408" y="132" width="5" height="50"/>
+    <rect x="420" y="132" width="9" height="50"/><rect x="436" y="132" width="4" height="50"/><rect x="448" y="132" width="8" height="50"/>
+    <rect x="462" y="132" width="5" height="50"/><rect x="474" y="132" width="10" height="50"/><rect x="490" y="132" width="4" height="50"/>
+  </g>
+  <text x="270" y="220" text-anchor="middle" font-size="28" font-weight="900" font-family="sans-serif">***2612140  3522  PHE</text>
+  <line x1="20" y1="242" x2="520" y2="242" stroke="#111" stroke-width="2"/>
+  <line x1="138" y1="242" x2="138" y2="350" stroke="#111" stroke-width="2"/>
+  <line x1="256" y1="242" x2="256" y2="350" stroke="#111" stroke-width="2"/>
+  <line x1="364" y1="242" x2="364" y2="350" stroke="#111" stroke-width="2"/>
+  <text x="34" y="268" font-size="13" fill="#444" font-family="sans-serif">Province</text>
+  <text x="34" y="298" font-size="20" font-weight="800" font-family="sans-serif">Metro</text>
+  <text x="34" y="324" font-size="20" font-weight="800" font-family="sans-serif">Manila</text>
+  <text x="150" y="268" font-size="13" fill="#444" font-family="sans-serif">City</text>
+  <text x="150" y="298" font-size="20" font-weight="800" font-family="sans-serif">Malabon</text>
+  <text x="150" y="324" font-size="20" font-weight="800" font-family="sans-serif">City</text>
+  <text x="270" y="268" font-size="13" fill="#444" font-family="sans-serif">Country</text>
+  <text x="274" y="326" font-size="44" font-weight="900" font-family="sans-serif">PH</text>
+  <text x="386" y="326" font-size="44" font-weight="900" font-family="sans-serif">E/海</text>
+</svg>`;
+
+const state = {
+  role: 'admin',
+  module: 'dispatch', // 'dispatch' | 'procurement'
+  dispatchTab: 'warehouse', // 'new' | 'pending' | 'warehouse' | 'archived' | 'routes'
+  dispatchQuery: '',
+  pendingUrgentOnly: false,
+  whFilter: 'all', // 'all' | 'normal' | 'abnormal' | 'urgent'
+  archFilter: 'all', // 'all' | 'pending' | 'done'
+  overseasMarksOpen: false,
+  procFilter: 'all',
+  procQuery: '',
+  selectedOrderId: null,
+  newOrderDraft: {
+    country: '菲律宾', carrier: '喜运达物流', clearance: '正报', channel: '海运',
+    overseas_warehouse: 'PH-新创启辰自建仓', plan_date: '2026-12-20', urgency: '正常', cargo: '普货',
+    contract_no: '', logistics_no: '',
+    items: [{ id: 'nl-1', productId: 'p1', iceCode: 'WM0026', name: 'ICE LERSKIN 双色泥膜 100g', boxes: 50, pack: 48, cw: 14.5, cv: 0.045, note: '' }]
+  },
+  catalog: [
+    { id: 'p1', iceCode: 'WM0026', name: 'ICE LERSKIN 双色泥膜 100g', spec: '100g/罐', factory: '广州臻美工厂', cost: 11.50, pack: 48, cw: 14.5, cv: 0.045 },
+    { id: 'p2', iceCode: 'LS101274', name: '乙醇酸爽肤水 200ml（普通版）', spec: '200ml/瓶', factory: '广州科妍工厂', cost: 8.80, pack: 36, cw: 10.2, cv: 0.038 },
+    { id: 'p3', iceCode: 'WM0094', name: '乙醇酸爽肤水 200ml（泰国特供版）', spec: '200ml/瓶', factory: '广州科妍工厂', cost: 9.20, pack: 36, cw: 10.2, cv: 0.038 },
+    { id: 'p4', iceCode: 'WM0039', name: '气感防晒乳 50g', spec: '50g/支', factory: '佛山润泽工厂', cost: null, pack: 60, cw: 8.4, cv: 0.032 },
+    { id: 'p5', iceCode: null, name: '水杨酸棉片 60片（泰文新版）', spec: '60片/盒', factory: '广州臻美工厂', cost: 13.00, pack: 40, cw: 11.0, cv: 0.042 },
+  ],
+  overseasMarks: [
+    { country: '菲律宾', warehouse: 'PH-新创启辰自建仓', mark: 'BLJ-66584' },
+    { country: '菲律宾', warehouse: 'PH-彩妆简简单单仓', mark: 'PH-MK-9910' },
+    { country: '泰国', warehouse: 'TH-曼谷官方仓', mark: 'TH-BKK-3021' },
+    { country: '越南', warehouse: 'VN-胡志明一仓', mark: 'VN-SGN-118' },
+  ],
+  routes: [
+    { id: 'r1', country: '菲律宾', carrier: '喜运达物流', clearance: '正报', channel: '海运', overseas_warehouse: 'PH-新创启辰自建仓', address: '广东省广州市黄埔区南岗街道横沙路8号物流园内22-25号门 喜运达\n收货人：喜运达广州集运仓+F2MCC\n收货电话：19124637605', enabled: true },
+    { id: 'r2', country: '菲律宾', carrier: '喜运达物流', clearance: '双清', channel: '海运', overseas_warehouse: 'PH-新创启辰自建仓', address: '广东省广州市白云区太和镇大源北路168号 喜运达双清集货仓B栋3号口\n收货人：林经理 13800138000', enabled: true },
+    { id: 'r3', country: '泰国', carrier: '泰捷国际', clearance: '双清', channel: '陆运', overseas_warehouse: 'TH-曼谷官方仓', address: '广东省广州市白云区石井大道物流基地A区18档 泰捷专线\n收货人：陈生 13922223333', enabled: true },
+    { id: 'r4', country: '越南', carrier: '越通达', clearance: '正报', channel: '陆运', overseas_warehouse: 'VN-胡志明一仓', address: '广西凭祥综合保税区通关中心3号平台 越通达正报仓\n收货人：黄工 13700001122', enabled: true },
+  ],
+  orders: [
+    {
+      id: 'o1', ticket_no: 'DD-20261217-001', stage: 'pending', warehouse_code: 'xinlan',
+      country: '菲律宾', carrier: '喜运达物流', clearance: '正报', channel: '海运', cargo: '普货',
+      overseas_warehouse: 'PH-新创启辰自建仓', address: '广东省广州市黄埔区南岗街道横沙路8号物流园内22-25号门 喜运达\n收货人：喜运达广州集运仓+F2MCC',
+      plan_date: '2026-12-19', urgency: '加急', contract_no: 'HT-2026-PH089', logistics_no: 'XYD99201831',
+      hold_status: 'normal', hold_reason: '',
+      head_mark_text: 'PHS-BTQFW-XM1121A3', overseas_mark_text: 'BLJ-66584', product_label_note: '', extra_mark_note: '易碎轻放 · 优先装柜',
+      plate_no: '', pallets: null, purchase_inbound_no: '', actual_ship_date: null,
+      outbound_reg_status: 'pending', outbound_reg_no: '',
+      current_version: 1, warehouse_ack_version: null, synced: false,
+      items: [
+        { id: 'i1', productId: 'p1', iceCode: 'WM0026', name: 'ICE LERSKIN 双色泥膜 100g', boxes: 80, pack: 48, actual_override: null, cw: 14.5, cv: 0.045, note: '贴新条码' },
+        { id: 'i2', productId: 'p2', iceCode: 'LS101274', name: '乙醇酸爽肤水 200ml（普通版）', boxes: 40, pack: 36, actual_override: null, cw: 10.2, cv: 0.038, note: '' },
+      ],
+      attachments: [
+        { id: 'a1', kind: 'head_mark', name: 'ICE20261215-003头程箱唛.pdf', type: 'pdf' },
+      ],
+      revisions: []
+    },
+    {
+      id: 'o2', ticket_no: 'DD-20261217-002', stage: 'pending', warehouse_code: 'xinlan',
+      country: '泰国', carrier: '泰捷国际', clearance: '双清', channel: '陆运', cargo: '普货',
+      overseas_warehouse: 'TH-曼谷官方仓', address: '广东省广州市白云区石井大道物流基地A区18档 泰捷专线',
+      plan_date: '2026-12-21', urgency: '正常', contract_no: '', logistics_no: '',
+      hold_status: 'normal', hold_reason: '',
+      head_mark_text: '', overseas_mark_text: 'TH-BKK-3021', product_label_note: '贴泰文成分标', extra_mark_note: '',
+      plate_no: '', pallets: null, purchase_inbound_no: '', actual_ship_date: null,
+      outbound_reg_status: 'pending', outbound_reg_no: '',
+      current_version: 1, warehouse_ack_version: null, synced: false,
+      items: [
+        { id: 'i3', productId: 'p3', iceCode: 'WM0094', name: '乙醇酸爽肤水 200ml（泰国特供版）', boxes: 60, pack: 36, actual_override: null, cw: 10.2, cv: 0.038, note: '' },
+      ],
+      attachments: [],
+      revisions: []
+    },
+    {
+      id: 'o3', ticket_no: 'DD-20261216-004', stage: 'warehouse', warehouse_code: 'xinlan',
+      country: '菲律宾', carrier: '喜运达物流', clearance: '正报', channel: '海运', cargo: '普货',
+      overseas_warehouse: 'PH-新创启辰自建仓', address: '广东省广州市黄埔区南岗街道横沙路8号物流园内22-25号门 喜运达',
+      plan_date: '2026-12-17', urgency: '加急', contract_no: 'HT-2026-PH082', logistics_no: 'XYD88102934',
+      hold_status: 'normal', hold_reason: '',
+      head_mark_text: 'PHS-BTQFW-XM1121A3', overseas_mark_text: 'BLJ-66584', product_label_note: '', extra_mark_note: '',
+      plate_no: '粤A·8829K', pallets: 4, purchase_inbound_no: 'POKNZX029100', actual_ship_date: null,
+      outbound_reg_status: 'pending', outbound_reg_no: '',
+      current_version: 2, warehouse_ack_version: 1, synced: false,
+      items: [
+        { id: 'i4', productId: 'p1', iceCode: 'WM0026', name: 'ICE LERSKIN 双色泥膜 100g', boxes: 150, pack: 48, actual_override: null, cw: 14.5, cv: 0.045, note: '加急优先装车' },
+        { id: 'i5', productId: 'p2', iceCode: 'LS101274', name: '乙醇酸爽肤水 200ml（普通版）', boxes: 100, pack: 36, actual_override: null, cw: 10.2, cv: 0.038, note: '' },
+      ],
+      attachments: [
+        { id: 'a2', kind: 'head_mark', name: 'ICE20261215-003头程箱唛.pdf', type: 'pdf' },
+        { id: 'a3', kind: 'delivery_slip', name: '送货单-昕兰仓.png', type: 'image', src: SAMPLE_SLIP_IMG },
+      ],
+      revisions: [
+        { version: 2, actor: '王总（管理员）', at: '2026-12-17 09:40', summary: '运营修改', diffs: [{ field: 'WM0026 箱数', old: '120', new: '150' }] },
+        { version: 1, actor: '王总（管理员）', at: '2026-12-16 15:10', summary: '下发仓库', diffs: [] },
+      ]
+    },
+    {
+      id: 'o4', ticket_no: 'DD-20261216-005', stage: 'warehouse', warehouse_code: 'xinlan',
+      country: '越南', carrier: '越通达', clearance: '正报', channel: '陆运', cargo: '敏货',
+      overseas_warehouse: 'VN-胡志明一仓', address: '广西凭祥综合保税区通关中心3号平台 越通达正报仓',
+      plan_date: '2026-12-18', urgency: '正常', contract_no: 'HT-2026-VN031', logistics_no: 'YTD2026121605',
+      hold_status: 'abnormal', hold_reason: '海关查验 · 暂不发',
+      head_mark_text: 'VN-ZB-121605', overseas_mark_text: 'VN-SGN-118', product_label_note: '', extra_mark_note: '',
+      plate_no: '', pallets: null, purchase_inbound_no: '', actual_ship_date: null,
+      outbound_reg_status: 'pending', outbound_reg_no: '',
+      current_version: 2, warehouse_ack_version: 2, synced: false,
+      items: [
+        { id: 'i6', productId: 'p4', iceCode: 'WM0039', name: '气感防晒乳 50g', boxes: 90, pack: 60, actual_override: null, cw: 8.4, cv: 0.032, note: '' },
+      ],
+      attachments: [],
+      revisions: [
+        { version: 2, actor: '王总（管理员）', at: '2026-12-17 10:12', summary: '标记异常暂停：海关查验 · 暂不发', diffs: [{ field: '放行状态', old: '正常可发', new: '异常暂停（海关查验 · 暂不发）' }] },
+        { version: 1, actor: '王总（管理员）', at: '2026-12-16 16:00', summary: '下发仓库', diffs: [] },
+      ]
+    },
+    {
+      id: 'o5', ticket_no: 'DD-20261214-001', stage: 'archived', warehouse_code: 'xinlan',
+      country: '菲律宾', carrier: '喜运达物流', clearance: '双清', channel: '海运', cargo: '普货',
+      overseas_warehouse: 'PH-新创启辰自建仓', address: '广东省广州市白云区太和镇大源北路168号 喜运达双清集货仓',
+      plan_date: '2026-12-14', urgency: '正常', contract_no: '', logistics_no: 'XYD77391022',
+      hold_status: 'normal', hold_reason: '',
+      head_mark_text: 'PHS-BTQFW-1214', overseas_mark_text: 'BLJ-66584', product_label_note: '', extra_mark_note: '',
+      plate_no: '粤A·5512H', pallets: 3, purchase_inbound_no: 'POKNZX028991', actual_ship_date: '2026-12-15',
+      outbound_reg_status: 'pending', outbound_reg_no: '',
+      current_version: 1, warehouse_ack_version: 1, synced: true,
+      items: [
+        { id: 'i7', productId: 'p1', iceCode: 'WM0026', name: 'ICE LERSKIN 双色泥膜 100g', boxes: 100, pack: 48, actual_override: 4800, cw: 14.5, cv: 0.045, note: '' },
+      ],
+      attachments: [
+        { id: 'a4', kind: 'delivery_slip', name: '送货单1215.png', type: 'image', src: SAMPLE_SLIP_IMG },
+      ],
+      revisions: [
+        { version: 1, actor: '广州昕兰仓', at: '2026-12-15 17:30', summary: '确认出库并同步物流在途', diffs: [] },
+      ]
+    },
+    {
+      id: 'o6', ticket_no: 'DD-20261212-009', stage: 'archived', warehouse_code: 'xinlan',
+      country: '菲律宾', carrier: '喜运达物流', clearance: '正报', channel: '海运', cargo: '普货',
+      overseas_warehouse: 'PH-新创启辰自建仓', address: '广东省广州市黄埔区南岗街道横沙路8号物流园内22-25号门 喜运达',
+      plan_date: '2026-12-12', urgency: '正常', contract_no: 'HT-2026-PH071', logistics_no: 'XYD66102009',
+      hold_status: 'normal', hold_reason: '',
+      head_mark_text: 'PHS-BTQFW-1212', overseas_mark_text: 'BLJ-66584', product_label_note: '', extra_mark_note: '',
+      plate_no: '粤A·3201M', pallets: 2, purchase_inbound_no: 'POKNZX028501', actual_ship_date: '2026-12-13',
+      outbound_reg_status: 'done', outbound_reg_no: 'CK-20261216-0192',
+      current_version: 2, warehouse_ack_version: 1, synced: true,
+      items: [
+        { id: 'i8', productId: 'p2', iceCode: 'LS101274', name: '乙醇酸爽肤水 200ml（普通版）', boxes: 80, pack: 36, actual_override: 2880, cw: 10.2, cv: 0.038, note: '' },
+      ],
+      attachments: [
+        { id: 'a5', kind: 'outbound_doc', name: 'ERP出库回执.png', type: 'image', src: SAMPLE_OUTBOUND_IMG },
+      ],
+      revisions: [
+        { version: 2, actor: '小红（出库专员）', at: '2026-12-16 16:42', summary: '登记出库资料', diffs: [{ field: '出库状态', old: '未出库', new: '已出库' }, { field: '出库单号', old: '未提供', new: 'CK-20261216-0192' }] },
+        { version: 1, actor: '广州昕兰仓', at: '2026-12-13 18:00', summary: '确认出库并同步物流在途', diffs: [] },
+      ]
+    },
+  ],
+  purchaseOrders: [
+    {
+      id: 'po1', orderNo: 'PO-20261217-01', createdDate: '2026-12-17', batchNo: 'LOT:171226E1\nEXP:16/12/2029',
+      assignee: '明清', productId: 'p5', qty: 3000, receivedQty: 0, unitPrice: 13.00,
+      expectedDate: null, expectedDateLocked: false, progressNote: '',
+      status: 'wait_buyer', invoiceStatus: 'pending', closedManually: false, remark: '泰文新版首批，请明清先编正式货号并确认工厂交期',
+      receipts: [], logs: []
+    },
+    {
+      id: 'po2', orderNo: 'PO-20261205-03', createdDate: '2026-12-05', batchNo: 'LOT:051226E2',
+      assignee: '明清', productId: 'p1', qty: 5000, receivedQty: 2000, unitPrice: 11.50,
+      expectedDate: '2026-12-15', expectedDateLocked: true, progressNote: '第一批2000已入仓，剩余3000包材晚2天预计12-19补齐',
+      status: 'producing', invoiceStatus: 'need_invoice', closedManually: false, remark: '菲律宾大促补货',
+      receipts: [
+        { id: 'rc1', qty: 2000, at: '2026-12-16 11:20', actor: '明清', note: '首批到货入广州昕兰仓', img: SAMPLE_PO_SLIP_IMG, fileName: '美妆厂送货回单-首批.png' }
+      ],
+      logs: [
+        { at: '2026-12-16 11:20', actor: '明清', text: '登记入库 +2,000 件（累计 2,000 / 5,000）' },
+        { at: '2026-12-06 10:05', actor: '明清', text: '确认接单并锁定预计交期：2026-12-15' },
+      ]
+    },
+    {
+      id: 'po3', orderNo: 'PO-20261211-02', createdDate: '2026-12-11', batchNo: 'LOT:111226E1',
+      assignee: '明清', productId: 'p3', qty: 2400, receivedQty: 0, unitPrice: 9.20,
+      expectedDate: '2026-12-19', expectedDateLocked: true, progressNote: '工厂灌装完成，明天贴泰文标',
+      status: 'producing', invoiceStatus: 'pending', closedManually: false, remark: '',
+      receipts: [],
+      logs: [
+        { at: '2026-12-12 09:30', actor: '明清', text: '确认接单并锁定预计交期：2026-12-19' },
+      ]
+    },
+    {
+      id: 'po4', orderNo: 'PO-20261128-08', createdDate: '2026-11-28', batchNo: 'LOT:281126E1',
+      assignee: '大鹏', productId: 'p2', qty: 3600, receivedQty: 3600, unitPrice: 8.80,
+      expectedDate: '2026-12-10', expectedDateLocked: true, progressNote: '',
+      status: 'done', invoiceStatus: 'invoiced', closedManually: false, remark: '',
+      receipts: [
+        { id: 'rc2', qty: 3600, at: '2026-12-09 16:15', actor: '大鹏', note: '全量到齐', img: SAMPLE_PO_SLIP_IMG, fileName: '科妍厂入库单.png' }
+      ],
+      logs: [
+        { at: '2026-12-09 16:15', actor: '大鹏', text: '登记入库 +3,600 件（已全部入库）' },
+      ]
+    },
+  ],
+};
+
+// Label print settings remembered in localStorage
+const LABEL_PREF_KEY = 'iceos_v2_demo_label_pref';
+function getLabelPref() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LABEL_PREF_KEY) || '{}');
+    return { w: saved.w || 100, h: saved.h || 100, font: saved.font || 28, border: saved.border ?? true };
+  } catch { return { w: 100, h: 100, font: 28, border: true }; }
+}
+function saveLabelPref(pref) {
+  try { localStorage.setItem(LABEL_PREF_KEY, JSON.stringify(pref)); } catch {}
+}
+
+// Helpers
+const TODAY = '2026-12-17';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const fmtNum = (n, d = 2) => n == null ? '未提供' : Number(n).toLocaleString('zh-CN', { maximumFractionDigits: d });
+const orderBoxes = (o) => o.items.reduce((s, i) => s + (Number(i.boxes) || 0), 0);
+const orderWeight = (o) => o.items.some(i => i.cw == null) ? '未提供' : fmtNum(o.items.reduce((s, i) => s + i.cw * i.boxes, 0), 2) + ' kg';
+const orderVolume = (o) => o.items.some(i => i.cv == null) ? '未提供' : fmtNum(o.items.reduce((s, i) => s + i.cv * i.boxes, 0), 3) + ' m³';
+const findProd = (id) => state.catalog.find(p => p.id === id);
+const findOverseasMark = (country, wh) => state.overseasMarks.find(m => m.country === country && m.warehouse === wh)?.mark || '';
+
+function poDeadline(po) {
+  if (po.status === 'done' || po.closedManually || po.receivedQty >= po.qty || !po.expectedDate) return null;
+  const diff = (new Date(po.expectedDate) - new Date(TODAY)) / 86400000;
+  if (diff < 0) return 'overdue';
+  if (diff <= 3) return 'due_soon';
+  return null;
+}
+
+function toast(msg, tone = 'ok') {
+  const stack = $('#toastStack');
+  const el = document.createElement('div');
+  el.className = 'toast ' + tone;
+  el.innerHTML = `<span>${tone === 'ok' ? '✓' : '⚠'}</span><span>${esc(msg)}</span>`;
+  stack.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+// ========== Shell Rendering ==========
+function renderNav() {
+  const r = ROLES[state.role];
+  $('#userAvatar').textContent = r.avatar;
+  $('#userName').textContent = r.name;
+  $('#userMeta').textContent = r.meta;
+  if (!r.menus.includes(state.module)) state.module = r.menus[0];
+
+  const whAbnormal = state.orders.filter(o => o.stage === 'warehouse' && o.hold_status === 'abnormal').length;
+  const poOverdue = state.purchaseOrders.filter(po => poDeadline(po) === 'overdue').length;
+  const items = [
+    { key: 'overview', label: '经营总览', dim: true },
+    { key: 'catalog', label: 'ICE 商品库', dim: true },
+    { key: 'inventory', label: '商品库存', dim: true },
+    { divider: true },
+    r.menus.includes('procurement') && { key: 'procurement', label: '采购下单', badge: poOverdue ? { cls: 'danger', text: poOverdue + ' 超期' } : null },
+    r.menus.includes('dispatch') && { key: 'dispatch', label: '国内发货', badge: whAbnormal ? { cls: 'warn', text: whAbnormal + ' 异常' } : null },
+    { divider: true },
+    { key: 'transit', label: '物流在途', dim: true },
+    { key: 'access', label: '权限设置', dim: true },
+  ].filter(Boolean);
+
+  $('#sideNav').innerHTML = items.map(it => it.divider ? '<div class="nav-divider"></div>' : `
+    <button class="nav-item ${state.module === it.key ? 'active' : ''} ${it.dim ? 'dim' : ''}" data-nav="${it.key}">
+      <span>${it.label}</span>
+      ${it.badge ? `<span class="nav-badge ${it.badge.cls}">${it.badge.text}</span>` : ''}
+    </button>
+  `).join('');
+
+  $('#sideNav').querySelectorAll('[data-nav]').forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.nav;
+      if (k === 'dispatch' || k === 'procurement') { state.module = k; render(); }
+      else toast('此为已有模块，本原型聚焦「国内发货」与「采购下单」v2 升级', 'warn');
+    };
+  });
+}
+
+// ========== Domestic Dispatch View ==========
+function renderDispatch() {
+  const r = ROLES[state.role];
+  $('#pageTitle').textContent = '国内发货';
+  const tabs = [
+    r.canManage && { key: 'new', label: '下单' },
+    (r.canManage || r.canWarehouseWork) && { key: 'pending', label: '待安排', count: state.orders.filter(o => o.stage === 'pending').length },
+    { key: 'warehouse', label: '仓库处理中', count: state.orders.filter(o => o.stage === 'warehouse').length },
+    { key: 'archived', label: '历史订单', count: state.orders.filter(o => o.stage === 'archived').length },
+    r.canManage && { key: 'routes', label: '货代与路线' },
+  ].filter(Boolean);
+
+  if (!tabs.some(t => t.key === state.dispatchTab)) state.dispatchTab = tabs[0].key;
+
+  const html = `
+    <div class="page-tools">
+      <div class="seg-tabs">
+        ${tabs.map(t => `<button class="seg-tab ${state.dispatchTab === t.key ? 'active' : ''}" data-dtab="${t.key}">
+          ${t.label}${t.count != null ? `<span class="seg-count">${t.count}</span>` : ''}
+        </button>`).join('')}
+      </div>
+      ${state.dispatchTab !== 'new' ? `<div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="dispatchSearch" value="${esc(state.dispatchQuery)}"
+          placeholder="${state.dispatchTab === 'routes' ? '搜索国家、揽收商、渠道或地址' : '搜索票号、合同号、物流单号、揽收商或商品货号'}" />
+      </div>` : ''}
+    </div>
+    <div id="dispatchBody"></div>
+  `;
+  $('#mainView').innerHTML = html;
+
+  $('#mainView').querySelectorAll('[data-dtab]').forEach(b => {
+    b.onclick = () => { state.dispatchTab = b.dataset.dtab; renderDispatch(); };
+  });
+  const searchEl = $('#dispatchSearch');
+  if (searchEl) searchEl.oninput = (e) => { state.dispatchQuery = e.target.value; renderDispatchBody(); };
+  renderDispatchBody();
+}
+
+function matchesOrder(o, q) {
+  if (!q) return true;
+  const t = q.trim().toLowerCase();
+  return [o.ticket_no, o.country, o.contract_no, o.logistics_no, o.carrier, o.outbound_reg_no,
+    ...o.items.flatMap(i => [i.iceCode, i.name])].some(v => v && v.toLowerCase().includes(t));
+}
+
+function renderDispatchBody() {
+  const body = $('#dispatchBody');
+  const tab = state.dispatchTab;
+  if (tab === 'new') { renderNewDispatchForm(body); return; }
+  if (tab === 'routes') { renderRoutesTab(body); return; }
+
+  const r = ROLES[state.role];
+  const stageOrders = state.orders.filter(o => o.stage === tab && matchesOrder(o, state.dispatchQuery));
+  let list = stageOrders;
+  let pillsHtml = '';
+
+  if (tab === 'pending') {
+    const urgCnt = stageOrders.filter(o => o.urgency === '加急').length;
+    pillsHtml = `<div class="filter-pills">
+      <button class="pill ${!state.pendingUrgentOnly ? 'active' : ''}" data-pf="all">全部 (${stageOrders.length})</button>
+      <button class="pill danger-pill ${state.pendingUrgentOnly ? 'active' : ''}" data-pf="urgent">🔥 仅看加急 (${urgCnt})</button>
+      ${!r.canManage ? '<span class="tag indigo" style="margin-left:auto">仓库只读预告：提前掌握后续待发货量</span>' : ''}
+    </div>`;
+    if (state.pendingUrgentOnly) list = stageOrders.filter(o => o.urgency === '加急');
+  } else if (tab === 'warehouse') {
+    const normCnt = stageOrders.filter(o => o.hold_status === 'normal').length;
+    const abnCnt = stageOrders.filter(o => o.hold_status === 'abnormal').length;
+    const urgCnt = stageOrders.filter(o => o.urgency === '加急').length;
+    pillsHtml = `<div class="filter-pills">
+      <button class="pill ${state.whFilter === 'all' ? 'active' : ''}" data-wf="all">全部 (${stageOrders.length})</button>
+      <button class="pill ok-pill ${state.whFilter === 'normal' ? 'active' : ''}" data-wf="normal">✓ 正常可发 (${normCnt})</button>
+      <button class="pill warn-pill ${state.whFilter === 'abnormal' ? 'active' : ''}" data-wf="abnormal">⚠ 异常暂停 (${abnCnt})</button>
+      <button class="pill danger-pill ${state.whFilter === 'urgent' ? 'active' : ''}" data-wf="urgent">🔥 加急 (${urgCnt})</button>
+    </div>`;
+    if (state.whFilter === 'normal') list = stageOrders.filter(o => o.hold_status === 'normal');
+    if (state.whFilter === 'abnormal') list = stageOrders.filter(o => o.hold_status === 'abnormal');
+    if (state.whFilter === 'urgent') list = stageOrders.filter(o => o.urgency === '加急');
+  } else if (tab === 'archived') {
+    const pendOut = stageOrders.filter(o => o.outbound_reg_status !== 'done').length;
+    const doneOut = stageOrders.filter(o => o.outbound_reg_status === 'done').length;
+    pillsHtml = `<div class="filter-pills">
+      <button class="pill ${state.archFilter === 'all' ? 'active' : ''}" data-af="all">全部 (${stageOrders.length})</button>
+      <button class="pill warn-pill ${state.archFilter === 'pending' ? 'active' : ''}" data-af="pending">未出库登记 (${pendOut})</button>
+      <button class="pill ok-pill ${state.archFilter === 'done' ? 'active' : ''}" data-af="done">已出库登记 (${doneOut})</button>
+    </div>`;
+    if (state.archFilter === 'pending') list = stageOrders.filter(o => o.outbound_reg_status !== 'done');
+    if (state.archFilter === 'done') list = stageOrders.filter(o => o.outbound_reg_status === 'done');
+  }
+
+  const firstCol = tab === 'archived' ? '出库状态' : tab === 'warehouse' ? '放行状态' : '标记';
+
+  body.innerHTML = `
+    ${pillsHtml}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>${firstCol}</th>
+            <th>票号</th>
+            <th>国家</th>
+            <th>合同号</th>
+            <th>物流单号</th>
+            <th>揽收商</th>
+            <th>箱数</th>
+            <th>总重</th>
+            <th>总方数</th>
+            <th>${tab === 'archived' ? '实际出库' : '计划出库'}</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list.length ? list.map(o => {
+            const isUrg = o.urgency === '加急' && tab !== 'archived';
+            const isAbn = o.hold_status === 'abnormal' && tab === 'warehouse';
+            const hasUnack = r.canWarehouseWork && !r.canManage && tab === 'warehouse' && o.current_version !== o.warehouse_ack_version;
+            const rowCls = isAbn ? 'row-abnormal' : isUrg ? 'row-urgent' : '';
+
+            let statusCell = '';
+            if (tab === 'archived') {
+              statusCell = o.outbound_reg_status === 'done'
+                ? `<div class="cell-stack"><span class="tag ok">✓ 已出库</span>${o.outbound_reg_no ? `<span class="muted mono">${esc(o.outbound_reg_no)}</span>` : ''}</div>`
+                : `<span class="tag warn">待出库登记</span>`;
+            } else if (tab === 'warehouse') {
+              statusCell = `<div class="cell-stack">
+                ${isAbn ? `<span class="tag warn">⚠ 异常暂停</span><span style="font-size:11.5px;color:#9a5800;font-weight:600">${esc(o.hold_reason || '暂不发')}</span>`
+                        : `<span class="tag ok">✓ 正常可发</span>`}
+                ${isUrg ? `<span class="tag danger-solid">🔥 加急</span>` : ''}
+              </div>`;
+            } else {
+              statusCell = `<div class="cell-inline">${isUrg ? `<span class="tag danger-solid">🔥 加急</span>` : `<span class="tag gray">正常</span>`}</div>`;
+            }
+
+            return `<tr class="${rowCls}">
+              <td>${statusCell}</td>
+              <td>
+                <div class="cell-stack">
+                  <div class="cell-inline">
+                    <strong class="mono">${esc(o.ticket_no)}</strong>
+                    <span class="tag gray">${esc(o.clearance)}</span>
+                    ${hasUnack ? `<span class="tag danger">运营改单 v${o.current_version}</span>` : ''}
+                  </div>
+                </div>
+              </td>
+              <td>${esc(o.country)}</td>
+              <td class="mono">${o.contract_no ? esc(o.contract_no) : '<span class="muted">未填</span>'}</td>
+              <td class="mono">${o.logistics_no ? esc(o.logistics_no) : '<span class="muted">未填</span>'}</td>
+              <td>${esc(o.carrier)}</td>
+              <td class="num"><strong>${orderBoxes(o)}</strong> 箱</td>
+              <td class="num">${orderWeight(o)}</td>
+              <td class="num">${orderVolume(o)}</td>
+              <td class="mono">${esc(tab === 'archived' ? (o.actual_ship_date || '未提供') : o.plan_date)}</td>
+              <td>
+                <div class="cell-inline">
+                  <button class="btn sm" data-open-order="${o.id}">详情</button>
+                  ${tab === 'warehouse' && r.canManage ? `<button class="btn xs ${isAbn ? 'ok' : 'warn'}" data-quick-hold="${o.id}">${isAbn ? '恢复正常' : '标记异常'}</button>` : ''}
+                </div>
+              </td>
+            </tr>`;
+          }).join('') : `<tr><td colspan="11" style="text-align:center;padding:34px;color:var(--ice-muted)">当前筛选下暂无发货单</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  body.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { state.pendingUrgentOnly = b.dataset.pf === 'urgent'; renderDispatchBody(); });
+  body.querySelectorAll('[data-wf]').forEach(b => b.onclick = () => { state.whFilter = b.dataset.wf; renderDispatchBody(); });
+  body.querySelectorAll('[data-af]').forEach(b => b.onclick = () => { state.archFilter = b.dataset.af; renderDispatchBody(); });
+  body.querySelectorAll('[data-open-order]').forEach(b => b.onclick = () => openOrderModal(b.dataset.openOrder));
+  body.querySelectorAll('[data-quick-hold]').forEach(b => b.onclick = () => openHoldModal(b.dataset.quickHold));
+}
+
+function renderNewDispatchForm(body) {
+  const d = state.newOrderDraft;
+  const countries = [...new Set(state.routes.map(r => r.country))];
+  const whs = state.overseasMarks.filter(m => m.country === d.country).map(m => m.warehouse);
+  const autoMark = findOverseasMark(d.country, d.overseas_warehouse);
+
+  body.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h2>新建国内发货单</h2>
+        <span class="muted">提交后留在当前页继续下一单，不再自动跳转或弹窗</span>
+      </div>
+      <div class="grid-4" style="margin-bottom:12px">
+        <label class="field"><span class="req">国家</span>
+          <select id="nd_country">${countries.map(c => `<option ${c===d.country?'selected':''}>${c}</option>`).join('')}</select>
+        </label>
+        <label class="field"><span class="req">揽收商</span>
+          <input id="nd_carrier" type="text" value="${esc(d.carrier)}" />
+        </label>
+        <label class="field"><span class="req">报关方式</span>
+          <select id="nd_clearance"><option ${d.clearance==='正报'?'selected':''}>正报</option><option ${d.clearance==='双清'?'selected':''}>双清</option></select>
+        </label>
+        <label class="field"><span class="req">渠道</span>
+          <select id="nd_channel"><option ${d.channel==='海运'?'selected':''}>海运</option><option ${d.channel==='陆运'?'selected':''}>陆运</option><option ${d.channel==='空运'?'selected':''}>空运</option></select>
+        </label>
+        <label class="field"><span class="req">计划出库</span>
+          <input id="nd_plan" type="date" value="${esc(d.plan_date)}" />
+        </label>
+        <label class="field"><span class="req">紧急程度</span>
+          <select id="nd_urgency"><option ${d.urgency==='正常'?'selected':''}>正常</option><option ${d.urgency==='加急'?'selected':''}>加急</option><option ${d.urgency==='可延后'?'selected':''}>可延后</option></select>
+        </label>
+        <label class="field"><span>海外仓（自动带出固定箱唛）</span>
+          <select id="nd_wh"><option value="">请选择</option>${whs.map(w => `<option ${w===d.overseas_warehouse?'selected':''}>${w}</option>`).join('')}</select>
+        </label>
+      </div>
+      ${autoMark ? `<div class="banner indigo" style="margin-bottom:0">
+        <span>已匹配海外仓固定箱唛：<strong class="mono">${esc(autoMark)}</strong>（提交进「待安排」后自动带入）</span>
+        <span class="muted">可在「货代与路线」修改</span>
+      </div>` : ''}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>发货商品明细</h3>
+        <button class="btn sm" id="nd_addProd">＋ 添加演示商品</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>商品</th><th style="width:110px">箱数</th><th style="width:110px">每箱件数</th><th>下单件数</th><th>总重</th><th>总方数</th><th>备注</th><th style="width:70px">操作</th></tr></thead>
+          <tbody>
+            ${d.items.map((it, idx) => `<tr>
+              <td><strong>${esc(it.name)}</strong><div class="muted mono">${esc(it.iceCode || '待编货号')}</div></td>
+              <td><input type="number" min="1" value="${it.boxes}" data-nd-boxes="${idx}" /></td>
+              <td><input type="number" min="1" value="${it.pack}" data-nd-pack="${idx}" /></td>
+              <td class="num"><strong>${fmtNum(it.boxes * it.pack, 0)}</strong></td>
+              <td class="num">${fmtNum(it.cw * it.boxes, 2)} kg</td>
+              <td class="num">${fmtNum(it.cv * it.boxes, 3)} m³</td>
+              <td><input type="text" value="${esc(it.note)}" data-nd-note="${idx}" placeholder="可选" /></td>
+              <td><button class="btn xs danger" data-nd-del="${idx}">移除</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;flex-wrap:wrap;gap:10px">
+        <strong>合计 ${d.items.length} 款 · ${d.items.reduce((s,i)=>s+i.boxes,0)} 箱 · ${orderWeight({items:d.items})} · ${orderVolume({items:d.items})}</strong>
+        <button class="btn primary" id="nd_submit">提交订单</button>
+      </div>
+    </div>
+  `;
+
+  $('#nd_country').onchange = (e) => {
+    d.country = e.target.value;
+    const matchRoute = state.routes.find(r => r.country === d.country);
+    if (matchRoute) { d.carrier = matchRoute.carrier; d.clearance = matchRoute.clearance; d.channel = matchRoute.channel; d.overseas_warehouse = matchRoute.overseas_warehouse; }
+    renderNewDispatchForm(body);
+  };
+  $('#nd_wh').onchange = (e) => { d.overseas_warehouse = e.target.value; renderNewDispatchForm(body); };
+  $('#nd_addProd').onclick = () => {
+    const next = state.catalog.find(p => !d.items.some(i => i.productId === p.id)) || state.catalog[0];
+    d.items.push({ id: 'nl-' + Date.now(), productId: next.id, iceCode: next.iceCode, name: next.name, boxes: 20, pack: next.pack, cw: next.cw, cv: next.cv, note: '' });
+    renderNewDispatchForm(body);
+  };
+  body.querySelectorAll('[data-nd-boxes]').forEach(inp => inp.onchange = () => { d.items[inp.dataset.ndBoxes].boxes = Math.max(1, Number(inp.value)||1); renderNewDispatchForm(body); });
+  body.querySelectorAll('[data-nd-pack]').forEach(inp => inp.onchange = () => { d.items[inp.dataset.ndPack].pack = Math.max(1, Number(inp.value)||1); renderNewDispatchForm(body); });
+  body.querySelectorAll('[data-nd-note]').forEach(inp => inp.oninput = () => { d.items[inp.dataset.ndNote].note = inp.value; });
+  body.querySelectorAll('[data-nd-del]').forEach(btn => btn.onclick = () => { d.items.splice(Number(btn.dataset.ndDel), 1); renderNewDispatchForm(body); });
+
+  $('#nd_submit').onclick = () => {
+    if (!d.items.length) { toast('请至少选择一款商品', 'warn'); return; }
+    const no = 'DD-20261217-00' + (state.orders.length + 1);
+    const matched = state.routes.find(r => r.country === d.country && r.clearance === $('#nd_clearance').value) || state.routes[0];
+    const mark = findOverseasMark(d.country, $('#nd_wh').value);
+    state.orders.unshift({
+      id: 'o-' + Date.now(), ticket_no: no, stage: 'pending', warehouse_code: 'xinlan',
+      country: d.country, carrier: $('#nd_carrier').value.trim() || '喜运达物流',
+      clearance: $('#nd_clearance').value, channel: $('#nd_channel').value, cargo: '普货',
+      overseas_warehouse: $('#nd_wh').value, address: matched.address,
+      plan_date: $('#nd_plan').value || TODAY, urgency: $('#nd_urgency').value,
+      contract_no: '', logistics_no: '',
+      hold_status: 'normal', hold_reason: '',
+      head_mark_text: '', overseas_mark_text: mark, product_label_note: '', extra_mark_note: '',
+      plate_no: '', pallets: null, purchase_inbound_no: '', actual_ship_date: null,
+      outbound_reg_status: 'pending', outbound_reg_no: '',
+      current_version: 1, warehouse_ack_version: null, synced: false,
+      items: d.items.map(i => ({ ...i, actual_override: null })),
+      attachments: [], revisions: []
+    });
+    d.contract_no = '';
+    d.items = [];
+    toast(`已提交发货单 ${no}${mark ? '（已自动带出海外仓箱唛 ' + mark + '）' : ''}，可继续下单`);
+    renderDispatch();
+  };
+}
+
+// ========== Order Detail Modal (Unified Save + Marks + Outbound Clerk + Admin History Edit/Delete) ==========
+function openOrderModal(orderId) {
+  const o = state.orders.find(x => x.id === orderId);
+  if (!o) return;
+  const r = ROLES[state.role];
+  const isPending = o.stage === 'pending';
+  const isWh = o.stage === 'warehouse';
+  const isArch = o.stage === 'archived';
+  const canEditOrder = (r.canManage && !isArch) || (r.isAdmin && isArch);
+  const canEditWh = ((r.canWarehouseWork || r.canConfirmOutbound) && isWh) || (r.isAdmin && isArch);
+  const canEditOutbound = (r.canOutboundRegister && (isWh || isArch)) || (r.isAdmin && isArch);
+  const hasAnySave = canEditOrder || canEditWh || canEditOutbound;
+  const showUnack = r.canWarehouseWork && !r.canManage && isWh && o.current_version !== o.warehouse_ack_version;
+
+  const markDefs = [
+    { kind: 'head_mark', field: 'head_mark_text', label: '头程箱唛' },
+    { kind: 'overseas_mark', field: 'overseas_mark_text', label: '海外仓箱唛' },
+    { kind: 'product_label', field: 'product_label_note', label: '产品标签' },
+    { kind: 'extra_mark', field: 'extra_mark_note', label: '额外箱唛' },
+  ];
+
+  const renderAtts = (kind, editable, imgOnly = false) => {
+    const files = o.attachments.filter(a => a.kind === kind);
+    return `
+      <div class="att-list">
+        ${files.length ? files.map(f => f.type === 'image' ? `
+          <div class="img-thumb" title="点击放大查看：${esc(f.name)}">
+            <img src="${f.src}" alt="${esc(f.name)}" />
+            <button type="button" class="img-eye" data-view-img="${f.id}" aria-label="放大查看">
+              <span class="eye-circle">👁</span>
+            </button>
+            ${editable ? `<button type="button" class="img-del" data-del-att="${f.id}" title="删除">×</button>` : ''}
+          </div>
+        ` : `
+          <span class="pdf-chip">
+            <button type="button" style="border:0;background:transparent;padding:0;color:inherit;font-weight:700" data-view-pdf="${f.id}">📎 ${esc(f.name)}</button>
+            ${editable ? `<button type="button" style="border:0;background:transparent;padding:0 2px;color:#c42828;font-weight:700" data-del-att="${f.id}" title="删除">×</button>` : ''}
+          </span>
+        `).join('') : '<span class="muted">暂无附件</span>'}
+      </div>
+      ${editable ? `<div class="paste-zone" tabindex="0" data-paste-kind="${kind}">
+        <span>${imgOnly ? '点击此处 Ctrl+V 粘贴图片，或上传示例图' : '点击此处 Ctrl+V 粘贴图片/PDF，或上传'}</span>
+        <div class="cell-inline">
+          <button type="button" class="btn xs" data-sim-img="${kind}">＋ 粘贴示例图</button>
+          ${!imgOnly ? `<button type="button" class="btn xs" data-sim-pdf="${kind}">＋ 上传箱唛PDF</button>` : ''}
+        </div>
+      </div>` : ''}
+    `;
+  };
+
+  $('#modalRoot').innerHTML = `
+    <div class="backdrop" id="orderBackdrop">
+      <div class="modal">
+        <div class="modal-head">
+          <h3>
+            发货单详情 · <span class="mono">${esc(o.ticket_no)}</span>
+            <span class="tag indigo">${isPending ? '待安排' : isWh ? '仓库处理中' : '历史订单'} · v${o.current_version}</span>
+            ${o.urgency === '加急' ? '<span class="tag danger-solid">🔥 加急</span>' : ''}
+            ${isWh && o.hold_status === 'abnormal' ? `<span class="tag warn">⚠ 异常暂停：${esc(o.hold_reason)}</span>` : ''}
+            ${isArch ? (o.outbound_reg_status === 'done' ? '<span class="tag ok">✓ 已出库</span>' : '<span class="tag warn">未出库</span>') : ''}
+          </h3>
+          <div class="cell-inline">
+            <button class="btn sm" id="btnShowRevs">历史版本 (${o.revisions.length})</button>
+            ${isWh && r.canManage ? `<button class="btn sm ${o.hold_status==='abnormal'?'ok':'warn'}" id="btnToggleHoldIn">${o.hold_status==='abnormal'?'恢复正常可发':'标记异常暂停'}</button>` : ''}
+            ${r.isAdmin ? `<button class="btn sm danger" id="btnDeleteOrder">删除订单</button>` : ''}
+            <button class="btn sm" id="btnCloseOrder">关闭</button>
+          </div>
+        </div>
+
+        <div class="modal-body">
+          ${showUnack ? `<div class="banner warn">
+            <div><strong>⚠ 运营已修改此票（v${o.current_version}）</strong>：${o.revisions[0]?.diffs.map(d => `${d.field}: ${d.old} → ${d.new}`).join('；') || '请核对最新内容'}</div>
+            <button class="btn sm warn" id="btnAck">已知悉本次修改</button>
+          </div>` : ''}
+          ${isWh && o.hold_status === 'abnormal' ? `<div class="banner danger">
+            <div><strong>🚫 异常暂停（${esc(o.hold_reason || '海关查验')}）</strong>：本单暂停装车出库，待运营恢复「正常可发」后再操作出库。</div>
+          </div>` : ''}
+          ${isPending && !r.canManage ? `<div class="banner indigo">
+            <span>仓库只读预告：此单仍在「待安排」，你可以提前查看货量与箱唛，待运营下发后再处理出库。</span>
+          </div>` : ''}
+
+          <div class="card">
+            <div class="card-head"><h3>路线与基础信息</h3></div>
+            <div class="grid-4">
+              <label class="field"><span>国家</span><input id="ed_country" type="text" value="${esc(o.country)}" ${canEditOrder?'':'readonly'} /></label>
+              <label class="field"><span>揽收商</span><input id="ed_carrier" type="text" value="${esc(o.carrier)}" ${canEditOrder?'':'readonly'} /></label>
+              <label class="field"><span>报关方式</span>
+                <select id="ed_clearance" ${canEditOrder?'':'disabled'}>
+                  <option ${o.clearance==='双清'?'selected':''}>双清</option>
+                  <option ${o.clearance==='正报'?'selected':''}>正报</option>
+                </select>
+              </label>
+              <label class="field"><span>渠道</span><input id="ed_channel" type="text" value="${esc(o.channel)}" ${canEditOrder?'':'readonly'} /></label>
+              <label class="field"><span>合同号（正报填 / 双清可回补）</span><input id="ed_contract" type="text" value="${esc(o.contract_no)}" placeholder="非必填" ${canEditOrder?'':'readonly'} /></label>
+              <label class="field"><span>物流单号（可提前填）</span><input id="ed_logistics" type="text" value="${esc(o.logistics_no)}" placeholder="提前知道可先填" ${(canEditOrder||canEditWh)?'':'readonly'} /></label>
+              <label class="field"><span>计划出库</span><input id="ed_plan" type="date" value="${esc(o.plan_date)}" ${canEditOrder?'':'readonly'} /></label>
+              <label class="field"><span>紧急程度</span>
+                <select id="ed_urgency" ${canEditOrder?'':'disabled'}>
+                  <option ${o.urgency==='正常'?'selected':''}>正常</option>
+                  <option ${o.urgency==='加急'?'selected':''}>加急</option>
+                  <option ${o.urgency==='可延后'?'selected':''}>可延后</option>
+                </select>
+              </label>
+              <label class="field"><span>海外仓（切换自动带出固定箱唛）</span>
+                <select id="ed_wh" ${canEditOrder?'':'disabled'}>
+                  <option value="">未配置</option>
+                  ${state.overseasMarks.map(m => `<option value="${esc(m.warehouse)}" ${o.overseas_warehouse===m.warehouse?'selected':''}>${esc(m.country)} · ${esc(m.warehouse)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field" style="grid-column:span 3"><span>入仓地址</span>
+                <textarea id="ed_address" rows="2" ${canEditOrder?'':'readonly'}>${esc(o.address)}</textarea>
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>箱唛与标签（支持文字直接打印标签 + PDF 小窗预览 + 图片小眼睛放大）</h3>
+            </div>
+            <div class="mark-grid">
+              ${markDefs.map(m => `<div class="mark-box">
+                <div class="mark-head">
+                  <strong>${m.label}</strong>
+                  <button type="button" class="btn xs primary" data-print-text="${m.field}" data-print-label="${m.label}">🖨 预览 / 打印文字标签</button>
+                </div>
+                <textarea id="ed_${m.field}" rows="2" placeholder="可输入文字箱唛（如 BLJ-66584），仓库可直接调尺寸打印" ${canEditOrder?'':'readonly'}>${esc(o[m.field])}</textarea>
+                ${renderAtts(m.kind, canEditOrder, false)}
+              </div>`).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>商品明细（详情内保留完整核对）</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>商品</th><th style="width:90px">箱数</th><th style="width:90px">每箱件数</th><th>下单件数</th>${!isPending?'<th style="width:100px">实发件数</th><th>差异</th>':''}<th>总重</th><th>总方数</th><th>备注</th></tr></thead>
+                <tbody>
+                  ${o.items.map((it, idx) => {
+                    const plan = it.boxes * it.pack;
+                    const act = it.actual_override ?? plan;
+                    const diff = act - plan;
+                    return `<tr>
+                      <td><strong>${esc(it.name)}</strong><div class="muted mono">${esc(it.iceCode)}</div></td>
+                      <td>${canEditOrder ? `<input type="number" min="1" value="${it.boxes}" data-ed-boxes="${idx}" />` : it.boxes}</td>
+                      <td>${canEditOrder ? `<input type="number" min="1" value="${it.pack}" data-ed-pack="${idx}" />` : it.pack}</td>
+                      <td class="num">${fmtNum(plan, 0)}</td>
+                      ${!isPending ? `<td>${canEditWh ? `<input type="number" min="0" placeholder="${plan}" value="${it.actual_override ?? ''}" data-ed-act="${idx}" />` : fmtNum(act, 0)}</td>
+                        <td class="num" style="color:${diff===0?'var(--ice-muted)':'var(--ice-danger)'};font-weight:700">${diff}</td>` : ''}
+                      <td class="num">${fmtNum(it.cw * it.boxes, 2)} kg</td>
+                      <td class="num">${fmtNum(it.cv * it.boxes, 3)} m³</td>
+                      <td>${canEditOrder ? `<input type="text" value="${esc(it.note)}" data-ed-note="${idx}" />` : esc(it.note || '—')}</td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          ${!isPending ? `<div class="card">
+            <div class="card-head"><h3>仓库发运信息</h3></div>
+            <div class="grid-4" style="margin-bottom:10px">
+              <label class="field"><span>车牌号</span><input id="ed_plate" type="text" value="${esc(o.plate_no)}" ${canEditWh?'':'readonly'} /></label>
+              <label class="field"><span>板数</span><input id="ed_pallets" type="number" min="0" value="${o.pallets ?? ''}" ${canEditWh?'':'readonly'} /></label>
+              <label class="field"><span>采购入库单号</span><input id="ed_pin" type="text" value="${esc(o.purchase_inbound_no)}" ${canEditWh?'':'readonly'} /></label>
+              <label class="field"><span>实际出库日期</span><input id="ed_shipdate" type="date" value="${esc(o.actual_ship_date || '')}" ${(r.isAdmin&&isArch)?'':'readonly'} /></label>
+            </div>
+            <div class="field"><span>仓库送货单（仅图片，点击小眼睛可放大）</span>${renderAtts('delivery_slip', canEditWh, true)}</div>
+          </div>` : ''}
+
+          ${!isPending ? `<div class="card outbound-card">
+            <div class="card-head">
+              <h3>出库登记（专门做出库的同事填写 · 留修改记录与退路）</h3>
+              ${o.outbound_reg_status === 'done' ? '<span class="tag ok">✓ 已出库登记</span>' : '<span class="tag warn">未出库登记</span>'}
+            </div>
+            <div class="grid-3" style="margin-bottom:10px">
+              <label class="field"><span>出库单号</span>
+                <input id="ed_out_no" type="text" value="${esc(o.outbound_reg_no)}" placeholder="如 CK-20261216-0192" ${canEditOutbound?'':'readonly'} />
+              </label>
+              <label class="field"><span>出库登记状态（已出库仍可改单号/图或退回未出库）</span>
+                <select id="ed_out_status" ${canEditOutbound?'':'disabled'}>
+                  <option value="pending" ${o.outbound_reg_status!=='done'?'selected':''}>未出库</option>
+                  <option value="done" ${o.outbound_reg_status==='done'?'selected':''}>已出库</option>
+                </select>
+              </label>
+            </div>
+            <div class="field"><span>出库图片（点击小眼睛放大查看）</span>${renderAtts('outbound_doc', canEditOutbound, true)}</div>
+          </div>` : ''}
+        </div>
+
+        <div class="modal-foot">
+          <div class="num"><strong>共 ${o.items.length} 款 · ${orderBoxes(o)} 箱 · 总重 ${orderWeight(o)} · 总方数 ${orderVolume(o)}</strong></div>
+          <div class="cell-inline">
+            ${hasAnySave ? `<button class="btn ${isPending?'':'primary'}" id="btnUnifiedSave">保存</button>` : ''}
+            ${isPending && r.canManage ? `<button class="btn primary" id="btnSendWh">确认并下发广州昕兰仓</button>` : ''}
+            ${isWh && r.canConfirmOutbound ? `<button class="btn primary" id="btnArchive" ${o.hold_status==='abnormal'?'disabled title="异常暂停中，恢复正常可发后才能出库"':''}>确认出库并同步在途</button>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const close = () => { $('#modalRoot').innerHTML = ''; };
+  $('#btnCloseOrder').onclick = close;
+  $('#orderBackdrop').onclick = (e) => { if (e.target.id === 'orderBackdrop') close(); };
+
+  // Overseas warehouse auto-fill mark
+  const whSel = $('#ed_wh');
+  if (whSel) whSel.onchange = () => {
+    const m = state.overseasMarks.find(x => x.warehouse === whSel.value);
+    if (m && m.mark) {
+      $('#ed_overseas_mark_text').value = m.mark;
+      toast(`已自动带出「${m.warehouse}」固定海外仓箱唛：${m.mark}`);
+    }
+  };
+
+  // Image eye lightbox & PDF Feishu preview & Text label printer
+  $('#modalRoot').querySelectorAll('[data-view-img]').forEach(btn => {
+    btn.onclick = () => {
+      const f = o.attachments.find(a => a.id === btn.dataset.viewImg);
+      if (f) openImageLightbox(f.name, f.src);
+    };
+  });
+  $('#modalRoot').querySelectorAll('[data-view-pdf]').forEach(btn => {
+    btn.onclick = () => {
+      const f = o.attachments.find(a => a.id === btn.dataset.viewPdf);
+      if (f) openFeishuPdfPreview(f.name);
+    };
+  });
+  $('#modalRoot').querySelectorAll('[data-print-text]').forEach(btn => {
+    btn.onclick = () => {
+      const val = $('#ed_' + btn.dataset.printText).value.trim();
+      if (!val) { toast('请先在文本框内填写箱唛文字', 'warn'); return; }
+      openLabelPrintModal(btn.dataset.printLabel, val, o.ticket_no);
+    };
+  });
+  $('#modalRoot').querySelectorAll('[data-sim-img]').forEach(btn => {
+    btn.onclick = () => {
+      const kind = btn.dataset.simImg;
+      const src = kind === 'outbound_doc' ? SAMPLE_OUTBOUND_IMG : SAMPLE_SLIP_IMG;
+      o.attachments.push({ id: 'a-' + Date.now(), kind, name: (kind === 'outbound_doc' ? '出库回执-' : '粘贴图片-') + (o.attachments.length+1) + '.png', type: 'image', src });
+      if (isArch || (isWh && kind !== 'delivery_slip')) {
+        o.current_version++;
+        o.revisions.unshift({ version: o.current_version, actor: r.name, at: '刚刚', summary: kind === 'outbound_doc' ? '更新出库登记图片' : '更新箱唛图片', diffs: [{ field: '附件', old: '—', new: '新增图片' }] });
+      }
+      toast('已粘贴图片（点击中间小眼睛可放大查看）');
+      openOrderModal(o.id);
+    };
+  });
+  $('#modalRoot').querySelectorAll('[data-sim-pdf]').forEach(btn => {
+    btn.onclick = () => {
+      o.attachments.push({ id: 'a-' + Date.now(), kind: btn.dataset.simPdf, name: `${o.ticket_no}-箱唛.pdf`, type: 'pdf' });
+      toast('已上传箱唛 PDF（点击文件名小窗预览）');
+      openOrderModal(o.id);
+    };
+  });
+  $('#modalRoot').querySelectorAll('[data-del-att]').forEach(btn => {
+    btn.onclick = () => {
+      o.attachments = o.attachments.filter(a => a.id !== btn.dataset.delAtt);
+      toast('已移除附件');
+      openOrderModal(o.id);
+    };
+  });
+
+  if ($('#btnAck')) $('#btnAck').onclick = () => { o.warehouse_ack_version = o.current_version; toast('已确认知悉运营修改'); openOrderModal(o.id); renderDispatchBody(); };
+  if ($('#btnToggleHoldIn')) $('#btnToggleHoldIn').onclick = () => openHoldModal(o.id, true);
+  if ($('#btnShowRevs')) $('#btnShowRevs').onclick = () => openRevisionsModal(o);
+  if ($('#btnDeleteOrder')) $('#btnDeleteOrder').onclick = () => openDeleteConfirmModal(o);
+
+  const collectSave = () => {
+    const diffs = [];
+    let orderPartChanged = false;
+    if (canEditOrder) {
+      const next = {
+        country: $('#ed_country').value.trim(), carrier: $('#ed_carrier').value.trim(),
+        clearance: $('#ed_clearance').value, channel: $('#ed_channel').value.trim(),
+        contract_no: $('#ed_contract').value.trim(), plan_date: $('#ed_plan').value,
+        urgency: $('#ed_urgency').value, overseas_warehouse: $('#ed_wh').value,
+        address: $('#ed_address').value.trim(),
+        head_mark_text: $('#ed_head_mark_text').value.trim(),
+        overseas_mark_text: $('#ed_overseas_mark_text').value.trim(),
+        product_label_note: $('#ed_product_label_note').value.trim(),
+        extra_mark_note: $('#ed_extra_mark_note').value.trim(),
+      };
+      for (const [k, v] of Object.entries(next)) {
+        if (o[k] !== v) { diffs.push({ field: k === 'contract_no' ? '合同号' : k === 'urgency' ? '紧急程度' : k, old: o[k] || '未提供', new: v || '未提供' }); o[k] = v; orderPartChanged = true; }
+      }
+      $('#modalRoot').querySelectorAll('[data-ed-boxes]').forEach(inp => {
+        const it = o.items[inp.dataset.edBoxes]; const v = Math.max(1, Number(inp.value)||1);
+        if (it.boxes !== v) { diffs.push({ field: it.iceCode + ' 箱数', old: String(it.boxes), new: String(v) }); it.boxes = v; orderPartChanged = true; }
+      });
+      $('#modalRoot').querySelectorAll('[data-ed-pack]').forEach(inp => {
+        const it = o.items[inp.dataset.edPack]; const v = Math.max(1, Number(inp.value)||1);
+        if (it.pack !== v) { diffs.push({ field: it.iceCode + ' 每箱件数', old: String(it.pack), new: String(v) }); it.pack = v; orderPartChanged = true; }
+      });
+      $('#modalRoot').querySelectorAll('[data-ed-note]').forEach(inp => { o.items[inp.dataset.edNote].note = inp.value; });
+    }
+    if (canEditOrder || canEditWh) {
+      const nl = $('#ed_logistics').value.trim();
+      if (o.logistics_no !== nl) { diffs.push({ field: '物流单号', old: o.logistics_no || '未提供', new: nl || '未提供' }); o.logistics_no = nl; }
+    }
+    if (canEditWh && !isPending) {
+      o.plate_no = $('#ed_plate').value.trim();
+      o.pallets = $('#ed_pallets').value === '' ? null : Number($('#ed_pallets').value);
+      o.purchase_inbound_no = $('#ed_pin').value.trim();
+      if (r.isAdmin && isArch) o.actual_ship_date = $('#ed_shipdate').value || o.actual_ship_date;
+      $('#modalRoot').querySelectorAll('[data-ed-act]').forEach(inp => {
+        o.items[inp.dataset.edAct].actual_override = inp.value === '' ? null : Number(inp.value);
+      });
+    }
+    if (canEditOutbound && !isPending) {
+      const nextNo = $('#ed_out_no').value.trim();
+      const nextSt = $('#ed_out_status').value;
+      if (o.outbound_reg_no !== nextNo) { diffs.push({ field: '出库单号', old: o.outbound_reg_no || '未提供', new: nextNo || '未提供' }); o.outbound_reg_no = nextNo; }
+      if (o.outbound_reg_status !== nextSt) { diffs.push({ field: '出库状态', old: o.outbound_reg_status==='done'?'已出库':'未出库', new: nextSt==='done'?'已出库':'未出库' }); o.outbound_reg_status = nextSt; }
+    }
+
+    if ((isWh && orderPartChanged) || (isArch && diffs.length) || (!isPending && canEditOutbound && diffs.some(d => d.field.startsWith('出库')))) {
+      o.current_version++;
+      o.revisions.unshift({
+        version: o.current_version, actor: r.name, at: '刚刚',
+        summary: isArch ? (r.isAdmin ? '管理员修改历史单（同步在途）' : '更新出库登记') : '运营修改',
+        diffs
+      });
+    }
+    return { orderPartChanged, diffs };
+  };
+
+  if ($('#btnUnifiedSave')) $('#btnUnifiedSave').onclick = () => {
+    const res = collectSave();
+    toast(isArch && r.isAdmin ? '已保存历史订单修改，留存版本记录并同步物流在途' : (isWh && res.orderPartChanged ? `已保存（已生成 v${o.current_version} 并通知仓库）` : '已保存'));
+    openOrderModal(o.id);
+    renderDispatch();
+  };
+  if ($('#btnSendWh')) $('#btnSendWh').onclick = () => {
+    collectSave();
+    o.stage = 'warehouse';
+    o.warehouse_ack_version = o.current_version;
+    o.revisions.unshift({ version: o.current_version, actor: r.name, at: '刚刚', summary: '下发仓库', diffs: [] });
+    close();
+    toast(`已将 ${o.ticket_no} 下发广州昕兰仓（留在待安排页）`);
+    renderDispatch();
+  };
+  if ($('#btnArchive')) $('#btnArchive').onclick = () => {
+    if (o.hold_status === 'abnormal') { toast('异常暂停单不能出库，请先恢复正常可发', 'warn'); return; }
+    collectSave();
+    o.stage = 'archived';
+    o.actual_ship_date = TODAY;
+    o.synced = true;
+    o.revisions.unshift({ version: o.current_version, actor: r.name, at: '刚刚', summary: '确认出库并同步物流在途', diffs: [] });
+    close();
+    toast(`${o.ticket_no} 已确认出库并同步在途（历史订单默认标「未出库」待出库同事登记）`);
+    renderDispatch();
+  };
+}
+
+// Hold status modal (异常暂停 / 海关查验)
+function openHoldModal(orderId, reopenDetail = false) {
+  const o = state.orders.find(x => x.id === orderId);
+  if (!o) return;
+  const isAbn = o.hold_status === 'abnormal';
+  const r = ROLES[state.role];
+  if (isAbn) {
+    o.hold_status = 'normal'; o.hold_reason = ''; o.current_version++;
+    o.revisions.unshift({ version: o.current_version, actor: r.name, at: '刚刚', summary: '恢复正常可发', diffs: [{ field: '放行状态', old: '异常暂停', new: '正常可发' }] });
+    toast(`${o.ticket_no} 已恢复为「正常可发」`);
+    if (reopenDetail) openOrderModal(o.id);
+    renderNav(); renderDispatchBody();
+    return;
+  }
+  $('#previewRoot').innerHTML = `
+    <div class="backdrop" id="holdBd">
+      <div class="modal sm">
+        <div class="modal-head"><h3>标记异常暂停 · ${esc(o.ticket_no)}</h3><button class="btn sm" id="closeHold">关闭</button></div>
+        <div class="modal-body" style="background:#fff">
+          <div class="filter-pills">
+            <button type="button" class="pill" data-hpreset="海关查验 · 暂不发">海关查验 · 暂不发</button>
+            <button type="button" class="pill" data-hpreset="报关资料待补">报关资料待补</button>
+            <button type="button" class="pill" data-hpreset="等通知再装车">等通知再装车</button>
+          </div>
+          <label class="field"><span class="req">异常原因（直接显示在仓库列表页）</span>
+            <input id="holdReasonInp" type="text" value="海关查验 · 暂不发" />
+          </label>
+        </div>
+        <div class="modal-foot">
+          <span class="muted">标记后仓库端列表立即高亮且禁止误点出库</span>
+          <button class="btn warn" id="confirmHold">确认标记异常</button>
+        </div>
+      </div>
+    </div>
+  `;
+  const closeH = () => { $('#previewRoot').innerHTML = ''; };
+  $('#closeHold').onclick = closeH;
+  $('#previewRoot').querySelectorAll('[data-hpreset]').forEach(b => b.onclick = () => { $('#holdReasonInp').value = b.dataset.hpreset; });
+  $('#confirmHold').onclick = () => {
+    const reason = $('#holdReasonInp').value.trim() || '异常暂停';
+    o.hold_status = 'abnormal'; o.hold_reason = reason; o.current_version++;
+    o.revisions.unshift({ version: o.current_version, actor: r.name, at: '刚刚', summary: '标记异常暂停：' + reason, diffs: [{ field: '放行状态', old: '正常可发', new: '异常暂停（' + reason + '）' }] });
+    closeH();
+    toast(`已将 ${o.ticket_no} 标记为异常暂停`, 'warn');
+    if (reopenDetail) openOrderModal(o.id);
+    renderNav(); renderDispatchBody();
+  };
+}
+
+function openRevisionsModal(o) {
+  $('#previewRoot').innerHTML = `
+    <div class="backdrop" id="revBd">
+      <div class="modal sm">
+        <div class="modal-head"><h3>历史版本修改记录 · ${esc(o.ticket_no)}</h3><button class="btn sm" id="closeRev">关闭</button></div>
+        <div class="modal-body">
+          <div class="log-list">
+            ${o.revisions.length ? o.revisions.map(v => `<div class="log-item">
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+                <strong>v${v.version} · ${esc(v.summary)}</strong>
+                <span class="muted">${esc(v.actor)} · ${esc(v.at)}</span>
+              </div>
+              ${v.diffs.map(d => `<div class="diff-chip"><span>${esc(d.field)}</span> <del>${esc(d.old)}</del> → <strong>${esc(d.new)}</strong></div>`).join(' ')}
+            </div>`).join('') : '<div class="muted" style="text-align:center;padding:24px">暂无修改记录</div>'}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  $('#closeRev').onclick = () => { $('#previewRoot').innerHTML = ''; };
+}
+
+function openDeleteConfirmModal(o) {
+  $('#previewRoot').innerHTML = `
+    <div class="backdrop">
+      <div class="modal sm">
+        <div class="modal-head"><h3>确认删除测试订单？</h3><button class="btn sm" id="cancelDel">取消</button></div>
+        <div class="modal-body" style="background:#fff">
+          <p style="margin:0 0 8px">即将永久删除发货单 <strong class="mono">${esc(o.ticket_no)}</strong>（仅管理员可用）。</p>
+          ${o.synced ? '<div class="banner danger" style="margin:0">该单已同步至「物流在途」，确认删除后将一并清理关联的在途测试记录。</div>' : ''}
+        </div>
+        <div class="modal-foot">
+          <button class="btn" id="cancelDel2">取消</button>
+          <button class="btn danger-solid" id="confirmDel">确认永久删除</button>
+        </div>
+      </div>
+    </div>
+  `;
+  const closeD = () => { $('#previewRoot').innerHTML = ''; };
+  $('#cancelDel').onclick = closeD;
+  $('#cancelDel2').onclick = closeD;
+  $('#confirmDel').onclick = () => {
+    state.orders = state.orders.filter(x => x.id !== o.id);
+    closeD();
+    $('#modalRoot').innerHTML = '';
+    toast(`已删除订单 ${o.ticket_no}${o.synced ? ' 及关联在途记录' : ''}`);
+    renderNav(); renderDispatch();
+  };
+}
+
+// ========== Image Lightbox, Feishu-style PDF Preview, Text Label Printer ==========
+function openImageLightbox(name, src) {
+  $('#previewRoot').innerHTML = `
+    <div class="backdrop" id="imgLbBd">
+      <div class="modal md">
+        <div class="modal-head">
+          <h3>🖼 ${esc(name)}</h3>
+          <div class="cell-inline">
+            <button class="btn sm" id="lbPrint">打印图片</button>
+            <a class="btn sm" href="${src}" download="${esc(name)}" style="text-decoration:none">下载</a>
+            <button class="btn sm" id="lbClose">关闭</button>
+          </div>
+        </div>
+        <div class="modal-body" style="display:grid;place-items:center;background:#1b2434;padding:24px">
+          <img src="${src}" alt="${esc(name)}" style="max-width:100%;max-height:70vh;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.4)" />
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => { $('#previewRoot').innerHTML = ''; };
+  $('#lbClose').onclick = close;
+  $('#imgLbBd').onclick = (e) => { if (e.target.id === 'imgLbBd') close(); };
+  $('#lbPrint').onclick = () => printHtml(`打印图片`, `<img src="${src}" style="max-width:100%" />`);
+}
+
+function openFeishuPdfPreview(name) {
+  let expanded = false;
+  const draw = () => {
+    $('#previewRoot').innerHTML = `
+      <div class="backdrop" style="background:rgba(18,28,45,.22)" id="fpBd">
+        <div class="float-preview ${expanded ? 'expanded' : ''}">
+          <div class="fp-bar">
+            <div class="fp-title">📎 ${esc(name)} <span class="tag ok" style="font-size:10.5px">ETag 缓存秒开</span></div>
+            <div class="fp-actions">
+              <button class="fp-icon-btn" id="fpExpand" title="${expanded?'还原小窗':'放大窗口'}">${expanded ? '🗗' : '⤢'}</button>
+              <button class="fp-icon-btn" id="fpPrint" title="打印">🖨</button>
+              <button class="fp-icon-btn" id="fpDl" title="下载">↓</button>
+              <button class="fp-icon-btn" id="fpClose" title="关闭">✕</button>
+            </div>
+          </div>
+          <div class="fp-canvas">${SAMPLE_PDF_MARK}</div>
+        </div>
+      </div>
+    `;
+    const close = () => { $('#previewRoot').innerHTML = ''; };
+    $('#fpClose').onclick = close;
+    $('#fpBd').onclick = (e) => { if (e.target.id === 'fpBd') close(); };
+    $('#fpExpand').onclick = () => { expanded = !expanded; draw(); };
+    $('#fpDl').onclick = () => toast(`正在下载 ${name}`);
+    $('#fpPrint').onclick = () => printHtml(name, SAMPLE_PDF_MARK);
+  };
+  draw();
+}
+
+function openLabelPrintModal(title, text, ticketNo) {
+  const pref = getLabelPref();
+  const draw = () => {
+    saveLabelPref(pref);
+    const scale = Math.min(360 / Math.max(pref.w, 40), 260 / Math.max(pref.h, 30), 3.2);
+    const pxW = Math.round(pref.w * scale);
+    const pxH = Math.round(pref.h * scale);
+
+    $('#previewRoot').innerHTML = `
+      <div class="backdrop" id="lblBd">
+        <div class="modal md">
+          <div class="modal-head">
+            <h3>🖨 文字箱唛标签预览与打印 · ${esc(title)}</h3>
+            <button class="btn sm" id="lblClose">关闭</button>
+          </div>
+          <div class="modal-body">
+            <div class="card">
+              <div class="filter-pills" style="margin-bottom:10px">
+                <span class="muted">常用热敏尺寸：</span>
+                ${[[100,100,'100×100mm（默认）'],[100,150,'100×150mm'],[70,50,'70×50mm'],[210,297,'A4 整页']].map(([w,h,lbl]) => `
+                  <button type="button" class="pill ${pref.w===w&&pref.h===h?'active':''}" data-lsize="${w}x${h}">${lbl}</button>
+                `).join('')}
+                <span class="tag ok" style="margin-left:auto">已自动记住本机尺寸</span>
+              </div>
+              <div class="grid-4">
+                <label class="field"><span>宽 (mm)</span><input id="lblW" type="number" min="20" max="300" value="${pref.w}" /></label>
+                <label class="field"><span>高 (mm)</span><input id="lblH" type="number" min="20" max="300" value="${pref.h}" /></label>
+                <label class="field"><span>字号 (${pref.font} pt)</span><input id="lblFont" type="range" min="12" max="72" value="${pref.font}" style="padding:0" /></label>
+                <label class="field"><span>外框样式</span>
+                  <select id="lblBorder"><option value="1" ${pref.border?'selected':''}>显示黑框</option><option value="0" ${!pref.border?'selected':''}>无边框</option></select>
+                </label>
+              </div>
+            </div>
+            <div class="label-stage">
+              <div class="label-paper ${pref.border?'bordered':''}" style="width:${pxW}px;height:${pxH}px;font-size:${Math.round(pref.font * scale / 2.8)}px">${esc(text)}</div>
+            </div>
+            <div class="muted" style="text-align:center;margin-top:8px">实时按 ${pref.w}mm × ${pref.h}mm 比例预览（打印时通过 @page 按精确物理毫米输出，不带页面杂项）</div>
+          </div>
+          <div class="modal-foot">
+            <span class="muted">票号：${esc(ticketNo)}</span>
+            <button class="btn primary" id="lblPrintNow">🖨 立即打印标签 (${pref.w}×${pref.h}mm)</button>
+          </div>
+        </div>
+      </div>
+    `;
+    const close = () => { $('#previewRoot').innerHTML = ''; };
+    $('#lblClose').onclick = close;
+    $('#lblBd').onclick = (e) => { if (e.target.id === 'lblBd') close(); };
+    $('#previewRoot').querySelectorAll('[data-lsize]').forEach(b => b.onclick = () => {
+      const [w, h] = b.dataset.lsize.split('x').map(Number);
+      pref.w = w; pref.h = h; draw();
+    });
+    $('#lblW').onchange = (e) => { pref.w = Math.max(20, Number(e.target.value)||100); draw(); };
+    $('#lblH').onchange = (e) => { pref.h = Math.max(20, Number(e.target.value)||100); draw(); };
+    $('#lblFont').oninput = (e) => { pref.font = Number(e.target.value); draw(); };
+    $('#lblBorder').onchange = (e) => { pref.border = e.target.value === '1'; draw(); };
+    $('#lblPrintNow').onclick = () => {
+      const w = window.open('', '_blank', 'width=520,height=520');
+      if (!w) { toast('浏览器拦截了打印窗口，请允许弹窗', 'warn'); return; }
+      w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><style>
+        @page { size: ${pref.w}mm ${pref.h}mm; margin: 0; }
+        html,body{margin:0;padding:0;width:${pref.w}mm;height:${pref.h}mm;display:flex;align-items:center;justify-content:center;}
+        .box{width:calc(100% - 6mm);height:calc(100% - 6mm);display:flex;align-items:center;justify-content:center;text-align:center;
+          font:800 ${pref.font}pt/1.25 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;white-space:pre-wrap;word-break:break-word;
+          ${pref.border ? 'border:1.5pt solid #000;' : ''}}
+      </style></head><body><div class="box">${esc(text)}</div><script>window.onload=()=>{window.print();}<\/script></body></html>`);
+      w.document.close();
+    };
+  };
+  draw();
+}
+
+function printHtml(title, inner) {
+  const w = window.open('', '_blank', 'width=720,height=640');
+  if (!w) return;
+  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title></head><body style="margin:16px;text-align:center">${inner}<script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
+// ========== Routes & Overseas Fixed Warehouse Marks ==========
+function renderRoutesTab(body) {
+  const q = state.dispatchQuery.trim().toLowerCase();
+  const routes = state.routes.filter(rt => !q || [rt.country, rt.carrier, rt.clearance, rt.channel, rt.address].some(v => v.toLowerCase().includes(q)));
+  const configuredCnt = state.overseasMarks.filter(m => m.mark && m.mark.trim()).length;
+
+  body.innerHTML = `
+    <div class="card" style="padding:12px 18px">
+      <div class="card-head" id="toggleOverseasMarks" style="margin-bottom:${state.overseasMarksOpen ? '12px' : '0'};cursor:pointer;user-select:none">
+        <div class="cell-inline">
+          <h2 style="font-size:14.5px">${state.overseasMarksOpen ? '▾' : '▸'} 海外仓固定箱唛设置</h2>
+          <span class="tag indigo">已配置 ${configuredCnt} / ${state.overseasMarks.length} 仓</span>
+          <span class="muted">每个海外仓的箱唛固定不变，下单/待安排选定海外仓时自动带出</span>
+        </div>
+        <button type="button" class="btn sm">${state.overseasMarksOpen ? '收起' : '展开设置'}</button>
+      </div>
+      ${state.overseasMarksOpen ? `<div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:120px">国家</th><th style="width:240px">海外仓名称</th><th>固定海外仓箱唛（文字）</th><th style="width:110px">操作</th></tr></thead>
+          <tbody>
+            ${state.overseasMarks.map((m, idx) => `<tr>
+              <td><strong>${esc(m.country)}</strong></td>
+              <td>${esc(m.warehouse)}</td>
+              <td><input type="text" id="om_${idx}" value="${esc(m.mark)}" placeholder="如 BLJ-66584" /></td>
+              <td><button class="btn sm primary" data-save-om="${idx}">保存箱唛</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : ''}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>货代与路线（完整显示入仓地址）</h2>
+        <button class="btn primary" id="btnAddRoute">＋ 新增路线</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>国家</th><th>揽收商</th><th>报关方式</th><th>渠道</th><th>入仓地址（完整展示）</th><th>状态</th><th style="width:90px">操作</th></tr></thead>
+          <tbody>
+            ${routes.map(rt => `<tr>
+              <td><strong>${esc(rt.country)}</strong></td>
+              <td>${esc(rt.carrier)}</td>
+              <td><span class="tag ${rt.clearance==='正报'?'indigo':'gray'}">${esc(rt.clearance)}</span></td>
+              <td>${esc(rt.channel)}</td>
+              <td><div class="addr-full">${esc(rt.address)}</div></td>
+              <td><span class="tag ok">已启用</span></td>
+              <td><button class="btn sm" data-edit-route="${rt.id}">编辑</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $('#toggleOverseasMarks').onclick = () => {
+    state.overseasMarksOpen = !state.overseasMarksOpen;
+    renderRoutesTab(body);
+  };
+  body.querySelectorAll('[data-save-om]').forEach(b => b.onclick = () => {
+    const idx = Number(b.dataset.saveOm);
+    state.overseasMarks[idx].mark = $('#om_' + idx).value.trim();
+    toast(`已保存「${state.overseasMarks[idx].warehouse}」固定箱唛`);
+    renderRoutesTab(body);
+  });
+  $('#btnAddRoute').onclick = () => openRouteModal(null);
+  body.querySelectorAll('[data-edit-route]').forEach(b => b.onclick = () => openRouteModal(state.routes.find(x => x.id === b.dataset.editRoute)));
+}
+
+function openRouteModal(rt) {
+  $('#modalRoot').innerHTML = `
+    <div class="backdrop" id="rtBd">
+      <div class="modal md">
+        <div class="modal-head"><h3>${rt ? '编辑货代路线（加宽大弹窗）' : '新增货代路线（加宽大弹窗）'}</h3><button class="btn sm" id="rtClose">关闭</button></div>
+        <div class="modal-body" style="background:#fff">
+          <div class="grid-2" style="margin-bottom:14px">
+            <label class="field"><span class="req">国家</span><input id="rt_country" type="text" value="${esc(rt?.country || '菲律宾')}" /></label>
+            <label class="field"><span class="req">揽收商</span><input id="rt_carrier" type="text" value="${esc(rt?.carrier || '')}" /></label>
+            <label class="field"><span class="req">报关方式</span>
+              <select id="rt_clearance"><option ${rt?.clearance==='双清'?'selected':''}>双清</option><option ${rt?.clearance==='正报'?'selected':''}>正报</option></select>
+            </label>
+            <label class="field"><span class="req">渠道</span><input id="rt_channel" type="text" value="${esc(rt?.channel || '海运')}" /></label>
+          </div>
+          <label class="field"><span class="req">入仓地址（宽大输入区，完整可见）</span>
+            <textarea id="rt_addr" rows="5" placeholder="完整粘贴收货地址、收货人、门牌号与联系电话">${esc(rt?.address || '')}</textarea>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <span class="muted">货代头程箱唛下期扩展，本期优先配好地址与海外仓固定箱唛</span>
+          <button class="btn primary" id="rtSave">保存路线</button>
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => { $('#modalRoot').innerHTML = ''; };
+  $('#rtClose').onclick = close;
+  $('#rtBd').onclick = (e) => { if (e.target.id === 'rtBd') close(); };
+  $('#rtSave').onclick = () => {
+    const obj = {
+      id: rt?.id || ('r-' + Date.now()),
+      country: $('#rt_country').value.trim(), carrier: $('#rt_carrier').value.trim(),
+      clearance: $('#rt_clearance').value, channel: $('#rt_channel').value.trim(),
+      address: $('#rt_addr').value.trim(), overseas_warehouse: rt?.overseas_warehouse || '', enabled: true
+    };
+    if (!obj.country || !obj.carrier || !obj.address) { toast('请填完国家、揽收商和入仓地址', 'warn'); return; }
+    if (rt) Object.assign(rt, obj); else state.routes.unshift(obj);
+    close();
+    toast('货代路线已保存');
+    renderDispatchBody();
+  };
+}
+
+// ========== Procurement View (v2 Closed Loop) ==========
+function renderProcurement() {
+  const r = ROLES[state.role];
+  $('#pageTitle').textContent = '采购下单';
+
+  const scoped = state.purchaseOrders.filter(po => state.role === 'buyer' ? po.assignee === '明清' : true);
+  const active = scoped.filter(po => po.status !== 'done' && !po.closedManually && po.receivedQty < po.qty);
+  const done = scoped.filter(po => po.status === 'done' || po.closedManually || po.receivedQty >= po.qty);
+
+  const filters = [
+    { id: 'all', label: '未到齐', list: active },
+    { id: 'wait_buyer', label: '待采购接单', list: active.filter(p => p.status === 'wait_buyer') },
+    { id: 'producing', label: '工厂生产中', list: active.filter(p => p.status === 'producing') },
+    { id: 'overdue', label: '已超期', list: active.filter(p => poDeadline(p) === 'overdue') },
+    { id: 'due_soon', label: '临期（≤3天）', list: active.filter(p => poDeadline(p) === 'due_soon') },
+    { id: 'pending_invoice', label: '待财务定开票', list: active.filter(p => p.invoiceStatus === 'pending') },
+    { id: 'done', label: '已全部入库 / 已结单', list: done },
+  ];
+  const curF = filters.find(f => f.id === state.procFilter) || filters[0];
+  const q = state.procQuery.trim().toLowerCase();
+  const rows = curF.list.filter(po => {
+    if (!q) return true;
+    const p = findProd(po.productId);
+    return [po.orderNo, po.batchNo, po.assignee, p?.iceCode, p?.name, p?.factory].some(v => v && v.toLowerCase().includes(q));
+  });
+
+  const invLabel = { pending: '待财务确认', need_invoice: '需开票', invoiced: '已开票', no_invoice: '不开票' };
+
+  $('#mainView').innerHTML = `
+    <div class="page-tools">
+      <div class="seg-tabs">
+        ${filters.map(f => `<button class="seg-tab ${curF.id===f.id?'active':''}" data-pfilter="${f.id}">
+          ${f.label}<span class="seg-count">${f.list.length}</span>
+        </button>`).join('')}
+      </div>
+      <div class="cell-inline">
+        <div class="search-box" style="min-width:240px">
+          <span class="search-icon">🔍</span>
+          <input id="procSearch" type="text" value="${esc(state.procQuery)}" placeholder="搜索采购单号、批次、货号或工厂" />
+        </div>
+        ${r.canProcCreate ? '<button class="btn primary" id="btnNewPo">＋ 新建采购单</button>' : ''}
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>采购单号 / 批次</th>
+            <th>指派采购</th>
+            <th>商品（含待编货号）</th>
+            <th>对接工厂</th>
+            <th>需求 / 已入库</th>
+            ${r.canProcPrice ? '<th>采购单价</th>' : ''}
+            <th>预计交期（确认后锁定）</th>
+            <th>状态</th>
+            <th>财务开票</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.length ? rows.map(po => {
+            const p = findProd(po.productId);
+            const dl = poDeadline(po);
+            const isDone = po.status === 'done' || po.closedManually || po.receivedQty >= po.qty;
+            return `<tr class="${dl==='overdue'?'row-urgent':dl==='due_soon'?'row-abnormal':''}">
+              <td>
+                <strong class="mono">${esc(po.orderNo)}</strong>
+                <div class="muted">${esc(po.createdDate)}</div>
+                <div class="muted mono" style="white-space:pre-line">${esc(po.batchNo)}</div>
+              </td>
+              <td><strong>${esc(po.assignee)}</strong></td>
+              <td>
+                <div class="cell-inline">
+                  ${p?.iceCode ? `<strong class="mono">${esc(p.iceCode)}</strong>` : `<span class="tag warn">待编货号</span>`}
+                  <span>${esc(p?.name)}</span>
+                </div>
+                ${!p?.iceCode && (r.canProcFill || r.isAdmin) ? `<div style="margin-top:4px"><button class="btn xs warn" data-assign-code="${po.id}">✎ 补编正式货号</button></div>` : ''}
+                ${po.remark ? `<div class="muted" style="margin-top:3px">下单备注：${esc(po.remark)}</div>` : ''}
+                ${po.progressNote ? `<div style="margin-top:3px;font-size:12px;color:var(--ice-indigo-dark)">跟进：${esc(po.progressNote)}</div>` : ''}
+              </td>
+              <td>${esc(p?.factory || '未提供')}</td>
+              <td class="num">
+                <strong>${fmtNum(po.qty, 0)}</strong>
+                <div class="muted">已入 ${fmtNum(po.receivedQty, 0)}（${po.receipts.length} 笔单据）</div>
+              </td>
+              ${r.canProcPrice ? `<td class="num mono">${po.unitPrice != null ? '¥' + po.unitPrice.toFixed(2) : '<span class="muted">未提供</span>'}</td>` : ''}
+              <td>
+                ${!po.expectedDateLocked ? (
+                  r.canProcFill ? `<div class="cell-inline">
+                    <input type="date" id="podate_${po.id}" style="width:130px" value="${po.expectedDate || '2026-12-25'}" />
+                    <button class="btn xs primary" data-accept-po="${po.id}">确认接单</button>
+                  </div>` : '<span class="muted">待采购接单填交期</span>'
+                ) : `<div class="cell-stack">
+                  <div class="cell-inline"><strong class="mono">🔒 ${esc(po.expectedDate)}</strong></div>
+                  ${r.isAdmin && !isDone ? `<button class="btn xs" data-admin-date="${po.id}">管理员改期</button>` : '<span class="muted">已锁定</span>'}
+                </div>`}
+              </td>
+              <td>
+                ${isDone ? `<span class="tag ok">${po.closedManually ? '手动结单' : '✓ 已全部入库'}</span>`
+                  : dl === 'overdue' ? `<span class="tag danger-solid">已超期</span>`
+                  : dl === 'due_soon' ? `<span class="tag warn">临期 ≤3天</span>`
+                  : po.status === 'wait_buyer' ? `<span class="tag indigo">待采购接单</span>`
+                  : `<span class="tag gray">工厂生产中</span>`}
+              </td>
+              <td>
+                ${r.canProcInvoice ? `<select style="width:112px" data-po-inv="${po.id}">
+                  ${Object.entries(invLabel).map(([k,v]) => `<option value="${k}" ${po.invoiceStatus===k?'selected':''}>${v}</option>`).join('')}
+                </select>` : esc(invLabel[po.invoiceStatus])}
+              </td>
+              <td>
+                <div class="cell-inline">
+                  ${!isDone && (r.canProcFill || r.isAdmin) ? `<button class="btn xs ok" data-recv-po="${po.id}">登记入库</button>` : ''}
+                  ${(r.canProcFill || r.isAdmin) ? `<button class="btn xs" data-note-po="${po.id}">跟进/详情</button>` : ''}
+                </div>
+              </td>
+            </tr>`;
+          }).join('') : `<tr><td colspan="10" style="text-align:center;padding:34px;color:var(--ice-muted)">当前筛选下暂无采购单</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  $('#mainView').querySelectorAll('[data-pfilter]').forEach(b => b.onclick = () => { state.procFilter = b.dataset.pfilter; renderProcurement(); });
+  $('#procSearch').oninput = (e) => { state.procQuery = e.target.value; renderProcurement(); };
+  if ($('#btnNewPo')) $('#btnNewPo').onclick = openNewPoModal;
+
+  $('#mainView').querySelectorAll('[data-accept-po]').forEach(b => b.onclick = () => {
+    const po = state.purchaseOrders.find(x => x.id === b.dataset.acceptPo);
+    const dt = $('#podate_' + po.id).value;
+    if (!dt) { toast('请先选择预计交期', 'warn'); return; }
+    po.expectedDate = dt; po.expectedDateLocked = true; po.status = 'producing';
+    po.logs.unshift({ at: '刚刚', actor: r.name, text: `确认接单并锁定预计交期：${dt}` });
+    toast(`${po.orderNo} 已确认接单，交期锁定为 ${dt}`);
+    renderNav(); renderProcurement();
+  });
+
+  $('#mainView').querySelectorAll('[data-assign-code]').forEach(b => b.onclick = () => openAssignCodeModal(b.dataset.assignCode));
+  $('#mainView').querySelectorAll('[data-admin-date]').forEach(b => b.onclick = () => openAdminDateModal(b.dataset.adminDate));
+  $('#mainView').querySelectorAll('[data-recv-po]').forEach(b => b.onclick = () => openReceiveModal(b.dataset.recvPo));
+  $('#mainView').querySelectorAll('[data-note-po]').forEach(b => b.onclick = () => openPoDetailModal(b.dataset.notePo));
+  $('#mainView').querySelectorAll('[data-po-inv]').forEach(sel => sel.onchange = () => {
+    const po = state.purchaseOrders.find(x => x.id === sel.dataset.poInv);
+    po.invoiceStatus = sel.value;
+    toast(`已更新 ${po.orderNo} 开票状态`);
+    renderProcurement();
+  });
+}
+
+// Large New PO Modal with auto default unit price + Quick Create New Product (待编货号)
+function openNewPoModal() {
+  let picked = [{ productId: 'p1', qty: 1000, unitPrice: findProd('p1').cost }];
+  let showQuickNew = false;
+
+  const draw = () => {
+    $('#modalRoot').innerHTML = `
+      <div class="backdrop" id="poBd">
+        <div class="modal md" style="width:min(940px,95vw)">
+          <div class="modal-head"><h3>新建采购单（宽敞大弹窗 · 自动带出已知采购单价）</h3><button class="btn sm" id="poClose">关闭</button></div>
+          <div class="modal-body">
+            <div class="card">
+              <div class="grid-3">
+                <label class="field"><span class="req">指派采购负责人</span>
+                  <select id="npo_assignee"><option>明清</option><option>大鹏</option></select>
+                </label>
+                <label class="field"><span class="req">开票初始状态</span>
+                  <select id="npo_inv"><option value="pending">待财务确认</option><option value="need_invoice">需开票</option><option value="no_invoice">不开票</option></select>
+                </label>
+                <label class="field"><span class="req">批次号</span>
+                  <input id="npo_batch" type="text" value="LOT:171226E9" />
+                </label>
+              </div>
+              <label class="field" style="margin-top:10px"><span>下单备注（选填）</span>
+                <input id="npo_remark" type="text" placeholder="如：泰文新版包装、大促急单等；预计交期由采购接单后填写并锁定" />
+              </label>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>采购商品明细</h3>
+                <div class="cell-inline">
+                  <select id="npo_pickSel" style="width:280px">
+                    <option value="">＋ 从 ICE 商品库选品添加...</option>
+                    ${state.catalog.map(p => `<option value="${p.id}">${p.iceCode || '[待编货号]'} · ${p.name}${p.cost!=null?' (已知¥'+p.cost+')':' (无已知价)'}</option>`).join('')}
+                  </select>
+                  <button type="button" class="btn sm warn" id="btnToggleQuickNew">${showQuickNew ? '收起新建新品' : '＋ 快速新建新品'}</button>
+                </div>
+              </div>
+
+              ${showQuickNew ? `<div class="card" style="background:#fffdf7;border-color:var(--ice-warn-line)">
+                <div class="card-head"><strong>快速新建新品入库（支持王总编临时货号，或留空由采购补编）</strong></div>
+                <div class="grid-4">
+                  <label class="field"><span class="req">商品名称</span><input id="qn_name" type="text" placeholder="如：烟酰胺精华 30ml（越南文版）" /></label>
+                  <label class="field"><span>货号（留空则标「待编货号」）</span><input id="qn_code" type="text" placeholder="留空由明清/大鹏补编" /></label>
+                  <label class="field"><span>规格</span><input id="qn_spec" type="text" placeholder="如：30ml/瓶" /></label>
+                  <label class="field"><span>对接工厂</span><input id="qn_factory" type="text" placeholder="如：广州臻美工厂" /></label>
+                </div>
+                <div style="margin-top:10px;text-align:right">
+                  <button type="button" class="btn sm primary" id="btnCreateNewProd">创建新品并加入采购明细</button>
+                </div>
+              </div>` : ''}
+
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>已选商品</th><th style="width:120px">需求数量</th><th style="width:150px">采购单价（自动带出）</th><th style="width:70px">操作</th></tr></thead>
+                  <tbody>
+                    ${picked.map((row, idx) => {
+                      const p = findProd(row.productId);
+                      return `<tr>
+                        <td>
+                          ${p.iceCode ? `<strong class="mono">${esc(p.iceCode)}</strong>` : '<span class="tag warn">待编货号</span>'} ${esc(p.name)}
+                          <div class="muted">${esc(p.factory || '未填工厂')} · ${esc(p.spec || '')}</div>
+                        </td>
+                        <td><input type="number" min="1" value="${row.qty}" data-pq="${idx}" /></td>
+                        <td><input type="number" step="0.01" value="${row.unitPrice ?? ''}" placeholder="无已知价(留空)" data-pp="${idx}" /></td>
+                        <td><button type="button" class="btn xs danger" data-pr="${idx}">移除</button></td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <span class="muted">下达后自动进入「待采购接单」，等待指派采购确认预计交期</span>
+            <button class="btn primary" id="npo_submit">下达采购单</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const close = () => { $('#modalRoot').innerHTML = ''; };
+    $('#poClose').onclick = close;
+    $('#poBd').onclick = (e) => { if (e.target.id === 'poBd') close(); };
+    $('#btnToggleQuickNew').onclick = () => { showQuickNew = !showQuickNew; draw(); };
+    $('#npo_pickSel').onchange = (e) => {
+      const id = e.target.value; if (!id) return;
+      const p = findProd(id);
+      picked.push({ productId: p.id, qty: 1000, unitPrice: p.cost });
+      draw();
+    };
+    if ($('#btnCreateNewProd')) $('#btnCreateNewProd').onclick = () => {
+      const name = $('#qn_name').value.trim();
+      const code = $('#qn_code').value.trim() || null;
+      if (!name) { toast('请填写新品名称', 'warn'); return; }
+      if (code && state.catalog.some(c => c.iceCode === code)) { toast('该货号已存在，请更换', 'warn'); return; }
+      const np = { id: 'p-' + Date.now(), iceCode: code, name, spec: $('#qn_spec').value.trim(), factory: $('#qn_factory').value.trim() || null, cost: null, pack: 40, cw: 10, cv: 0.04 };
+      state.catalog.unshift(np);
+      picked.push({ productId: np.id, qty: 1000, unitPrice: null });
+      showQuickNew = false;
+      toast(`已建新品「${name}」${code ? '（货号 ' + code + '）' : '（标记为待编货号）'}`);
+      draw();
+    };
+    $('#modalRoot').querySelectorAll('[data-pq]').forEach(i => i.onchange = () => { picked[i.dataset.pq].qty = Math.max(1, Number(i.value)||1); });
+    $('#modalRoot').querySelectorAll('[data-pp]').forEach(i => i.onchange = () => { picked[i.dataset.pp].unitPrice = i.value === '' ? null : Number(i.value); });
+    $('#modalRoot').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { picked.splice(Number(b.dataset.pr), 1); draw(); });
+
+    $('#npo_submit').onclick = () => {
+      if (!picked.length) { toast('请至少选择一款商品', 'warn'); return; }
+      const assignee = $('#npo_assignee').value;
+      const batchNo = $('#npo_batch').value.trim() || 'LOT:171226';
+      const inv = $('#npo_inv').value;
+      const remark = $('#npo_remark').value.trim();
+      picked.forEach((row, idx) => {
+        state.purchaseOrders.unshift({
+          id: 'po-' + Date.now() + '-' + idx,
+          orderNo: 'PO-20261217-' + String(state.purchaseOrders.length + 1 + idx).padStart(2, '0'),
+          createdDate: TODAY, batchNo, assignee, productId: row.productId, qty: row.qty,
+          receivedQty: 0, unitPrice: row.unitPrice, expectedDate: null, expectedDateLocked: false,
+          progressNote: '', status: 'wait_buyer', invoiceStatus: inv, closedManually: false, remark,
+          receipts: [], logs: []
+        });
+      });
+      close();
+      toast(`已下达 ${picked.length} 笔采购单给 ${assignee}（进入「待采购接单」）`);
+      renderProcurement();
+    };
+  };
+  draw();
+}
+
+function openAssignCodeModal(poId) {
+  const po = state.purchaseOrders.find(x => x.id === poId);
+  const p = findProd(po.productId);
+  $('#previewRoot').innerHTML = `
+    <div class="backdrop"><div class="modal sm">
+      <div class="modal-head"><h3>补编正式货号 · ${esc(p.name)}</h3><button class="btn sm" id="acClose">关闭</button></div>
+      <div class="modal-body" style="background:#fff">
+        <p class="muted" style="margin-top:0">写入后同步更新 ICE 商品库并永久绑定，不可重复覆盖（遵守商品身份标准）。</p>
+        <label class="field"><span class="req">正式 ICE 货号</span><input id="acVal" type="text" placeholder="如：WM0168" /></label>
+      </div>
+      <div class="modal-foot"><button class="btn primary" id="acSave">确认写入货号</button></div>
+    </div></div>
+  `;
+  $('#acClose').onclick = () => { $('#previewRoot').innerHTML = ''; };
+  $('#acSave').onclick = () => {
+    const code = $('#acVal').value.trim().toUpperCase();
+    if (!code) { toast('请输入正式货号', 'warn'); return; }
+    if (state.catalog.some(c => c.iceCode === code)) { toast('该货号已被占用', 'warn'); return; }
+    p.iceCode = code;
+    po.logs.unshift({ at: '刚刚', actor: ROLES[state.role].name, text: `为新品补编正式货号：${code}` });
+    $('#previewRoot').innerHTML = '';
+    toast(`已为「${p.name}」补编正式货号 ${code}`);
+    renderProcurement();
+  };
+}
+
+function openAdminDateModal(poId) {
+  const po = state.purchaseOrders.find(x => x.id === poId);
+  $('#previewRoot').innerHTML = `
+    <div class="backdrop"><div class="modal sm">
+      <div class="modal-head"><h3>管理员修改已锁定交期 · ${esc(po.orderNo)}</h3><button class="btn sm" id="adClose">关闭</button></div>
+      <div class="modal-body" style="background:#fff">
+        <div class="grid-2" style="margin-bottom:10px">
+          <label class="field"><span>原锁定交期</span><input type="text" value="${esc(po.expectedDate)}" readonly /></label>
+          <label class="field"><span class="req">新预计交期</span><input id="adDate" type="date" value="${esc(po.expectedDate)}" /></label>
+        </div>
+        <label class="field"><span class="req">修改原因（写入变更记录）</span><input id="adReason" type="text" placeholder="如：工厂原材料延期经审批调整" /></label>
+      </div>
+      <div class="modal-foot"><button class="btn primary" id="adSave">确认修改并留痕</button></div>
+    </div></div>
+  `;
+  $('#adClose').onclick = () => { $('#previewRoot').innerHTML = ''; };
+  $('#adSave').onclick = () => {
+    const dt = $('#adDate').value; const reason = $('#adReason').value.trim();
+    if (!dt || !reason) { toast('请填写新日期与修改原因', 'warn'); return; }
+    const old = po.expectedDate; po.expectedDate = dt;
+    po.logs.unshift({ at: '刚刚', actor: ROLES[state.role].name, text: `管理员修改锁定交期：${old} → ${dt}（原因：${reason}）` });
+    $('#previewRoot').innerHTML = '';
+    toast(`已更新交期并记录修改日志`);
+    renderNav(); renderProcurement();
+  };
+}
+
+function openReceiveModal(poId) {
+  const po = state.purchaseOrders.find(x => x.id === poId);
+  const p = findProd(po.productId);
+  const rem = Math.max(0, po.qty - po.receivedQty);
+  let hasImg = false;
+  const draw = () => {
+    $('#previewRoot').innerHTML = `
+      <div class="backdrop"><div class="modal sm">
+        <div class="modal-head"><h3>登记到货入库 · ${esc(po.orderNo)}</h3><button class="btn sm" id="rcClose">关闭</button></div>
+        <div class="modal-body" style="background:#fff">
+          <div class="banner indigo" style="margin-bottom:12px">
+            <span>${esc(p.iceCode || '待编货号')} · ${esc(p.name)}</span>
+            <strong>待入：${fmtNum(rem, 0)} 件</strong>
+          </div>
+          <div class="grid-2" style="margin-bottom:10px">
+            <label class="field"><span class="req">本次入库数量</span><input id="rcQty" type="number" min="1" value="${rem}" /></label>
+            <label class="field"><span>入库说明</span><input id="rcNote" type="text" placeholder="如：送货入广州昕兰仓" /></label>
+          </div>
+          <div class="field">
+            <span>送货单 / 入库单据图片（支持粘贴与小眼睛放大）</span>
+            ${hasImg ? `<div class="att-list"><div class="img-thumb"><img src="${SAMPLE_PO_SLIP_IMG}" /><button type="button" class="img-eye" id="rcPreviewImg"><span class="eye-circle">👁</span></button></div><span class="muted">美妆厂送货回单.png</span></div>`
+              : `<div class="paste-zone"><span>点击粘贴或上传送货单图片</span><button type="button" class="btn xs" id="rcSimImg">＋ 粘贴示例送货单</button></div>`}
+          </div>
+        </div>
+        <div class="modal-foot">
+          <span class="muted">累加至数量到齐自动归入「已全部入库」</span>
+          <button class="btn primary" id="rcSave">确认登记入库</button>
+        </div>
+      </div></div>
+    `;
+    $('#rcClose').onclick = () => { $('#previewRoot').innerHTML = ''; };
+    if ($('#rcSimImg')) $('#rcSimImg').onclick = () => { hasImg = true; draw(); };
+    if ($('#rcPreviewImg')) $('#rcPreviewImg').onclick = () => window.open(SAMPLE_PO_SLIP_IMG, '_blank');
+    $('#rcSave').onclick = () => {
+      const qty = Number($('#rcQty').value);
+      if (!qty || qty <= 0) { toast('请输入正确的入库数量', 'warn'); return; }
+      po.receivedQty += qty;
+      if (po.receivedQty >= po.qty) po.status = 'done';
+      po.receipts.unshift({ id: 'rc-' + Date.now(), qty, at: '刚刚', actor: ROLES[state.role].name, note: $('#rcNote').value.trim(), img: hasImg ? SAMPLE_PO_SLIP_IMG : null, fileName: hasImg ? '送货回单.png' : null });
+      po.logs.unshift({ at: '刚刚', actor: ROLES[state.role].name, text: `登记入库 +${fmtNum(qty,0)} 件（累计 ${fmtNum(po.receivedQty,0)} / ${fmtNum(po.qty,0)}）` });
+      $('#previewRoot').innerHTML = '';
+      toast(po.receivedQty >= po.qty ? `${po.orderNo} 已全部入库完成！` : `已登记入库 +${qty} 件`);
+      renderNav(); renderProcurement();
+    };
+  };
+  draw();
+}
+
+function openPoDetailModal(poId) {
+  const po = state.purchaseOrders.find(x => x.id === poId);
+  const p = findProd(po.productId);
+  const r = ROLES[state.role];
+  $('#modalRoot').innerHTML = `
+    <div class="backdrop" id="podBd"><div class="modal md">
+      <div class="modal-head"><h3>采购跟进与入库单据 · ${esc(po.orderNo)}</h3><button class="btn sm" id="podClose">关闭</button></div>
+      <div class="modal-body">
+        <div class="card">
+          <div class="card-head"><h3>采购跟进备注（不改锁定交期，实时同步进度）</h3></div>
+          <div style="display:flex;gap:8px">
+            <input id="podNote" type="text" value="${esc(po.progressNote)}" placeholder="如：工厂包材晚2天、已发货在路上等" />
+            <button class="btn primary" id="podSaveNote">保存备注</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>历次入库单据（${po.receipts.length} 笔 · 累计 ${fmtNum(po.receivedQty,0)} / ${fmtNum(po.qty,0)}）</h3>
+            ${r.isAdmin && !po.closedManually && po.receivedQty < po.qty ? '<button class="btn sm warn" id="podManualClose">尾数不补 · 手动结单</button>' : ''}
+          </div>
+          <div class="log-list">
+            ${po.receipts.length ? po.receipts.map(rc => `<div class="log-item" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+              <div>
+                <strong>+${fmtNum(rc.qty,0)} 件</strong> · <span class="muted">${esc(rc.actor)} · ${esc(rc.at)}</span>
+                ${rc.note ? `<div class="muted">${esc(rc.note)}</div>` : ''}
+              </div>
+              ${rc.img ? `<div class="img-thumb" style="width:56px;height:56px"><img src="${rc.img}" /><button type="button" class="img-eye" data-po-img="${rc.id}"><span class="eye-circle" style="width:22px;height:22px;font-size:11px">👁</span></button></div>` : '<span class="muted">无单据图</span>'}
+            </div>`).join('') : '<div class="muted">暂无入库记录</div>'}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>操作与修改记录</h3></div>
+          <div class="log-list">
+            ${po.logs.length ? po.logs.map(l => `<div class="log-item"><strong>${esc(l.text)}</strong> <span class="muted">· ${esc(l.actor)} · ${esc(l.at)}</span></div>`).join('') : '<div class="muted">暂无记录</div>'}
+          </div>
+        </div>
+      </div>
+    </div></div>
+  `;
+  const close = () => { $('#modalRoot').innerHTML = ''; };
+  $('#podClose').onclick = close;
+  $('#podBd').onclick = (e) => { if (e.target.id === 'podBd') close(); };
+  $('#podSaveNote').onclick = () => { po.progressNote = $('#podNote').value.trim(); toast('跟进备注已保存'); renderProcurement(); };
+  $('#modalRoot').querySelectorAll('[data-po-img]').forEach(b => b.onclick = () => {
+    const rc = po.receipts.find(x => x.id === b.dataset.poImg);
+    if (rc) openImageLightbox(rc.fileName || '入库单据.png', rc.img);
+  });
+  if ($('#podManualClose')) $('#podManualClose').onclick = () => {
+    po.closedManually = true; po.status = 'done';
+    po.logs.unshift({ at: '刚刚', actor: r.name, text: '管理员手动结单（尾数不补）' });
+    close(); toast(`${po.orderNo} 已手动结单并归档`); renderProcurement();
+  };
+}
+
+// ========== Main Render & Role Switch ==========
+function render() {
+  renderNav();
+  if (state.module === 'dispatch') renderDispatch();
+  else renderProcurement();
+}
+
+$('#roleSelect').onchange = (e) => {
+  state.role = e.target.value;
+  toast(`已切换角色：${ROLES[state.role].name}`, 'ok');
+  render();
+};
+
+render();
+</script>
+</body>
+</html>

@@ -320,6 +320,11 @@ const DEPENDENT_SQL = [
     requiresFunctions: ['catalog.read_procurement_orders_page(integer,integer,text)'] },
   { path: 'db/catalog/084_permissions_v3_delegated_writes.sql', requires: ['catalog.shipment', 'catalog.inventory_sku_mapping', 'catalog.access_role'],
     requiresFunctions: ['catalog.scm_procurement_scope()', 'catalog.save_shipment_item_association_with_mapping(uuid,uuid,integer,text,boolean)'] },
+  { path: 'db/catalog/085_dispatch_v2_fields_hold_and_overseas_marks.sql', requires: ['catalog.scm_dispatch_order'],
+    requiresFunctions: ['catalog.scm_dispatch_scope()'] },
+  { path: 'db/catalog/086_dispatch_v2_outbound_clerk_and_admin_history.sql', requires: ['catalog.scm_dispatch_order'],
+    requiresFunctions: ['catalog.read_overseas_warehouse_marks()'] },
+  { path: 'db/catalog/087_procurement_v2_lock_receive_and_new_items.sql', requires: ['catalog.scm_purchase_order'], requiresFunctions: ['catalog.scm_procurement_order_in_scope(uuid)', 'catalog.update_scm_domestic_alert(uuid,uuid)'] },
 ];
 
 async function applyCatalogSql(run) {
