@@ -104,9 +104,9 @@ export function TextLabelPrint({ title, text }: { title: string; text: string })
         <input type="checkbox" className="accent-primary" checked={border} onChange={(event) => setBorder(event.target.checked)} />
         显示边框
       </label>
-      <div className="grid h-[min(324px,42dvh)] place-items-center overflow-hidden rounded-lg border bg-muted p-3 [container-type:size]">
+      <div className="grid place-items-center overflow-hidden rounded-lg border bg-muted p-3">
         {valid ? <div className="grid place-items-center overflow-hidden bg-background text-foreground"
-          style={{ width: `min(100%, ${width * 3}px, ${100 * width / height}cqh)`, aspectRatio: width / height, containerType: 'inline-size',
+          style={{ width: `min(100%, ${width * 3}px, ${42 * width / height}dvh)`, aspectRatio: width / height, containerType: 'inline-size',
             outline: border ? '1px solid currentColor' : undefined }}>
           <div className="w-full whitespace-pre-wrap text-center font-bold [overflow-wrap:anywhere]"
             style={{ font: `bold ${font * 25.4 / 72 / width * 100}cqw/1.2 sans-serif`, padding: `0 ${300 / width}cqw` }}>{text}</div>
