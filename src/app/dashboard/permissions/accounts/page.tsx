@@ -4,7 +4,6 @@ import Link from 'next/link';
 
 import { AccountManager } from '@/features/access/components/account-manager';
 import { AccessDeniedPanel } from '@/features/access/components/denied';
-import { getCurrentActiveUser } from '@/lib/auth';
 import { getAccessAccounts, getAccessDomesticWarehouseOptions, getAccessRoles, getAccessWarehouseOptions } from '@/features/access/server/reads';
 import { PageHeading } from '@/ui/ice-v4/data-surface';
 import styles from '@/features/access/components/access.module.css';
@@ -34,14 +33,12 @@ export default async function PermissionsAccountsPage({
 
   const pageNumber = Math.max(1, Number.parseInt(pick('page'), 10) || 1);
   const pageSize = 100;
-  let actor;
   let roles;
   let warehouses;
   let domesticWarehouses;
   let page;
   try {
-    [actor, roles, warehouses, domesticWarehouses, page] = await Promise.all([
-      getCurrentActiveUser(),
+    [roles, warehouses, domesticWarehouses, page] = await Promise.all([
       getAccessRoles(),
       getAccessWarehouseOptions(),
       getAccessDomesticWarehouseOptions(),
@@ -76,7 +73,6 @@ export default async function PermissionsAccountsPage({
         warehouses={warehouses}
         domesticWarehouses={domesticWarehouses}
         filters={filters}
-        currentProfileId={actor?.id ?? null}
       />
     </div></WorkspaceReadView>
   );
