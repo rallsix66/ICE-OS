@@ -14,16 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SingleDayPicker } from '@/components/ui/single-day-picker';
 import { ChoiceField } from '@/components/ui/choice-field';
-import { useEffect, useEffectEvent, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, useTransition, type ReactNode } from 'react';
 import type { DispatchArchivedPage } from './server/reads';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { invalidateWorkspaceReadViews } from '@/ui/ice-v4/workspace-read-view';
-import { deleteDispatch, loadDispatchArchivedPageAction, searchDispatchProducts, updateDispatch, updateDispatchRoute, updateDispatchRouteOption, updateOverseasMark } from './server/actions';
-import { outboundImageExtensions, type OutboundFilter } from './server/orders';
+import { loadDispatchArchivedPageAction, searchDispatchProducts, updateDispatch, updateDispatchRoute, updateDispatchRouteOption, updateOverseasMark } from './server/actions';
 import type { AttachmentKind, Difference, DispatchData, DispatchOrder, OrderLine, OverseasMark, Route, RouteOptionSetting } from './server/orders';
 import styles from './dispatch-view.module.css';
-import { AttachmentPreview } from './attachment-preview';
-import { TextLabelPrint } from './text-label-print';
 
 const tabs = { new: '下单', pending: '待安排', warehouse: '仓库处理中', archived: '历史订单', routes: '货代与路线' } as const;
 type Tab = keyof typeof tabs;
@@ -40,26 +37,18 @@ const fieldNames: Record<string, string> = {
   line_no: '行序', product_item_id: '商品', warehouse_code: '国内仓', actual_override: '实发件数',
   plate_no: '车牌号', pallets: '板数', actual_ship_date: '实际出库日期',
   contract_no: '合同号', hold_status: '放行状态', hold_reason: '异常原因',
-  logistics_no: '物流单号', purchase_inbound_no: '采购入库单号', delivery_slip: '送货单',
-  outbound_reg_status: '出库状态', outbound_reg_no: '出库单号', outbound_doc: '出库图片',
-  outbound_reg_at: '登记时间', outbound_reg_by: '登记人',
+  logistics_no: '物流单号', purchase_inbound_no: '采购入库单号',
 };
 for (const mark of marks) {
   fieldNames[mark.kind] = mark.label + '附件';
   fieldNames[mark.note] = mark.label + '说明';
 }
 
-const outboundLabels = { all: '全部', pending: '未出库', done: '已出库' } as const;
-const registrationSummaries = ['登记出库资料', '修改出库资料', '退回未出库', '更新出库登记图片'];
-function OutboundBadge({ status = 'pending' }: { status?: 'pending' | 'done' }) {
-  return <Badge className={styles.statusBadge} data-tone={status === 'done' ? 'positive' : 'pending'}>{outboundLabels[status]}</Badge>;
-}
-
 const endpoint = '/api/domestic-dispatch/attachments';
 const text = (value: Difference['old'] | undefined): string => {
   if (value == null || value === '') return '未提供';
   if (Array.isArray(value)) return value.map((entry) => entry.name).join('、');
-  return value === 'pending' || value === 'done' ? outboundLabels[value] : value === 'normal' ? '正常可发' : value === 'abnormal' ? '异常暂停' : String(value);
+  return value === 'normal' ? '正常可发' : value === 'abnormal' ? '异常暂停' : String(value);
 };
 
 function Change({ diff }: { diff?: Difference }) {
@@ -136,7 +125,6 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
   order: DispatchOrder; kind: AttachmentKind; editable: boolean; onError: (error: string) => void; onRefresh: () => void;
 }) {
   const [busy, start] = useTransition();
-  const imageOnly = kind === 'delivery_slip' || kind === 'outbound_doc';
   const files = order.attachments.filter((file) => file.kind === kind);
 
   async function change(url: string, init: RequestInit) {
@@ -151,21 +139,15 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
   }
 
   function upload(incoming: File[]) {
-    if (imageOnly && incoming.some(file => !outboundImageExtensions.test(file.name))) {
-      onError('请选择 JPG、PNG、WebP 或 GIF 图片。');
-      return;
-    }
     start(async () => {
-      let uploaded = false;
       for (const file of incoming) {
         const body = new FormData();
         body.set('order', order.id);
         body.set('kind', kind);
         body.set('file', file);
         if (!await change(endpoint, { method: 'POST', body })) break;
-        uploaded = true;
       }
-      if (uploaded) { toast.success('已上传附件'); onRefresh(); }
+      onRefresh();
     });
   }
 
@@ -174,10 +156,12 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
     {files.map((file) => {
       const url = endpoint + '?id=' + file.id;
       return <div className={styles.attachment} key={file.id}>
-        <AttachmentPreview filename={file.file_name} url={url} downloadUrl={url + '&download=1'} />
-        {editable && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => start(async () => {
-          if (await change(url, { method: 'DELETE' })) { toast.success('已移除附件'); onRefresh(); }
-        })}>移除</Button>}
+        <span title={file.file_name}>{file.file_name}</span>
+        <a href={url + '&download=1'}>下载</a>
+        <a href={url} target="_blank" rel="noreferrer">打开打印</a>
+        {editable && <button type="button" disabled={busy} onClick={() => start(async () => {
+          if (await change(url, { method: 'DELETE' })) onRefresh();
+        })}>移除</button>}
       </div>;
     })}
     {editable && <div className={styles.pasteZone} role="group" aria-label="附件粘贴区域" tabIndex={0}
@@ -188,11 +172,11 @@ function Attachments({ order, kind, editable, onError, onRefresh }: {
         event.preventDefault();
         upload(files);
       }}>
-      <span>{busy ? '处理中…' : imageOnly ? '粘贴图片' : '粘贴图片或 PDF'}</span>
+      <span>{busy ? '处理中…' : kind === 'delivery_slip' ? '粘贴送货单图片' : '粘贴图片或 PDF'}</span>
       <label className={styles.upload}>
         <Upload size={14} strokeWidth={1.5} aria-hidden />选择文件
         <input type="file" multiple aria-label="选择文件"
-          accept={imageOnly ? '.jpg,.jpeg,.png,.webp,.gif' : '.pdf,.jpg,.jpeg,.png,.webp,.gif'}
+          accept={kind === 'delivery_slip' ? '.jpg,.jpeg,.png,.webp,.gif' : '.pdf,.jpg,.jpeg,.png,.webp,.gif'}
           disabled={busy} onChange={event => {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = '';
@@ -242,12 +226,11 @@ function HoldButton({ order, onSaved }: { order: DispatchOrder; onSaved: () => v
   </>;
 }
 
-function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks, domesticWarehouses, capabilities, onSaved, onAttachmentChange, preview }: {
+function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks, domesticWarehouses, capabilities, onSaved, preview }: {
   preview?: boolean;
   overseasWarehouseMarks: OverseasMark[];
   order?: DispatchOrder; routes: Route[]; overseasWarehouses: DispatchData['overseasWarehouses']; domesticWarehouses: DispatchData['domesticWarehouses']; capabilities: DispatchData['capabilities'];
   onSaved: (intent: string, ticketNo?: string) => void;
-  onAttachmentChange?: () => void;
 }) {
   const router = useRouter();
   const [route, setRoute] = useState<Route | null>(null);
@@ -276,23 +259,15 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
   const [busy, start] = useTransition();
   const stage = order?.stage;
   const { canManage, canWarehouseWork, canConfirmOutbound } = capabilities;
-  const adminHistory = Boolean(capabilities.isAdmin) && stage === 'archived';
-  const operator = adminHistory || (canManage && stage !== 'archived');
-  const canRegister = Boolean(capabilities.canOutboundRegister) && (stage === 'warehouse' || stage === 'archived');
-  const [registrationStatus, setRegistrationStatus] = useState(order?.outbound_reg_status ?? 'pending');
-  const refreshAttachments = onAttachmentChange ?? (() => router.refresh());
-  const [markEdits, setMarkEdits] = useState<Partial<Record<typeof marks[number]['note'], string>>>({});
+  const operator = canManage && stage !== 'archived';
   const warehouseName = domesticWarehouses.find(({ code }) => code === order?.warehouse_code)?.name;
   const targetWarehouses = domesticWarehouses.filter(({ isActive }) => isActive);
   const defaultWarehouse = targetWarehouses.find(({ code }) => code === 'xinlan') ?? targetWarehouses[0];
   const shipper = (canWarehouseWork || canConfirmOutbound) && stage === 'warehouse';
-  const editShipping = shipper || adminHistory;
   const held = order?.hold_status === 'abnormal' || holdStatus === 'abnormal';
   const orderId = order?.id;
-  const revisions = canWarehouseWork && order && stage === 'warehouse'
-    ? order.revisions.filter(revision => revision.version > (order.warehouse_ack_version ?? 0)
-      && !registrationSummaries.includes(revision.summary)).reverse() : [];
-  const changed = revisions.length > 0;
+  const changed = canWarehouseWork && order && stage === 'warehouse' && order.current_version !== order.warehouse_ack_version;
+  const revisions = changed ? order.revisions.filter((revision) => revision.version > (order.warehouse_ack_version ?? 0)).reverse() : [];
   const diffs = revisions.flatMap((revision) => revision.diffs_json);
   const fieldDiff = (field: string, target = 'order') => {
     const matches = diffs.filter((diff) => diff.target === target && diff.field === field);
@@ -316,7 +291,7 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
   }
 
   return <section className={styles.editor} aria-label={order?.ticket_no ?? '新建出货单'}>
-    {order && changed && <div className={styles.notice}>
+    {changed && <div className={styles.notice}>
       <div><strong>运营已修改此票 · v{order.current_version}</strong>
         <ul>{revisions.map((revision) => <li key={revision.version}>v{revision.version} · {revision.summary} · {revision.actor}</li>)}</ul>
         {diffs.some((diff) => !lines.some((line) => line.id === diff.target) && diff.target !== 'order') && <span>商品明细有删减</span>}
@@ -339,28 +314,21 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
         plate_no: f.get('plate_no'), pallets: f.get('pallets') ? Number(f.get('pallets')) : null,
         purchase_inbound_no: f.get('purchase_inbound_no'),
       };
-      if (intent === 'register_toggle' || intent === 'outbound_register') {
-        submit({ intent: 'outbound_register', id: orderId, outbound_reg_no: f.get('outbound_reg_no'),
-          outbound_reg_status: intent === 'register_toggle'
-            ? registrationStatus === 'done' ? 'pending' : 'done'
-            : registrationStatus });
-      } else if (shipper && (intent === 'archive' || !operator)) {
+      if (shipper && (intent === 'archive' || !operator)) {
         submit({ intent, id: orderId, ...outbound,
           logistics_no: f.get('logistics_no'), items: lines.map(({ id, actual_override }) => ({ id, actual_override })),
         });
       } else if (operator) {
         if (routeChanged && !route) { setError('请选择完整的货代路线。'); return; }
         submit({
-          intent: adminHistory ? 'admin_edit_archived' : intent, id: orderId, route_id: route?.id ?? null, address, plan_date: f.get('plan_date'),
+          intent, id: orderId, route_id: route?.id ?? null, address, plan_date: f.get('plan_date'),
           warehouse_code: f.get('warehouse_code') ?? undefined, urgency: f.get('urgency'), cargo: f.get('cargo'), overseas_warehouse: overseasWarehouse || null,
           ...(order ? {
             contract_no: f.get('contract_no'), logistics_no: f.get('logistics_no'),
             hold_status: holdStatus, hold_reason: f.get('hold_reason'),
           } : {}),
           ...Object.fromEntries(marks.map(({ note }) => [note, f.get(note)])),
-          ...(editShipping ? outbound : {}),
-          ...(adminHistory ? { actual_ship_date: f.get('actual_ship_date') || null,
-            outbound_reg_no: f.get('outbound_reg_no'), outbound_reg_status: registrationStatus } : {}),
+          ...(shipper ? outbound : {}),
           items: lines.map((line, index) => ({ ...line, line_no: index + 1 })),
         });
       }
@@ -414,7 +382,7 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
             {operator || shipper ? <Input name="logistics_no" defaultValue={order.logistics_no ?? ''} />
               : <strong>{displayFact(order.logistics_no || null)}</strong>}
           </Field>
-          {(stage !== 'archived' || adminHistory) && <Field label="放行状态" diff={fieldDiff('hold_status')}>
+          {stage !== 'archived' && <Field label="放行状态" diff={fieldDiff('hold_status')}>
             {operator ? <ChoiceField aria-label="放行状态" value={holdStatus} onValueChange={value => setHoldStatus(value === 'abnormal' ? 'abnormal' : 'normal')}>
               <option value="normal">正常可发</option><option value="abnormal">异常暂停</option>
             </ChoiceField> : <strong>{text(holdStatus)}</strong>}
@@ -430,15 +398,11 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
         {marks.map(({ kind, note, label }) => <div key={kind} className={styles.mark}>
           <Field label={label} diff={fieldDiff(note)}>
             {operator && note === 'overseas_mark_text' ? <Textarea name={note} aria-label={label} value={overseasMark} onChange={event => setOverseasMark(event.target.value)} rows={2} />
-              : operator ? <Textarea name={note} aria-label={label + '说明'} defaultValue={order[note] ?? ''} rows={2}
-                onChange={(event) => setMarkEdits({ ...markEdits, [note]: event.target.value })} />
-              : <span className={styles.markText}>{displayFact(order[note] || null)}</span>}
+              : operator ? <textarea name={note} aria-label={label + '说明'} defaultValue={order[note] ?? ''} rows={2} />
+              : <span>{displayFact(order[note] || null)}</span>}
           </Field>
-          <TextLabelPrint title={label} text={(operator
-            ? note === 'overseas_mark_text' ? overseasMark : markEdits[note]
-            : undefined) ?? order[note] ?? ''} />
           <Change diff={fieldDiff(kind)} />
-          <Attachments order={order} kind={kind} editable={operator && !preview} onError={setError} onRefresh={refreshAttachments} />
+          <Attachments order={order} kind={kind} editable={operator} onError={setError} onRefresh={() => router.refresh()} />
         </div>)}
       </div></section>}
 
@@ -462,7 +426,7 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
                 <Change diff={fieldDiff(key, line.id)} />
               </td>)}
               <td data-label="下单件数">{displayFact(plan)}</td>
-              {stage && stage !== 'pending' && <><td data-label="实发件数">{editShipping ?
+              {stage && stage !== 'pending' && <><td data-label="实发件数">{shipper ?
                 <input type="number" inputMode="numeric" aria-label="实发件数" min="0" step="1" placeholder={String(plan ?? '')}
                   value={line.actual_override ?? ''} onChange={(e) => lineField(index, { actual_override: e.target.value ? e.target.valueAsNumber : null })} />
                 : displayFact(actual)}</td><td data-label="差异">{actual === null || plan === null ? displayFact(null)
@@ -485,38 +449,12 @@ function OrderEditor({ order, routes, overseasWarehouses, overseasWarehouseMarks
           {(['plate_no', 'pallets', 'purchase_inbound_no', 'actual_ship_date'] as const).map((key) =>
             <Field key={key} label={fieldNames[key]}>
               {key === 'actual_ship_date' ? (
-                adminHistory ? <SingleDayPicker label="实际出库日期" name={key} defaultValue={order[key] ?? undefined} />
-                  : <strong>{order[key] ?? '未提供'}</strong>
+                <strong>{order[key] ?? '确认出库时记录'}</strong>
               ) : <input type={key === 'pallets' ? 'number' : 'text'}
-                name={key} min={key === 'pallets' ? 0 : undefined} defaultValue={order[key] ?? ''} readOnly={!editShipping} />}
+                name={key} min={key === 'pallets' ? 0 : undefined} defaultValue={order[key] ?? ''} readOnly={!shipper} />}
             </Field>)}
         </div>
-        <h4>送货单</h4><Attachments order={order} kind="delivery_slip" editable={editShipping && !preview} onError={setError} onRefresh={refreshAttachments} />
-      </section>}
-
-      {order && stage !== 'pending' && <section className={styles.card}>
-        <div className={styles.heading}><h3>出库登记（出库专员）</h3>
-          <OutboundBadge status={order.outbound_reg_status} /></div>
-        <div className={styles.grid}>
-          <Field label="出库单号">{canRegister || adminHistory
-            ? <Input name="outbound_reg_no" defaultValue={order.outbound_reg_no ?? ''} />
-            : <strong>{displayFact(order.outbound_reg_no || null)}</strong>}</Field>
-          {adminHistory && <Field label="出库状态">
-            <ChoiceField aria-label="出库状态" value={registrationStatus}
-              onValueChange={value => setRegistrationStatus(value === 'done' ? 'done' : 'pending')}>
-              <option value="pending">未出库</option><option value="done">已出库</option>
-            </ChoiceField>
-          </Field>}
-        </div>
-        <h4>出库图片</h4>
-        <Attachments order={order} kind="outbound_doc" editable={canRegister && !preview}
-          onError={setError} onRefresh={refreshAttachments} />
-        {canRegister && !adminHistory && <div className={styles.controls}>
-          <Button type="submit" value="outbound_register" variant="outline" formNoValidate disabled={busy}>保存出库单号</Button>
-          <Button type="submit" value="register_toggle" formNoValidate disabled={busy}>
-            {registrationStatus === 'done' ? '改回未出库' : '标记已出库'}
-          </Button>
-        </div>}
+        <h4>送货单</h4><Attachments order={order} kind="delivery_slip" editable={shipper && !preview} onError={setError} onRefresh={() => router.refresh()} />
       </section>}
 
       <div className={styles.footer} data-sticky={operator || shipper}>
@@ -733,23 +671,16 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
 }) {
   const { canManage } = data.capabilities;
   const params = useSearchParams();
-  const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => canManage || key === 'pending' || key === 'warehouse' || key === 'archived');
-  const tab = availableTabs.find((key) => key === params.get('tab')) ?? (canManage ? 'new' : 'warehouse');
+  const availableTabs = (Object.keys(tabs) as Tab[]).filter((key) => canManage || key === 'warehouse' || key === 'archived');
+  const tab = availableTabs.find((key) => key === params.get('tab')) ?? availableTabs[0];
   const selected = params.get('order');
   const [draft, setDraft] = useState(0);
   const [filter, setFilter] = useState('all');
-  const [outboundStatus, setOutboundStatus] = useState<OutboundFilter>('all');
-  const [deleteTarget, setDeleteTarget] = useState<DispatchOrder | null>(null);
-  const [deleteError, setDeleteError] = useState('');
-  const [deleting, startDelete] = useTransition();
   const marksConfig = data.overseasWarehouseMarks ?? [];
   const [query, setQuery] = useState(initialHistoryQuery);
   const [historyOverride, setHistoryOverride] = useState<DispatchArchivedPage | null>(null);
-  const [historyLoadedQuery, setHistoryLoadedQuery] = useState<string | null>(() => initialHistory ? initialHistoryQuery.trim() : null);
-  const [historyStale, setHistoryStale] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [historyPending, startHistory] = useTransition();
-  const historySeq = useRef(0);
   const history = historyOverride ?? initialHistory;
   const historyQuery = params.get('q') ?? '';
   const historyPage = history ? Math.floor(history.offset / history.limit) + 1 : 1;
@@ -761,7 +692,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     order.id, order.stage, order.plan_date, order.urgency, order.cargo,
     ...routeFields.map((field) => order[field]), order.address, order.overseas_warehouse, order.contract_no, order.hold_status, order.hold_reason,
     ...marks.map(({ note }) => order[note]), order.items,
-    order.plate_no, order.pallets, order.purchase_inbound_no, order.logistics_no, order.actual_ship_date, order.outbound_reg_no, order.outbound_reg_status,
+    order.plate_no, order.pallets, order.purchase_inbound_no, order.logistics_no, order.actual_ship_date,
   ]);
   const term = query.trim().toLowerCase();
   const searched = archived ? orders : orders.filter((order) => [order.ticket_no, order.country, order.logistics_no, order.contract_no, order.carrier,
@@ -786,21 +717,15 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     window.history.replaceState(null, '', url);
   }
 
-  function loadHistory(q: string, page: number, orderId?: string, status = outboundStatus) {
-    const seq = ++historySeq.current;
+  function loadHistory(q: string, page: number, orderId?: string) {
     setHistoryError('');
-    setOutboundStatus(status);
-    show('archived', orderId, q, page);
     startHistory(async () => {
       try {
-        const result = await loadDispatchArchivedPageAction({ q, page, limit: 50, orderId, outboundStatus: status });
-        if (seq !== historySeq.current) return;
+        const result = await loadDispatchArchivedPageAction({ q, page, limit: 50, orderId });
         if ('error' in result) { setHistoryError(result.error ?? '历史发货单读取失败。'); return; }
         setHistoryOverride(result.data);
-        setHistoryLoadedQuery(q);
-        setHistoryStale(false);
+        show('archived', orderId, q, page);
       } catch {
-        if (seq !== historySeq.current) return;
         setHistoryError('历史发货单读取失败。');
       }
     });
@@ -821,7 +746,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
   }
 
   function saved(intent: string, ticketNo?: string) {
-    if (['archive', 'admin_edit_archived', 'delete'].includes(intent)) {
+    if (intent === 'archive') {
       invalidateWorkspaceReadViews('/dashboard/domestic-dispatch', '/dashboard/in-transit', '/dashboard/inventory', '/dashboard');
     } else {
       invalidateWorkspaceReadViews('/dashboard/domestic-dispatch');
@@ -829,46 +754,11 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     const messages: Record<string, string> = {
       create: `已提交发货单 ${ticketNo ?? ''}`, send: '已下发仓库',
       archive: '已确认出库并同步至物流在途', ack: '已确认知悉',
-      delete: '已删除订单', outbound_register: '已保存出库登记',
       return: '已退回待安排', restore: '已回档并通知仓库',
     };
     toast.success(messages[intent] ?? '已保存');
     if (intent === 'create') setDraft(current => current + 1);
-    if (intent === 'archive') setHistoryStale(true);
-    if (['send', 'archive', 'return', 'delete'].includes(intent)) show(tab);
-    if (archived && intent !== 'delete') loadHistory(historyQuery, historyPage, selected ?? undefined);
-  }
-
-  function removeOrder(target: DispatchOrder) {
-    setDeleteError('');
-    startDelete(async () => {
-      try {
-        const result = await deleteDispatch(target.id);
-        if ('error' in result) { setDeleteError(result.error ?? '删除失败'); return; }
-        setDeleteTarget(null);
-        if (archived) {
-          const base = historyOverride ?? initialHistory;
-          if (base && (base.orders.some(item => item.id === target.id) || base.targetOrder?.id === target.id)) {
-            const remaining = base.orders.filter(item => item.id !== target.id);
-            const wasDone = target.outbound_reg_status === 'done';
-            setHistoryOverride({
-              ...base,
-              total: Math.max(0, base.total - 1),
-              pendingOutboundCount: Math.max(0, base.pendingOutboundCount - (wasDone ? 0 : 1)),
-              doneOutboundCount: Math.max(0, base.doneOutboundCount - (wasDone ? 1 : 0)),
-              orders: remaining,
-              targetOrder: base.targetOrder?.id === target.id ? null : base.targetOrder,
-            });
-            if (remaining.length === 0 && historyPage > 1) {
-              loadHistory(historyQuery, historyPage - 1);
-            }
-          }
-        }
-        saved('delete');
-      } catch {
-        setDeleteError('删除失败，请刷新后重试。');
-      }
-    });
+    if (['send', 'archive', 'return'].includes(intent)) show(tab);
   }
 
   return <div data-ledger="" className={styles.workspace}>
@@ -876,22 +766,16 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
     <div className={shellStyles.pageTools}>
       <nav data-segments="" aria-label="国内发货页签" className={styles.tabs}>
         {availableTabs.map((key) =>
-          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} onClick={() => {
+          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} disabled={historyPending} onClick={() => {
             setFilter('all');
             if (key === 'archived' && !preview && key !== tab) {
-              const q = query.trim();
-              if (!history || historyLoadedQuery !== q || historyStale) {
-                loadHistory(q, 1);
-              } else {
-                setHistoryError('');
-                show('archived', undefined, q, historyPage);
-              }
+              loadHistory(query.trim(), 1);
             } else {
               setHistoryError('');
               show(key);
             }
           }}>{tabs[key]} {key !== 'new' && key !== 'routes' && <small>{key === 'archived'
-            ? (history && !historyQuery && outboundStatus === 'all' ? history.total : data.archivedCount ?? data.orders.filter((order) => order.stage === key).length)
+            ? data.archivedCount ?? data.orders.filter((order) => order.stage === key).length
             : data.orders.filter((order) => order.stage === key).length}</small>}</button>)}
       </nav>
       {tab !== 'new' && <PageSearch
@@ -906,33 +790,20 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
       <RouteDirectory term={term} onClear={() => changeQuery('')} routes={data.routes} overseasWarehouses={data.overseasWarehouses} routeOptions={data.routeOptions} /></> :
       tab === 'new' ? <OrderEditor key={draft} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} overseasWarehouseMarks={marksConfig} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved} /> :
       <div className={styles.queue}>
-        {archived && <nav data-segments="" aria-label="出库状态">
-          {(['all', 'pending', 'done'] as const).map(status => {
-            const pending = history?.pendingOutboundCount ?? 0;
-            const done = history?.doneOutboundCount ?? 0;
-            return <button key={status} type="button" disabled={historyPending}
-              aria-current={outboundStatus === status ? 'page' : undefined}
-              onClick={() => loadHistory(historyQuery, 1, undefined, status)}>
-              {outboundLabels[status]} <small>{status === 'all' ? pending + done : status === 'pending' ? pending : done}</small>
-            </button>;
-          })}
-        </nav>}
         {filters.length > 0 && <nav data-segments="" aria-label="发货单状态">
           {filters.map(([value, label]) => <button key={value} type="button" aria-current={filter === value ? 'page' : undefined}
             onClick={() => setFilter(value)}>{label} <small>{searched.filter(ticket => matchesFilter(ticket, value)).length}</small></button>)}
         </nav>}
         {visible.length > 0 && <div className={styles.tableWrap}><table className={styles.table} aria-label={tabs[tab]}>
-          <thead><tr><th>{tab === 'archived' ? '出库状态' : tab === 'warehouse' ? '放行状态' : '标记'}</th>
+          <thead><tr>{tab !== 'archived' && <th>{tab === 'warehouse' ? '放行状态' : '标记'}</th>}
             <th>票号</th><th>国家</th><th>合同号</th><th>物流单号</th><th>揽收商</th>
             <th>箱数</th><th>总重</th><th>总方数</th><th>{tab === 'archived' ? '实际出库' : '计划出库'}</th><th>操作</th>
           </tr></thead>
           <tbody>{visible.map(ticket => {
             const held = ticket.hold_status === 'abnormal';
             const urgent = ticket.urgency === '加急';
-            const updated = tab === 'warehouse' && ticket.revisions.find(revision =>
-              revision.version > (ticket.warehouse_ack_version ?? 0) && !registrationSummaries.includes(revision.summary));
+            const updated = tab === 'warehouse' && ticket.current_version > (ticket.warehouse_ack_version ?? 0);
             return <tr key={ticket.id} data-hold={tab === 'warehouse' && held} data-urgent={urgent}>
-              {tab === 'archived' && <td data-label="出库状态"><OutboundBadge status={ticket.outbound_reg_status} /></td>}
               {tab !== 'archived' && <td data-label={tab === 'warehouse' ? '放行状态' : '标记'}>
                 <div className={styles.statusMarks}>
                   {tab === 'warehouse' && <Badge className={styles.statusBadge} data-tone={held ? 'pending' : 'positive'}>
@@ -943,7 +814,7 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
                 </div>
               </td>}
               <td data-label="票号"><strong>{ticket.ticket_no}</strong>
-                {updated && <Badge className={styles.statusBadge} data-tone="pending">运营改单 v{updated.version}</Badge>}
+                {updated && <Badge className={styles.statusBadge} data-tone="pending">运营改单 v{ticket.current_version}</Badge>}
               </td>
               <td data-label="国家">{ticket.country}</td>
               <td data-label="合同号">{displayFact(ticket.contract_no || null)}</td>
@@ -960,35 +831,19 @@ export function DispatchView({ data, preview = false, initialHistory = null, ini
             </tr>;
           })}</tbody>
         </table></div>}
-        <Dialog open={Boolean(order) && deleteTarget === null} onOpenChange={open => { if (!open && !deleting) show(tab); }}>
-          {order && <DialogContent data-ledger="" data-wide={true} className={styles.detailDialog} showCloseButton={false}>
+        {order && <Dialog open onOpenChange={open => { if (!open) show(tab); }}>
+          <DialogContent data-ledger="" data-wide={tab === 'pending' || tab === 'warehouse'} className={styles.detailDialog} showCloseButton={false}>
             <header className={styles.detailHeader}>
               <DialogTitle>发货单详情 · {order.ticket_no}</DialogTitle>
               {!preview && canManage && tab === 'warehouse' && <HoldButton order={order}
                 onSaved={() => invalidateWorkspaceReadViews('/dashboard/domestic-dispatch')} />}
-              {!preview && data.capabilities.isAdmin && <Button type="button" variant="destructive"
-                onClick={() => { setDeleteError(''); setDeleteTarget(order); }}>删除订单</Button>}
               <DialogClose type="button">关闭</DialogClose>
             </header>
             <div className={styles.workspace}>
-              <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} overseasWarehouseMarks={marksConfig} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved}
-                onAttachmentChange={archived ? () => loadHistory(historyQuery, historyPage, order.id) : undefined} />
+              <OrderEditor key={editorKey} order={order} preview={preview} routes={data.routes} overseasWarehouses={data.overseasWarehouses} overseasWarehouseMarks={marksConfig} domesticWarehouses={data.domesticWarehouses} capabilities={data.capabilities} onSaved={saved} />
             </div>
-          </DialogContent>}
-        </Dialog>
-        <Dialog open={deleteTarget !== null} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}>
-          {deleteTarget && <DialogContent>
-            <DialogTitle>删除订单 {deleteTarget.ticket_no}</DialogTitle>
-            <p>{deleteTarget.synced_shipment_id ? '关联的物流在途测试记录将一并清理。' : '订单及其附件将被删除。'}</p>
-            {deleteError && <p role="alert" className={styles.error}>{deleteError}</p>}
-            <div className={styles.controls}>
-              <Button type="button" variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</Button>
-              <Button type="button" variant="destructive" disabled={deleting} onClick={() => removeOrder(deleteTarget)}>
-                {deleting ? '删除中…' : '确认删除'}
-              </Button>
-            </div>
-          </DialogContent>}
-        </Dialog>
+          </DialogContent>
+        </Dialog>}
         {archived && historyError && <p className={styles.empty} role="alert">{historyError}</p>}
         {archived && historyPending && <p className={styles.empty} role="status">读取中</p>}
         {archived && history && history.total > history.limit && <nav aria-label="历史发货单分页">

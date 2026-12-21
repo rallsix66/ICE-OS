@@ -102,9 +102,9 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
     isRead: true, reconciled: false, orders: null, createdAt: '2026-12-13T18:00:00+08:00',
   }));
   return (
-    <IceV4WorkspaceShell previewPage={supply?.path ?? (view === 'inventory' ? '/dashboard/inventory' : view === 'shipment' ? '/dashboard/in-transit' : view === 'catalog' ? '/dashboard/catalog' : '/dashboard')} displayName="本地预览" roleName="虚构数据" isAdmin initialSidebarCollapsed={false}
-      readScope={null} menus={{ overview: true, inventory: true, catalog: true, shipment: true,
-        procurement: true, domesticDispatch: true, operations: true, sync: true }}>
+    <IceV4WorkspaceShell previewPage={supply?.path ?? (view === 'inventory' ? '/dashboard/inventory' : view === 'shipment' ? '/dashboard/in-transit' : view === 'catalog' ? '/dashboard/catalog' : '/dashboard')} displayName={view === "procurement" ? "明新" : "本地预览"} roleName={view === "procurement" ? "采购负责人 · 虚构数据" : "虚构数据"} isAdmin={view !== "procurement"} initialSidebarCollapsed={false}
+      readScope={null} menus={{ overview: true, inventory: true, catalog: true, shipment: view !== "procurement",
+        procurement: true, domesticDispatch: view !== "procurement", operations: view !== "procurement", sync: view !== "procurement" }}>
       {supply ? <SupplyPreview view={supply.view} /> : view === 'inventory' ? (
         <div data-ledger="">
           <DomesticSnapshotHistory preview history={{ batches, selectionMissing: false,

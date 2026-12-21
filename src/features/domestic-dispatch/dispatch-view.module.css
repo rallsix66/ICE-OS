@@ -27,7 +27,6 @@
 .markGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .grid + .grid { margin-top: 8px; }
 .mark { border-color: var(--rule-cell); background: var(--header-tint); overflow-wrap: anywhere; }
-.markText { white-space: pre-wrap; }
 .field { align-content: start; font-size: 12px; gap: 4px; overflow-wrap: anywhere; }
 .field > span, .muted { color: var(--ink-secondary); font-size: 11px; }
 .field > button { width: 100%; }
@@ -52,8 +51,8 @@
 .notice { border: 1px solid var(--signal-pending-frame); }
 .change { display: inline-block; padding: 2px 4px; font-size: 11px; overflow-wrap: anywhere; }
 .attachments { margin-top: 8px; }
-.attachment > button { max-width: 100%; min-width: 0; }
-.footer a { color: var(--action-cobalt); }
+.attachment span { overflow-wrap: anywhere; }
+.attachment a, .footer a { color: var(--action-cobalt); }
 .upload { display: flex; position: relative; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--rule-strong); }
 .upload input { opacity: 0; position: absolute; inset: 0; width: 100%; cursor: pointer; }
 .upload:focus-within { outline: 2px solid var(--action-cobalt); }
@@ -114,11 +113,11 @@
   background: var(--sheet-surface); padding: 6px 12px; border-bottom: 1px solid var(--rule-frame);
 }
 .detailHeader h2 { font: 600 var(--ice-ui-section-size)/1.4 var(--font-ui); overflow-wrap: anywhere; }
-.detailHeader button:not([data-slot="button"]) {
+.detailHeader button {
   flex: none; min-height: var(--ice-ui-control); padding: 0 12px;
   border: 1px solid var(--rule-frame); border-radius: var(--r-control); cursor: pointer;
 }
-.detailHeader button:not([data-slot="button"]):hover { background: var(--row-hover); }
+.detailHeader button:hover { background: var(--row-hover); }
 .detailDialog .workspace { display: block; overflow: auto; overscroll-behavior: contain; padding: 8px; }
 @media (max-width: 900px) {
   .detailDialog[data-slot] { width: calc(100vw - 12px); max-height: calc(100dvh - 16px); }
