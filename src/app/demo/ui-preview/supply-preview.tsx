@@ -40,9 +40,9 @@ export function SupplyPreview({ view }: { view: typeof previewPaths[number]['vie
     case 'procurement':
       return <ProcurementView previewProducts={products.map(({name, code}) => ({
         itemId: code, iceCode: code, nameCn: name, specification: null, barcode: null,
-      }))} data={{ role: 'admin', capabilities: { canCreate: true, canFillDate: true, canInvoice: true, canViewPrice: true }, buyers: [{id: '1', name: '明新'}, {id: '2', name: '大胡'}], orders: products.map(({ name, code }, index) => ({
+      }))} data={{ role: 'buyer', capabilities: { canCreate: false, canFillDate: true, canInvoice: false, canViewPrice: false }, buyers: [{id: '1', name: '明新'}, {id: '2', name: '大胡'}], orders: products.map(({ name, code }, index) => ({
         id: code, orderNo: 'CG-1214-00' + (index + 1), batchNo: index ? 'B-12' : null, createdDate: '2026-12-12',
-        assigneeName: index ? '明新' : '大胡', nameCn: name, iceCode: code, specification: null, barcode: null,
+        assigneeName: '明新', nameCn: name, iceCode: code, specification: null, barcode: null,
         qty: 12000, receivedQty: index ? 3000 : 0, factoryName: '日化一厂', remark: null,
         expectedDate: [null, '2026-12-13', '2026-12-16', '2026-12-25'][index],
         deadline: index === 1 ? 'overdue' : index === 2 ? 'due_soon' : null,
