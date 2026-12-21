@@ -30,9 +30,9 @@ function scopeSummary(role: AccessRoleScope | null | undefined, warehouses: Acce
   ].filter(Boolean);
 }
 
-export function AccountManager({ accounts, total, pageNumber = 1, pageSize = 100, roles, warehouses, domesticWarehouses, filters, currentProfileId = null }: {
+export function AccountManager({ accounts, total, pageNumber = 1, pageSize = 100, roles, warehouses, domesticWarehouses, filters }: {
   accounts: AccessAccountDto[]; total: number; pageNumber?: number; pageSize?: number; roles: AccessRoleDto[]; warehouses: AccessWarehouseOptionDto[];
-  domesticWarehouses: DomesticWarehouseOption[]; filters: { q: string; role: string }; currentProfileId?: string | null;
+  domesticWarehouses: DomesticWarehouseOption[]; filters: { q: string; role: string };
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(filters.q);
@@ -62,7 +62,7 @@ export function AccountManager({ accounts, total, pageNumber = 1, pageSize = 100
         <td data-label="操作"><div className={styles.rowActions}>
           <Button variant="ghost" size="sm" onClick={() => setEditor({ account, tab: 'account' })}>编辑</Button>
           <Button variant="ghost" size="sm" onClick={() => setEditor({ account, tab: 'password' })}>重置密码</Button>
-          {account.profileId !== currentProfileId && <Button variant="ghost" size="sm" onClick={() => setTarget(account)}>删除</Button>}
+          {!account.isSystemAdmin && <Button variant="ghost" size="sm" onClick={() => setTarget(account)}>删除</Button>}
         </div></td>
       </tr>)}</tbody>
     </table></div>
